@@ -20,9 +20,6 @@ on:
 permissions:
   contents: write
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -42,7 +39,7 @@ jobs:
           bun-version: latest
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -101,9 +98,10 @@ jobs:
             echo "$NOTES"
             echo "__IRONCREW_NOTES_EOF__"
           } >> "$GITHUB_OUTPUT"
+          echo "Resolved version=$RAW_VER versionCode=$VERSION_CODE"
 
       - name: Install dependencies (Bun lockfile)
-        run: bun install --frozen-lockfile || bun install
+        run: bun install --frozen-lockfile || bun install || npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Stamp version into native bridge & build production bundle
         env:
@@ -139,16 +137,23 @@ jobs:
 
       - name: Generate Android project & sync Capacitor
         run: |
-          CAP_BIN="./node_modules/.bin/cap"
-          if [ ! -x "$CAP_BIN" ]; then
-            CAP_BIN="npx cap"
+          run_cap() {
+            if [ -x "./node_modules/.bin/cap" ]; then
+              ./node_modules/.bin/cap "$@" || bun run --bun ./node_modules/.bin/cap "$@"
+            else
+              bunx --bun cap "$@"
+            fi
+          }
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            echo "::error::Missing capacitor.config.json in repository root."
+            exit 1
           fi
           if [ ! -d "android" ]; then
-            $CAP_BIN add android
+            run_cap add android
           fi
-          $CAP_BIN sync android
+          run_cap sync android
 
-      - name: Inject Health Connect permissions, obsidian theme & launcher icons
+      - name: Inject Health Connect permissions, ProGuard rules & launcher icons
         env:
           APP_VER: ${{ steps.meta.outputs.version }}
           APP_VER_CODE: ${{ steps.meta.outputs.version_code }}
@@ -188,8 +193,25 @@ jobs:
               let gradle = fs.readFileSync(gradlePath, "utf8");
               gradle = gradle.replace(/versionCode\s*=?\s*\d+/, `versionCode ${process.env.APP_VER_CODE}`);
               gradle = gradle.replace(/versionName\s*=?\s*"[^"]+"/, `versionName "${process.env.APP_VER}"`);
+              // Disable R8 shrinking for Capacitor release stability (app bundle is already minified by Vite)
+              gradle = gradle.replace(/isMinifyEnabled\s*=\s*true/, "isMinifyEnabled = false");
+              gradle = gradle.replace(/minifyEnabled\s*=\s*true/, "minifyEnabled = false");
+              gradle = gradle.replace(/minifyEnabled\s+true/, "minifyEnabled false");
               fs.writeFileSync(gradlePath, gradle);
             }
+
+            const proguardPath = "android/app/proguard-rules.pro";
+            const keepRules = [
+              "",
+              "# IronCrew Capacitor & Health Connect keep rules",
+              "-keep class com.getcapacitor.** { *; }",
+              "-dontwarn com.getcapacitor.**",
+              "-keep class app.capgo.plugin.health.** { *; }",
+              "-keep class androidx.health.connect.client.** { *; }",
+              "-keepattributes *Annotation*,Signature,InnerClasses,SourceFile,LineNumberTable",
+              ""
+            ].join("\n");
+            fs.appendFileSync(proguardPath, keepRules);
           '
           # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)
           if [ -f "public/pwa-512x512.png" ]; then
@@ -216,25 +238,38 @@ jobs:
           # Write local.properties so Gradle always finds the preinstalled Android SDK
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
-      - name: Ensure required Android SDK platform is installed
+      - name: Ensure required Android SDK platform & build-tools are installed
         run: |
+          SDKMANAGER=""
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$ANDROID_HOME/tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/tools/bin/sdkmanager"
+          fi
           if [ -f "android/variables.gradle" ]; then
             COMPILE_SDK=$(grep -Eo "compileSdkVersion\s*=\s*[0-9]+" android/variables.gradle | grep -Eo "[0-9]+" | head -n1)
-            COMPILE_SDK=${COMPILE_SDK:-35}
+            COMPILE_SDK=${COMPILE_SDK:-36}
             echo "Project compileSdkVersion: $COMPILE_SDK"
-            if [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ]; then
-              SDKMANAGER=""
-              if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-                SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-              elif [ -x "$ANDROID_HOME/tools/bin/sdkmanager" ]; then
-                SDKMANAGER="$ANDROID_HOME/tools/bin/sdkmanager"
-              fi
+            if [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ] && [ ! -d "$ANDROID_HOME/platforms/android-${COMPILE_SDK}.0" ]; then
               if [ -n "$SDKMANAGER" ]; then
-                echo "Installing missing platforms;android-$COMPILE_SDK"
-                yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-$COMPILE_SDK" || true
+                echo "Installing missing platforms;android-$COMPILE_SDK..."
+                if ! yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-$COMPILE_SDK"; then
+                  ALT_PKG=$("$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list 2>/dev/null | grep -Eo "platforms;android-${COMPILE_SDK}[^[:space:]]*" | head -n1 || true)
+                  if [ -n "$ALT_PKG" ]; then
+                    echo "Installing matched platform package: $ALT_PKG"
+                    yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "$ALT_PKG"
+                  else
+                    echo "::warning::Could not find platforms;android-$COMPILE_SDK in sdkmanager; Gradle will attempt auto-download if supported."
+                  fi
+                fi
               fi
             fi
           fi
+          if [ -n "$SDKMANAGER" ] && [ ! -d "$ANDROID_HOME/build-tools/36.0.0" ] && [ ! -d "$ANDROID_HOME/build-tools/37.0.0" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "build-tools;36.0.0" || true
+          fi
+          echo "Installed platforms:"
+          ls -1 "$ANDROID_HOME/platforms" 2>/dev/null || true
 
       - name: Configure persistent release signing keystore
         id: sign
@@ -245,18 +280,47 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > android/app/ironcrew-release.jks
-            if [ ! -s android/app/ironcrew-release.jks ]; then
-              echo "::error::Decoded ANDROID_KEYSTORE_BASE64 is empty. Re-encode your .jks file cleanly and update the secret."
-              exit 1
-            fi
-            if ! keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-              echo "::error::Could not open ironcrew-release.jks with ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS. Verify all 4 ANDROID_KEYSTORE_* secrets match your .jks file."
-              exit 1
-            fi
             node -e '
               const fs = require("fs");
-              const escapeProp = (s) => String(s).replace(/\\/g, "\\\\").replace(/\n/g, "\\n");
+              let raw = String(process.env.KEYSTORE_B64 || "");
+              // Strip BOM, Windows certutil PEM headers/footers, surrounding quotes, and whitespace
+              raw = raw
+                .replace(/^\uFEFF/, "")
+                .replace(/-----BEGIN[^-]*-----/g, "")
+                .replace(/-----END[^-]*-----/g, "")
+                .replace(/[\s"\x27]/g, "");
+              if (!raw || raw.length < 32) {
+                console.error("::error::ANDROID_KEYSTORE_BASE64 is empty or too short after cleaning whitespace/headers.");
+                process.exit(1);
+              }
+              if (!/^[A-Za-z0-9+/=]+$/.test(raw)) {
+                console.error("::error::ANDROID_KEYSTORE_BASE64 contains invalid base64 characters. Re-copy the base64 output of your .jks file.");
+                process.exit(1);
+              }
+              const buf = Buffer.from(raw, "base64");
+              const magic = buf.subarray(0, 4).toString("hex");
+              if (magic !== "feedfeed" && buf[0] !== 0x30) {
+                console.error(`::error::Decoded ANDROID_KEYSTORE_BASE64 is not a valid JKS or PKCS12 keystore (size=${buf.length} bytes, header=0x${magic}).`);
+                process.exit(1);
+              }
+              fs.writeFileSync("android/app/ironcrew-release.jks", buf);
+              console.log(`Decoded keystore successfully (${buf.length} bytes, header=0x${magic}).`);
+            '
+
+            KEYTOOL_OUT=$(keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" 2>&1) || {
+              echo "$KEYTOOL_OUT"
+              echo "::error::keytool failed to open your keystore. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS match your .jks file."
+              exit 1
+            }
+
+            node -e '
+              const fs = require("fs");
+              const escapeProp = (s) =>
+                String(s)
+                  .replace(/\\/g, "\\\\")
+                  .replace(/\r/g, "\\r")
+                  .replace(/\n/g, "\\n")
+                  .replace(/^ /, "\\ ");
               const content = [
                 "storeFile=ironcrew-release.jks",
                 `storePassword=${escapeProp(process.env.KEYSTORE_PASS)}`,
@@ -331,9 +395,16 @@ jobs:
           files: IronCrew-v*.apk
 
       - name: Write download summary
+        if: success()
         run: |
           echo "## IronCrew APK Ready" >> "$GITHUB_STEP_SUMMARY"
           echo "Scroll down to **Artifacts** and download \`IronCrew-v${{ steps.meta.outputs.version }}-apk\`, unzip it on your Android phone, and tap the \`.apk\` file to install." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write failure hint
+        if: failure()
+        run: |
+          echo "## Build Failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open the red step in the left panel, copy the lines starting with \`::error::\` or the last 15 lines, and share them to fix the exact cause." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy updated version.json to Firebase Hosting (optional)
         continue-on-error: true
