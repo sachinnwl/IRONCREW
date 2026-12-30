@@ -14,11 +14,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm install --legacy-peer-deps
 
       - name: Lint and type-check
         run: npm run lint
@@ -44,10 +43,14 @@ jobs:
           name: ironcrew-dist
           path: dist
 
-      - name: Deploy Hosting to Firebase Spark
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 }}
-          channelId: live
-          projectId: arcane-reality-b3zd3
+      - name: Deploy Hosting to Firebase Spark (when secret is configured)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 }}
+        run: |
+          if [ -z "$FIREBASE_SA" ]; then
+            echo "::notice::FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 not configured yet — skipping automatic Hosting deploy. APK builds are unaffected."
+            exit 0
+          fi
+          echo "$FIREBASE_SA" > /tmp/firebase-sa.json
+          GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx firebase-tools deploy --only hosting --project arcane-reality-b3zd3
+          rm -f /tmp/firebase-sa.json

@@ -29,7 +29,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -59,12 +58,9 @@ jobs:
           echo "notes=${{ github.event.inputs.notes || 'Bug fixes, reliability updates, and performance polish.' }}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
-      - name: Build production web bundle
-        run: npm run build
-
-      - name: Stamp version into native bridge & version.json
+      - name: Stamp version into native bridge & build production bundle
         run: |
           sed -i "s/export const APP_VERSION = '[^']*'/export const APP_VERSION = '${{ steps.meta.outputs.version }}'/" src/lib/nativeBridge.ts
           sed -i "s/export const APP_VERSION_CODE = [0-9]*/export const APP_VERSION_CODE = ${{ steps.meta.outputs.version_code }}/" src/lib/nativeBridge.ts
@@ -79,7 +75,9 @@ jobs:
           EOF
 
       - name: Install Capacitor CLI & Android platform
-        run: npm install --no-save @capacitor/cli @capacitor/android
+        run: |
+          CAP_VER=$(node -p "require('./node_modules/@capacitor/core/package.json').version.split('.')[0]")
+          npm install --no-save --legacy-peer-deps "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}"
 
       - name: Generate Android project (if absent) & sync
         run: |
@@ -126,9 +124,12 @@ jobs:
             gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${{ steps.meta.outputs.version }}"`);
             fs.writeFileSync(gradlePath, gradle);
           '
-          # Copy PWA icon into launcher mipmaps if present
+          # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)
           if [ -f "public/pwa-512x512.png" ]; then
             for d in android/app/src/main/res/mipmap-*; do
+              case "$d" in
+                *anydpi*) continue ;;
+              esac
               cp -f public/pwa-512x512.png "$d/ic_launcher.png" || true
               cp -f public/pwa-512x512.png "$d/ic_launcher_round.png" || true
             done
