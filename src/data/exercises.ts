@@ -6,6 +6,7 @@ import type {
   WorkoutRecord,
 } from '../types';
 import { EXTENDED_EXERCISE_CATALOG } from './exerciseCatalog';
+import { buildWarmupSets } from '../lib/analytics';
 
 export const EXERCISE_CATALOG = EXTENDED_EXERCISE_CATALOG;
 
@@ -59,7 +60,7 @@ export const STARTER_ROUTINES: RoutineTemplate[] = [
         warmupCount: 1,
         workingCount: 3,
         cooldownCount: 0,
-        defaultWeight: 26,
+        defaultWeight: 25,
         defaultReps: 10,
         supersetGroup: null,
       },
@@ -229,20 +230,20 @@ export function getSeededWorkouts(uid: string, displayName: string): WorkoutReco
         reps: ex.r,
         completed: true,
       }));
+      const catalogMatch = EXERCISE_CATALOG.find((c) => c.id === ex.id);
+      const warmupPlan = buildWarmupSets(ex.w, 1, 'kg', catalogMatch?.equipment);
       return {
         id: `seed-${idx}-ex-${i}`,
         exerciseId: ex.id,
         name: ex.name,
         muscleGroup: ex.muscle,
-        warmupSets: [
-          {
-            id: `seed-${idx}-${i}-wu`,
-            phase: 'warmup' as const,
-            weight: Math.max(10, Math.round(ex.w * 0.5)),
-            reps: 10,
-            completed: true,
-          },
-        ],
+        warmupSets: warmupPlan.map((wu, wi) => ({
+          id: `seed-${idx}-${i}-wu-${wi}`,
+          phase: 'warmup' as const,
+          weight: wu.weight,
+          reps: wu.reps,
+          completed: true,
+        })),
         workingSets,
         cooldownSets: [],
       };

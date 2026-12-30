@@ -47,12 +47,14 @@ export const RoutineEditorModal: React.FC<Props> = ({
   const [showPicker, setShowPicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<'All' | MuscleGroup>('All');
+  const [weightDrafts, setWeightDrafts] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (open && routine) {
       setName(routine.name);
       setFocus(routine.focus);
       setExercises(routine.exercises.map((ex) => ({ ...ex })));
+      setWeightDrafts({});
       setShowPicker(false);
       setSearchQuery('');
       setMuscleFilter('All');
@@ -88,6 +90,7 @@ export const RoutineEditorModal: React.FC<Props> = ({
     const target = index + delta;
     if (target < 0 || target >= exercises.length) return;
     triggerHaptic(8);
+    setWeightDrafts({});
     setExercises((prev) => {
       const next = [...prev];
       const [moved] = next.splice(index, 1);
@@ -98,18 +101,19 @@ export const RoutineEditorModal: React.FC<Props> = ({
 
   const removeExercise = (index: number) => {
     triggerHaptic(10);
+    setWeightDrafts({});
     setExercises((prev) => prev.filter((_, i) => i !== index));
   };
 
   const addExercise = (catalogItem: (typeof EXERCISE_CATALOG)[number]) => {
     if (exercises.length >= MAX_EXERCISES) return;
     triggerHaptic(12);
-    const defaultWeight =
-      catalogItem.equipment === 'Bodyweight'
-        ? 0
-        : weightUnit === 'lb'
-          ? 45
-          : 20;
+    const isBw = catalogItem.equipment.toLowerCase().includes('bodyweight');
+    const defaultWeight = isBw
+      ? 0
+      : weightUnit === 'lb'
+        ? catalogItem.mechanics === 'compound' ? 95 : 25
+        : catalogItem.mechanics === 'compound' ? 40 : 12.5;
     const spec: RoutineExerciseSpec = {
       exerciseId: catalogItem.id,
       name: catalogItem.name,
@@ -361,9 +365,9 @@ export const RoutineEditorModal: React.FC<Props> = ({
 
                     {/* Sets / Reps / Target Weight */}
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-2 py-1.5">
+                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-1.5 py-1.5">
                         <span className="block text-[10px] text-[#8E8EA0] text-center">Sets</span>
-                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                        <div className="mt-0.5 flex items-center justify-between gap-0.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -372,13 +376,27 @@ export const RoutineEditorModal: React.FC<Props> = ({
                               })
                             }
                             aria-label={`Decrease sets for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
-                            {ex.workingCount}
-                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={`Sets for ${ex.name}`}
+                            value={String(ex.workingCount)}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => {
+                              const cleaned = e.target.value.replace(/[^0-9]/g, '');
+                              updateExercise(idx, {
+                                workingCount: cleaned ? Math.min(12, Math.max(0, Number(cleaned))) : 0,
+                              });
+                            }}
+                            onBlur={() => {
+                              if (ex.workingCount < 1) updateExercise(idx, { workingCount: 1 });
+                            }}
+                            className="w-8 min-w-0 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:border-b focus:border-[#00E5A0] focus:outline-none"
+                          />
                           <button
                             type="button"
                             onClick={() =>
@@ -387,16 +405,16 @@ export const RoutineEditorModal: React.FC<Props> = ({
                               })
                             }
                             aria-label={`Increase sets for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-2 py-1.5">
+                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-1.5 py-1.5">
                         <span className="block text-[10px] text-[#8E8EA0] text-center">Reps</span>
-                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                        <div className="mt-0.5 flex items-center justify-between gap-0.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -405,13 +423,27 @@ export const RoutineEditorModal: React.FC<Props> = ({
                               })
                             }
                             aria-label={`Decrease reps for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
-                            {ex.defaultReps}
-                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={`Reps for ${ex.name}`}
+                            value={String(ex.defaultReps)}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => {
+                              const cleaned = e.target.value.replace(/[^0-9]/g, '');
+                              updateExercise(idx, {
+                                defaultReps: cleaned ? Math.min(100, Math.max(0, Number(cleaned))) : 0,
+                              });
+                            }}
+                            onBlur={() => {
+                              if (ex.defaultReps < 1) updateExercise(idx, { defaultReps: 1 });
+                            }}
+                            className="w-9 min-w-0 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:border-b focus:border-[#00E5A0] focus:outline-none"
+                          />
                           <button
                             type="button"
                             onClick={() =>
@@ -420,48 +452,101 @@ export const RoutineEditorModal: React.FC<Props> = ({
                               })
                             }
                             aria-label={`Increase reps for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-2 py-1.5">
+                      <div className="rounded-xl border border-[#232332] bg-[#14141C] px-1.5 py-1.5">
                         <span className="block text-[10px] text-[#8E8EA0] text-center">
                           Target ({weightUnit})
                         </span>
-                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                        <div className="mt-0.5 flex items-center justify-between gap-0.5">
                           <button
                             type="button"
-                            onClick={() =>
-                              updateExercise(idx, {
-                                defaultWeight: Math.max(
-                                  0,
-                                  Math.round((ex.defaultWeight - weightStep) * 10) / 10,
-                                ),
-                              })
-                            }
+                            onClick={() => {
+                              const nextW = Math.max(
+                                0,
+                                Math.round((ex.defaultWeight - weightStep) * 10) / 10,
+                              );
+                              updateExercise(idx, { defaultWeight: nextW });
+                              setWeightDrafts((prev) => {
+                                const copy = { ...prev };
+                                delete copy[idx];
+                                return copy;
+                              });
+                            }}
                             aria-label={`Decrease target weight for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-[#F4F4F6]">
-                            {ex.defaultWeight}
-                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Target weight in ${weightUnit} for ${ex.name}`}
+                            value={weightDrafts[idx] ?? String(ex.defaultWeight)}
+                            onFocus={(e) => {
+                              setWeightDrafts((prev) => ({
+                                ...prev,
+                                [idx]: String(ex.defaultWeight),
+                              }));
+                              e.currentTarget.select();
+                            }}
+                            onChange={(e) => {
+                              const raw = e.target.value.replace(/[^0-9.]/g, '');
+                              const parts = raw.split('.');
+                              const cleaned =
+                                parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                              setWeightDrafts((prev) => ({ ...prev, [idx]: cleaned }));
+                              const parsed = parseFloat(cleaned);
+                              if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1000) {
+                                updateExercise(idx, {
+                                  defaultWeight: Math.round(parsed * 10) / 10,
+                                });
+                              }
+                            }}
+                            onBlur={() => {
+                              const draft = weightDrafts[idx];
+                              if (draft !== undefined) {
+                                const parsed = parseFloat(draft);
+                                const clean =
+                                  Number.isFinite(parsed) && parsed >= 0
+                                    ? Math.min(1000, Math.round(parsed * 10) / 10)
+                                    : 0;
+                                updateExercise(idx, { defaultWeight: clean });
+                                setWeightDrafts((prev) => {
+                                  const copy = { ...prev };
+                                  delete copy[idx];
+                                  return copy;
+                                });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            className="w-11 min-w-0 bg-transparent text-center font-mono text-xs font-semibold tabular-nums text-[#F4F4F6] focus:border-b focus:border-[#00E5A0] focus:outline-none"
+                          />
                           <button
                             type="button"
-                            onClick={() =>
-                              updateExercise(idx, {
-                                defaultWeight: Math.min(
-                                  1000,
-                                  Math.round((ex.defaultWeight + weightStep) * 10) / 10,
-                                ),
-                              })
-                            }
+                            onClick={() => {
+                              const nextW = Math.min(
+                                1000,
+                                Math.round((ex.defaultWeight + weightStep) * 10) / 10,
+                              );
+                              updateExercise(idx, { defaultWeight: nextW });
+                              setWeightDrafts((prev) => {
+                                const copy = { ...prev };
+                                delete copy[idx];
+                                return copy;
+                              });
+                            }}
                             aria-label={`Increase target weight for ${ex.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
                           </button>

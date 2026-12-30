@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.2.1)'
+        description: 'Release version (e.g. 1.2.2)'
         required: false
-        default: '1.2.1'
+        default: '1.2.2'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header.'
+        default: 'Realistic rounded warm-up and cool-down weights, Replace existing option when saving routines, and directly editable Sets, Reps & Target weights.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.2.1}"
+          RAW_VER="${RAW_VER:-1.2.2}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.2.1}"
+          RAW_VER="${RAW_VER:-1.2.2}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-1}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-2}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header."
+            NOTES="Realistic rounded warm-up and cool-down weights, Replace existing option when saving routines, and directly editable Sets, Reps & Target weights."
           fi
           {
             echo "version=$RAW_VER"

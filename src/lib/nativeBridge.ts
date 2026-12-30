@@ -9,13 +9,13 @@ const AUDIT_NOTIFICATION_ID = 1002;
 const REST_CHANNEL_ID = 'ironcrew-rest-alerts';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit';
 
-export const APP_VERSION = '1.2.1';
-export const APP_VERSION_CODE = 10201;
+export const APP_VERSION = '1.2.2';
+export const APP_VERSION_CODE = 10202;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Fixed native Android Google Sign-In by registering the Firebase Authentication plugin and Credential Manager config',
-  'Full obsidian-glass Routine Editor: rename, edit focus, adjust sets, reps & target weights, reorder, and add/remove from 350+ lifts',
-  'Safe routine deletion with a dedicated obsidian-glass confirmation prompt',
-  'Simplified Preferences header displaying just IronCrew and the current version',
+  'Realistic rounded warm-up ramps and cool-down weights (no more odd values like 9 kg or 18.5 kg, and 0 kg for bodyweight)',
+  'Save workout modal now supports both creating a new routine and replacing any existing routine',
+  'Directly editable numeric inputs for Sets, Reps, and Target weight inside the Routine Editor and smoother decimal weight typing during workouts',
+  'Fixed starter Incline Dumbbell Press weight (25 kg), seeded warm-ups, and smart defaults when adding warm-up, cool-down, or isolation sets',
 ];
 
 export function isNativeAndroid(): boolean {

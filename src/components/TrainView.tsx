@@ -43,11 +43,13 @@ import {
   formatRestClock,
   formatShortVolume,
   formatTimer,
+  generateCooldownWeight,
   generateWarmupRamp,
   getOverloadNudge,
   getPreviousSessionMap,
   getSmartRestSeconds,
   isWithinTrainingWindow,
+  roundToGymWeight,
 } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
 import { decodeRoutineConfig, encodeRoutineConfig } from '../lib/routineShare';
@@ -160,6 +162,8 @@ export const TrainView: React.FC<Props> = ({
     cue: '',
   });
   const [showSaveRoutine, setShowSaveRoutine] = useState(false);
+  const [saveMode, setSaveMode] = useState<'new' | 'replace'>('new');
+  const [replaceRoutineId, setReplaceRoutineId] = useState<string>('');
   const [newRoutineName, setNewRoutineName] = useState('');
   const [newRoutineFocus, setNewRoutineFocus] = useState('');
   const [importCode, setImportCode] = useState('');
@@ -492,11 +496,31 @@ export const TrainView: React.FC<Props> = ({
       if (ex.id !== exId) return ex;
       const list = ex[field];
       const last = list[list.length - 1];
+      const catalogItem = fullCatalog.find((c) => c.id === ex.exerciseId);
+      const equipment = catalogItem?.equipment;
+      const isBw = Boolean(equipment?.toLowerCase().includes('bodyweight'));
+      const topWorkingWeight = Math.max(0, ...ex.workingSets.map((s) => s.weight));
+
+      let defaultWeight = 0;
+      if (last) {
+        defaultWeight = last.weight;
+      } else if (phase === 'working') {
+        defaultWeight = isBw ? 0 : settings.weightUnit === 'lb' ? 45 : 20;
+      } else if (phase === 'warmup') {
+        defaultWeight = isBw || topWorkingWeight <= 0
+          ? 0
+          : generateWarmupRamp(topWorkingWeight, settings.weightUnit, equipment)[0]?.weight ?? 0;
+      } else {
+        defaultWeight = isBw || topWorkingWeight <= 0
+          ? 0
+          : generateCooldownWeight(topWorkingWeight, settings.weightUnit, equipment);
+      }
+
       const newSet: ExerciseSet = {
         id: `${exId}-${phase}-${Date.now()}`,
         phase,
-        weight: last ? last.weight : phase === 'working' ? 40 : 20,
-        reps: last ? last.reps : phase === 'working' ? 8 : 10,
+        weight: defaultWeight,
+        reps: last ? last.reps : phase === 'working' ? 8 : phase === 'cooldown' ? 12 : 10,
         completed: false,
       };
       return { ...ex, [field]: [...list, newSet] };
@@ -556,10 +580,22 @@ export const TrainView: React.FC<Props> = ({
     if (!item) return;
     const isBw = item.equipment.toLowerCase().includes('bodyweight');
     const prev = prevMap.get(item.id)?.[0];
-    const defaultW = prev ? prev.weight : isBw ? 0 : settings.weightUnit === 'lb' ? 95 : 40;
-    const defaultR = prev ? prev.reps : isBw ? 10 : 8;
+    const defaultW = prev
+      ? prev.weight
+      : isBw
+        ? 0
+        : roundToGymWeight(
+            settings.weightUnit === 'lb'
+              ? item.mechanics === 'compound' ? 95 : 25
+              : item.mechanics === 'compound' ? 40 : 12.5,
+            settings.weightUnit,
+            item.equipment,
+          );
+    const defaultR = prev ? prev.reps : isBw ? 10 : item.mechanics === 'compound' ? 8 : 12;
     const exId = `ex-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const ramp = isBw ? [{ weight: 0, reps: 6 }] : generateWarmupRamp(defaultW, settings.weightUnit).slice(0, 1);
+    const ramp = isBw
+      ? [{ weight: 0, reps: 6 }]
+      : generateWarmupRamp(defaultW, settings.weightUnit, item.equipment).slice(0, 1);
     const newEx: SessionExercise = {
       id: exId,
       exerciseId: item.id,
@@ -594,8 +630,9 @@ export const TrainView: React.FC<Props> = ({
   const handleAutoWarmupRamp = (exId: string) => {
     const target = sessionExercises.find((e) => e.id === exId);
     if (!target) return;
+    const catalogItem = fullCatalog.find((c) => c.id === target.exerciseId);
     const workingWeight = Math.max(0, ...target.workingSets.map((s) => s.weight));
-    const ramp = generateWarmupRamp(workingWeight, settings.weightUnit);
+    const ramp = generateWarmupRamp(workingWeight, settings.weightUnit, catalogItem?.equipment);
     const next = sessionExercises.map((ex) => {
       if (ex.id !== exId) return ex;
       return {
@@ -828,7 +865,16 @@ export const TrainView: React.FC<Props> = ({
 
             <button
               type="button"
-              onClick={() => setShowSaveRoutine(true)}
+              onClick={() => {
+                const match = routines.find(
+                  (r) => r.name.trim().toLowerCase() === activeTitle.trim().toLowerCase(),
+                );
+                setSaveMode('new');
+                setReplaceRoutineId(match?.id ?? routines[0]?.id ?? '');
+                setNewRoutineName(activeTitle);
+                setNewRoutineFocus(match?.focus ?? '');
+                setShowSaveRoutine(true);
+              }}
               className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap cursor-pointer"
             >
               <span>Save</span>
@@ -1728,54 +1774,195 @@ export const TrainView: React.FC<Props> = ({
       )}
 
       {/* Save Routine Modal */}
-      {showSaveRoutine && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
-            <h3 className="text-base font-semibold text-[#F4F4F6]">Save as crew routine</h3>
-            <p className="mt-1 text-xs text-[#8E8EA0]">Packages your active exercises for one-tap cloning.</p>
-            <div className="mt-4 space-y-3">
-              <input
-                type="text"
-                maxLength={64}
-                value={newRoutineName}
-                onChange={(e) => setNewRoutineName(e.target.value)}
-                placeholder="Routine name (e.g. Upper Volume)"
-                className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
-              />
-              <input
-                type="text"
-                maxLength={48}
-                value={newRoutineFocus}
-                onChange={(e) => setNewRoutineFocus(e.target.value)}
-                placeholder="Focus (e.g. Chest · Back)"
-                className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
-              />
-            </div>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSaveRoutine(false)}
-                className="min-h-[44px] flex-1 rounded-xl border border-[#232332] text-sm text-[#8E8EA0] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const name = newRoutineName.trim() || activeTitle;
-                  onSaveAsRoutine(name, newRoutineFocus.trim() || 'Custom Split');
-                  setNewRoutineName('');
-                  setNewRoutineFocus('');
-                  setShowSaveRoutine(false);
-                }}
-                className="min-h-[44px] flex-1 rounded-xl bg-[#00E5A0] text-sm font-semibold text-[#0A0A0F] cursor-pointer"
-              >
-                Save routine
-              </button>
+      {showSaveRoutine && (() => {
+        const selectedTarget = routines.find((r) => r.id === replaceRoutineId) ?? null;
+        const isReplaceCopyFallback = Boolean(
+          selectedTarget && inCrew && selectedTarget.authorId !== currentUid,
+        );
+        const canSubmitReplace = saveMode === 'replace' && Boolean(selectedTarget);
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Save routine"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm"
+          >
+            <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#2A2A3B] sm:hidden" />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-semibold text-[#F4F4F6]">Save workout as routine</h3>
+                  <p className="mt-1 text-xs text-[#8E8EA0]">
+                    Create a new template or overwrite an existing routine with these {sessionExercises.length} exercises.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSaveRoutine(false)}
+                  aria-label="Close save routine modal"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Mode Switcher */}
+              {routines.length > 0 && (
+                <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setSaveMode('new')}
+                    className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      saveMode === 'new'
+                        ? 'bg-[#1B1B26] text-[#00E5A0]'
+                        : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    New routine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSaveMode('replace');
+                      if (!replaceRoutineId && routines[0]) {
+                        setReplaceRoutineId(routines[0].id);
+                      }
+                    }}
+                    className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      saveMode === 'replace'
+                        ? 'bg-[#1B1B26] text-[#00E5A0]'
+                        : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    Replace existing
+                  </button>
+                </div>
+              )}
+
+              {saveMode === 'new' ? (
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <label htmlFor="save-routine-name" className="mb-1 block text-xs text-[#8E8EA0]">
+                      Routine name
+                    </label>
+                    <input
+                      id="save-routine-name"
+                      type="text"
+                      maxLength={64}
+                      value={newRoutineName}
+                      onChange={(e) => setNewRoutineName(e.target.value)}
+                      placeholder="Routine name (e.g. Upper Volume)"
+                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="save-routine-focus" className="mb-1 block text-xs text-[#8E8EA0]">
+                      Focus
+                    </label>
+                    <input
+                      id="save-routine-focus"
+                      type="text"
+                      maxLength={48}
+                      value={newRoutineFocus}
+                      onChange={(e) => setNewRoutineFocus(e.target.value)}
+                      placeholder="Focus (e.g. Chest · Back)"
+                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-2.5">
+                  <p className="text-xs text-[#8E8EA0]">Choose which routine to replace:</p>
+                  <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                    {routines.map((rt) => {
+                      const active = rt.id === replaceRoutineId;
+                      return (
+                        <button
+                          key={rt.id}
+                          type="button"
+                          onClick={() => setReplaceRoutineId(rt.id)}
+                          className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#00E5A0]/70 bg-[#00E5A0]/12'
+                              : 'border-[#232332] bg-[#0A0A0F] hover:bg-[#1B1B26]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-[#F4F4F6]">
+                              {rt.name}
+                            </p>
+                            <p className="truncate text-[11px] text-[#8E8EA0]">
+                              {rt.exercises.length} exercises · {rt.focus}
+                            </p>
+                          </div>
+                          {active && <Check className="h-4 w-4 shrink-0 text-[#00E5A0]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isReplaceCopyFallback && (
+                    <p className="rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-3 py-2 text-[11px] leading-relaxed text-[#F5C56B]">
+                      Created by another crew member — saving creates your own updated copy instead of modifying theirs.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveRoutine(false)}
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#232332] text-sm text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saveMode === 'replace' && !canSubmitReplace}
+                  onClick={async () => {
+                    if (saveMode === 'replace' && selectedTarget) {
+                      const updatedRoutine: RoutineTemplate = {
+                        ...selectedTarget,
+                        updatedAtMs: Date.now(),
+                        exercises: sessionExercises.map((ex) => ({
+                          exerciseId: ex.exerciseId,
+                          name: ex.name,
+                          muscleGroup: ex.muscleGroup,
+                          warmupCount: ex.warmupSets.length,
+                          workingCount: Math.max(1, ex.workingSets.length),
+                          cooldownCount: ex.cooldownSets.length,
+                          defaultWeight: Math.max(
+                            0,
+                            Math.round((ex.workingSets[0]?.weight ?? 0) * 10) / 10,
+                          ),
+                          defaultReps: Math.max(1, ex.workingSets[0]?.reps ?? 8),
+                          supersetGroup: ex.supersetGroup ?? null,
+                        })),
+                      };
+                      setShowSaveRoutine(false);
+                      await onUpdateRoutine(updatedRoutine, isReplaceCopyFallback);
+                      return;
+                    }
+                    const name = newRoutineName.trim() || activeTitle;
+                    onSaveAsRoutine(name, newRoutineFocus.trim() || 'Custom Split');
+                    setNewRoutineName('');
+                    setNewRoutineFocus('');
+                    setShowSaveRoutine(false);
+                  }}
+                  className="min-h-[44px] flex-[1.25] rounded-xl bg-[#00E5A0] text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-40 cursor-pointer"
+                >
+                  {saveMode === 'replace'
+                    ? isReplaceCopyFallback
+                      ? 'Save as my copy'
+                      : 'Replace routine'
+                    : 'Save new routine'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Full Routine Editor Modal */}
       <RoutineEditorModal
@@ -1902,6 +2089,25 @@ const SetRow: React.FC<SetRowProps> = ({
   onRemove,
 }) => {
   const nudge = prevTarget ? getOverloadNudge(prevTarget, unit) : null;
+  const [weightDraft, setWeightDraft] = useState<string>(String(set.weight));
+  const [editingWeight, setEditingWeight] = useState(false);
+
+  useEffect(() => {
+    if (!editingWeight) {
+      setWeightDraft(String(set.weight));
+    }
+  }, [set.weight, editingWeight]);
+
+  const commitWeightDraft = () => {
+    setEditingWeight(false);
+    const parsed = parseFloat(weightDraft);
+    const clean = Number.isFinite(parsed) && parsed >= 0
+      ? Math.min(1000, Math.round(parsed * 10) / 10)
+      : 0;
+    onChange({ weight: clean });
+    setWeightDraft(String(clean));
+  };
+
   return (
     <div
       className={`rounded-xl px-1.5 py-1 transition-colors ${
@@ -1924,13 +2130,32 @@ const SetRow: React.FC<SetRowProps> = ({
             <Minus className="h-3.5 w-3.5" />
           </button>
           <input
-            type="number"
-            step={stepWeight}
-            min={0}
+            type="text"
+            inputMode="decimal"
             aria-label="Weight"
-            value={set.weight}
-            onChange={(e) => onChange({ weight: Math.max(0, Number(e.target.value) || 0) })}
-            className="w-11 sm:w-12 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
+            value={weightDraft}
+            onFocus={(e) => {
+              setEditingWeight(true);
+              e.currentTarget.select();
+            }}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^0-9.]/g, '');
+              const parts = raw.split('.');
+              const cleaned = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+              setWeightDraft(cleaned);
+              const parsed = parseFloat(cleaned);
+              if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1000) {
+                onChange({ weight: Math.round(parsed * 10) / 10 });
+              }
+            }}
+            onBlur={commitWeightDraft}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitWeightDraft();
+                e.currentTarget.blur();
+              }
+            }}
+            className="w-12 sm:w-14 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none focus:border-b focus:border-[#00E5A0]"
           />
           <button
             type="button"
@@ -1953,12 +2178,16 @@ const SetRow: React.FC<SetRowProps> = ({
             <Minus className="h-3.5 w-3.5" />
           </button>
           <input
-            type="number"
-            min={0}
+            type="text"
+            inputMode="numeric"
             aria-label="Reps"
-            value={set.reps}
-            onChange={(e) => onChange({ reps: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-            className="w-8 sm:w-9 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
+            value={String(set.reps)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^0-9]/g, '');
+              onChange({ reps: cleaned ? Math.min(200, Number(cleaned)) : 0 });
+            }}
+            className="w-9 sm:w-10 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none focus:border-b focus:border-[#00E5A0]"
           />
           <button
             type="button"

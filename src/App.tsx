@@ -37,13 +37,16 @@ import {
   STARTER_ROUTINES,
 } from './data/exercises';
 import {
+  buildWarmupSets,
   computeStreaks,
   computeWorkoutMetrics,
   countNewPRs,
   EIGHT_DAYS_MS,
   filterExpiredPosters,
+  generateCooldownWeight,
   getSmartRestSeconds,
   isWithinTrainingWindow,
+  roundToGymWeight,
 } from './lib/analytics';
 import {
   createCrewInCloud,
@@ -161,33 +164,41 @@ function getLoggedMainMeals(entries: FoodLogEntry[]): MealSlot[] {
   return MAIN_MEAL_SLOTS.filter((slot) => entries.some((e) => e.meal === slot));
 }
 
-function routineToSessionExercises(routine: RoutineTemplate): SessionExercise[] {
+function routineToSessionExercises(
+  routine: RoutineTemplate,
+  unit: 'kg' | 'lb' = 'kg',
+): SessionExercise[] {
   return routine.exercises.map((spec, idx) => {
     const exId = `s-${Date.now()}-${idx}`;
+    const catalogItem = EXERCISE_CATALOG.find((c) => c.id === spec.exerciseId);
+    const equipment = catalogItem?.equipment;
+    const workingWeight = spec.defaultWeight > 0 ? spec.defaultWeight : 0;
+    const warmupPlan = buildWarmupSets(workingWeight, spec.warmupCount, unit, equipment);
+    const cooldownWeight = generateCooldownWeight(workingWeight, unit, equipment);
     return {
       id: exId,
       exerciseId: spec.exerciseId,
       name: spec.name,
       muscleGroup: spec.muscleGroup,
       supersetGroup: spec.supersetGroup ?? null,
-      warmupSets: Array.from({ length: spec.warmupCount }, (_, i) => ({
+      warmupSets: warmupPlan.map((wu, i) => ({
         id: `${exId}-wu-${i}`,
         phase: 'warmup' as const,
-        weight: Math.max(5, Math.round(spec.defaultWeight * 0.5)),
-        reps: 10,
+        weight: wu.weight,
+        reps: wu.reps,
         completed: false,
       })),
       workingSets: Array.from({ length: spec.workingCount }, (_, i) => ({
         id: `${exId}-wk-${i}`,
         phase: 'working' as const,
-        weight: spec.defaultWeight,
+        weight: workingWeight,
         reps: spec.defaultReps,
         completed: false,
       })),
       cooldownSets: Array.from({ length: spec.cooldownCount }, (_, i) => ({
         id: `${exId}-cd-${i}`,
         phase: 'cooldown' as const,
-        weight: Math.max(5, Math.round(spec.defaultWeight * 0.4)),
+        weight: cooldownWeight,
         reps: 12,
         completed: false,
       })),
@@ -293,7 +304,7 @@ export default function App() {
         backfillMode: boolean;
       }>(STORAGE_KEYS.draft, {
         title: STARTER_ROUTINES[0].name,
-        exercises: routineToSessionExercises(STARTER_ROUTINES[0]),
+        exercises: routineToSessionExercises(STARTER_ROUTINES[0], settings.weightUnit),
         elapsedSec: 0,
         backfillMode: false,
       }),
@@ -1271,7 +1282,7 @@ export default function App() {
         warmupCount: ex.warmupSets.length,
         workingCount: ex.workingSets.length,
         cooldownCount: ex.cooldownSets.length,
-        defaultWeight: ex.workingSets[0]?.weight ?? 40,
+        defaultWeight: roundToGymWeight(ex.workingSets[0]?.weight ?? 0, settings.weightUnit),
         defaultReps: ex.workingSets[0]?.reps ?? 8,
         supersetGroup: ex.supersetGroup ?? null,
       })),
@@ -1303,7 +1314,7 @@ export default function App() {
 
   const handleStartRoutine = (routine: RoutineTemplate) => {
     setActiveTitle(routine.name);
-    setSessionExercises(routineToSessionExercises(routine));
+    setSessionExercises(routineToSessionExercises(routine, settings.weightUnit));
     setSessionElapsedSec(0);
     setSessionRunning(true);
     setRestRemainingSec(null);

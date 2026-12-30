@@ -1,12 +1,12 @@
 {
-  "version": "1.2.1",
-  "versionCode": 10201,
+  "version": "1.2.2",
+  "versionCode": 10202,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header.",
+  "notes": "Realistic rounded warm-up and cool-down weights, Replace existing option when saving routines, and directly editable Sets, Reps & Target weights.",
   "highlights": [
-    "Fixed native Android Google Sign-In by registering the Firebase Authentication plugin and Credential Manager config",
-    "Full obsidian-glass Routine Editor: rename, edit focus, adjust sets, reps & target weights, reorder, and add/remove from 350+ lifts",
-    "Safe routine deletion with a dedicated obsidian-glass confirmation prompt",
-    "Simplified Preferences header displaying just IronCrew and the current version"
+    "Realistic rounded warm-up ramps and cool-down weights (no more odd values like 9 kg or 18.5 kg, and 0 kg for bodyweight)",
+    "Save workout modal now supports both creating a new routine and replacing any existing routine",
+    "Directly editable numeric inputs for Sets, Reps, and Target weight inside the Routine Editor and smoother decimal weight typing during workouts",
+    "Fixed starter Incline Dumbbell Press weight (25 kg), seeded warm-ups, and smart defaults when adding warm-up, cool-down, or isolation sets"
   ]
 }

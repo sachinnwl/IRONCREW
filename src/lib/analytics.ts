@@ -392,27 +392,59 @@ export function getPreviousSessionMap(
 }
 
 /**
- * Generates progressive warm-up ramp sets (~40%x8, ~60%x5, ~80%x3) based on working weight.
+ * Rounds any weight to realistic gym plate/dumbbell/cable stack increments:
+ * - Bodyweight (<= 0) always stays 0.
+ * - lb mode: nearest 5 lb.
+ * - kg mode: nearest 5 kg for heavy/barbell lifts (>= 40 kg, or barbell >= 25 kg),
+ *   and nearest 2.5 kg for lighter dumbbell/cable/isolation lifts.
+ */
+export function roundToGymWeight(
+  value: number,
+  unit: 'kg' | 'lb' = 'kg',
+  equipment?: string,
+): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  const isBarbell = Boolean(equipment && /barbell|ez-bar|smith|trap bar/i.test(equipment));
+  if (unit === 'lb') {
+    return Math.max(5, Math.round(value / 5) * 5);
+  }
+  const inc = value >= 40 || (isBarbell && value >= 25) ? 5 : 2.5;
+  return Math.max(inc, Math.round(value / inc) * inc);
+}
+
+/**
+ * Generates realistic progressive warm-up sets (40% x 10, 60% x 6, 80% x 3),
+ * rounded cleanly to real gym rack weights and respecting equipment type.
+ * Only enforces an empty-bar floor (20 kg / 45 lb) for barbell-family lifts.
  */
 export function generateWarmupRamp(
   targetWorkingWeight: number,
   unit: 'kg' | 'lb' = 'kg',
+  equipment?: string,
 ): { weight: number; reps: number }[] {
-  const bar = unit === 'lb' ? 45 : 20;
-  const inc = unit === 'lb' ? 5 : 2.5;
-  const roundTo = (v: number) => Math.max(bar, Math.round(v / inc) * inc);
-
-  if (targetWorkingWeight <= bar) {
-    return [{ weight: Math.max(0, Math.round(targetWorkingWeight * 0.5)), reps: 10 }];
+  if (!Number.isFinite(targetWorkingWeight) || targetWorkingWeight <= 0) {
+    return [{ weight: 0, reps: 8 }];
   }
 
+  const isBarbell = Boolean(equipment && /barbell|ez-bar|smith|trap bar/i.test(equipment));
+  const minFloor = unit === 'lb' ? (isBarbell ? 45 : 5) : (isBarbell ? 20 : 2.5);
+
+  if (targetWorkingWeight <= minFloor) {
+    return [
+      {
+        weight: isBarbell ? minFloor : 0,
+        reps: 10,
+      },
+    ];
+  }
+
+  const roundRamp = (v: number) => Math.max(minFloor, roundToGymWeight(v, unit, equipment));
   const raw = [
-    { weight: roundTo(targetWorkingWeight * 0.4), reps: 8 },
-    { weight: roundTo(targetWorkingWeight * 0.6), reps: 5 },
-    { weight: roundTo(targetWorkingWeight * 0.8), reps: 3 },
+    { weight: roundRamp(targetWorkingWeight * 0.4), reps: 10 },
+    { weight: roundRamp(targetWorkingWeight * 0.6), reps: 6 },
+    { weight: roundRamp(targetWorkingWeight * 0.8), reps: 3 },
   ];
 
-  // Deduplicate ascending weights cleanly for moderate working weights
   const out: { weight: number; reps: number }[] = [];
   for (const s of raw) {
     if (s.weight >= targetWorkingWeight) continue;
@@ -420,7 +452,75 @@ export function generateWarmupRamp(
       out.push(s);
     }
   }
-  return out.length > 0 ? out : [{ weight: bar, reps: 10 }];
+
+  if (out.length > 0) return out;
+  const half = roundToGymWeight(targetWorkingWeight * 0.5, unit, equipment);
+  const fallbackWeight = isBarbell ? minFloor : half < targetWorkingWeight ? half : 0;
+  return [{ weight: fallbackWeight, reps: 10 }];
+}
+
+/**
+ * Picks an exact number of ascending warm-up sets for routine initialization.
+ * - 0 -> []
+ * - 1 -> single clean ~50% primer set
+ * - 2 -> light + heavier primer from the ramp
+ * - 3+ -> full ascending ramp (padded cleanly only if more requested)
+ */
+export function buildWarmupSets(
+  targetWorkingWeight: number,
+  count: number,
+  unit: 'kg' | 'lb' = 'kg',
+  equipment?: string,
+): { weight: number; reps: number }[] {
+  if (count <= 0) return [];
+  if (!Number.isFinite(targetWorkingWeight) || targetWorkingWeight <= 0) {
+    return Array.from({ length: count }, () => ({ weight: 0, reps: 8 }));
+  }
+  const ramp = generateWarmupRamp(targetWorkingWeight, unit, equipment);
+  if (count === 1) {
+    const isBarbell = Boolean(equipment && /barbell|ez-bar|smith|trap bar/i.test(equipment));
+    const minFloor = unit === 'lb' ? (isBarbell ? 45 : 5) : (isBarbell ? 20 : 2.5);
+    const fifty = roundToGymWeight(targetWorkingWeight * 0.5, unit, equipment);
+    const weight =
+      targetWorkingWeight <= minFloor
+        ? isBarbell
+          ? minFloor
+          : 0
+        : Math.max(minFloor, fifty) < targetWorkingWeight
+          ? Math.max(minFloor, fifty)
+          : ramp[0].weight;
+    return [{ weight, reps: 10 }];
+  }
+  if (count === 2 && ramp.length >= 2) {
+    return [ramp[0], ramp[ramp.length - 1]];
+  }
+  if (ramp.length >= count) {
+    return ramp.slice(0, count);
+  }
+  const out = [...ramp];
+  while (out.length < count) {
+    out.unshift(out[0]);
+  }
+  return out;
+}
+
+/**
+ * Computes a realistic cool-down weight (~40% of working load, rounded cleanly).
+ * Returns 0 for bodyweight movements and never forces a barbell weight on light lifts.
+ */
+export function generateCooldownWeight(
+  targetWorkingWeight: number,
+  unit: 'kg' | 'lb' = 'kg',
+  equipment?: string,
+): number {
+  if (!Number.isFinite(targetWorkingWeight) || targetWorkingWeight <= 0) return 0;
+  const isBarbell = Boolean(equipment && /barbell|ez-bar|smith|trap bar/i.test(equipment));
+  const minFloor = unit === 'lb' ? (isBarbell ? 45 : 5) : (isBarbell ? 20 : 2.5);
+  if (targetWorkingWeight <= minFloor) return isBarbell ? minFloor : 0;
+  const rounded = Math.max(minFloor, roundToGymWeight(targetWorkingWeight * 0.4, unit, equipment));
+  if (rounded < targetWorkingWeight) return rounded;
+  const half = roundToGymWeight(targetWorkingWeight * 0.5, unit, equipment);
+  return half < targetWorkingWeight ? half : 0;
 }
 
 /**
@@ -439,7 +539,7 @@ export function getOverloadNudge(
       text: `Last BW × ${prevTarget.reps} · Try ${nextReps} reps`,
     };
   }
-  const bumpedWeight = Math.round((prevTarget.weight + inc) * 10) / 10;
+  const bumpedWeight = roundToGymWeight(prevTarget.weight + inc, unit);
   const bumpedReps = prevTarget.reps + 1;
   return {
     weight: bumpedWeight,
