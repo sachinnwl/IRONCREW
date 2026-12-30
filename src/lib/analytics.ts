@@ -194,7 +194,8 @@ export function computeStreaks(
     activeDates.add(w.dateKey);
   }
   for (const l of dailyLogs) {
-    if (l.workoutDone || (l.waterDone && l.foodDone)) {
+    // Only trust a log when a real workout happened or persisted volume exists
+    if (l.totalVolume > 0 && l.workoutDone) {
       activeDates.add(l.dateKey);
     }
   }
@@ -263,9 +264,39 @@ export function computeStreaks(
       ? Math.min(100, Math.round((totalWorkoutDatesThisMonth / Math.max(1, Math.min(elapsedTrainingDays, 26))) * 100))
       : 0;
 
+  // Compute true longest consecutive non-Sunday run across activeDates
+  let bestStreak = currentStreak;
+  if (activeDates.size > 0) {
+    const sorted = Array.from(activeDates).sort((a, b) => a.localeCompare(b));
+    let run = 0;
+    let prevDate: Date | null = null;
+    for (const key of sorted) {
+      const dt = new Date(`${key}T12:00:00`);
+      if (dt.getDay() === 0) continue; // skip Sunday rest days
+      if (!prevDate) {
+        run = 1;
+      } else {
+        // Check if every strictly intervening day is a Sunday
+        const check = new Date(prevDate);
+        check.setDate(check.getDate() + 1);
+        let consecutive = true;
+        while (check < dt) {
+          if (check.getDay() !== 0) {
+            consecutive = false;
+            break;
+          }
+          check.setDate(check.getDate() + 1);
+        }
+        run = consecutive ? run + 1 : 1;
+      }
+      if (run > bestStreak) bestStreak = run;
+      prevDate = dt;
+    }
+  }
+
   return {
     currentStreak,
-    bestStreak: Math.max(currentStreak, activeDates.size),
+    bestStreak,
     weeklyDays,
     monthlySessions: totalWorkoutDatesThisMonth,
     consistencyPct,
@@ -578,9 +609,6 @@ export function computeWeeklyRecap(
       nutDays += 1;
       calSum += entries.reduce((acc, e) => acc + e.calories, 0);
       pSum += entries.reduce((acc, e) => acc + e.protein, 0);
-    } else if (intake && intake.proteinG > 0) {
-      nutDays += 1;
-      pSum += intake.proteinG;
     }
     if (intake && intake.waterMl > 0) {
       waterDays += 1;

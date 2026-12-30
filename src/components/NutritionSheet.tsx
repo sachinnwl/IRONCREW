@@ -37,11 +37,11 @@ interface Props {
   onClose: () => void;
   dateKey: string;
   yesterdayKey: string;
+  isDayLocked?: boolean;
   settings: UserSettings;
   dayState: NutritionDayState;
   allDays: Record<string, NutritionDayState>;
   waterMl: number;
-  manualProteinOffsetG: number;
   customFoods: FoodItem[];
   favoriteFoodIds: string[];
   mealCombos: SavedMealCombo[];
@@ -72,17 +72,24 @@ const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
 
 const MULTIPLIERS = [0.5, 1, 1.5, 2];
 
+const getDefaultMealSlot = (): MealSlot => {
+  const hr = new Date().getHours();
+  if (hr < 11) return 'breakfast';
+  if (hr < 17) return 'lunch';
+  return 'dinner';
+};
+
 export const NutritionSheet: React.FC<Props> = ({
   open,
   initialTab = 'food',
   onClose,
   dateKey,
   yesterdayKey,
+  isDayLocked = false,
   settings,
   dayState,
   allDays,
   waterMl,
-  manualProteinOffsetG,
   customFoods,
   favoriteFoodIds,
   mealCombos,
@@ -104,7 +111,7 @@ export const NutritionSheet: React.FC<Props> = ({
   onNotify,
 }) => {
   const [tab, setTab] = useState<NutritionSheetTab>(initialTab);
-  const [activeMeal, setActiveMeal] = useState<MealSlot>('lunch');
+  const [activeMeal, setActiveMeal] = useState<MealSlot>(getDefaultMealSlot);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<'All' | 'Favorites' | 'Recent' | FoodCategory>('All');
   const [multiplier, setMultiplier] = useState<number>(1);
@@ -126,7 +133,10 @@ export const NutritionSheet: React.FC<Props> = ({
   const [suppNote, setSuppNote] = useState('');
 
   React.useEffect(() => {
-    if (open) setTab(initialTab);
+    if (open) {
+      setTab(initialTab);
+      setActiveMeal(getDefaultMealSlot());
+    }
   }, [open, initialTab]);
 
   const allFoods = useMemo(
@@ -191,16 +201,26 @@ export const NutritionSheet: React.FC<Props> = ({
     }
     return {
       calories: Math.round(calories),
-      protein: Math.round(protein + Math.max(0, manualProteinOffsetG)),
+      protein: Math.round(protein),
       mealProtein: Math.round(protein),
       carbs: Math.round(carbs),
       fat: Math.round(fat),
     };
-  }, [dayState.entries, manualProteinOffsetG]);
+  }, [dayState.entries]);
 
   const mealEntries = useMemo(
     () => dayState.entries.filter((e) => e.meal === activeMeal),
     [dayState.entries, activeMeal],
+  );
+
+  const mealSlotLogged = useMemo(
+    () => ({
+      breakfast: dayState.entries.some((e) => e.meal === 'breakfast'),
+      lunch: dayState.entries.some((e) => e.meal === 'lunch'),
+      dinner: dayState.entries.some((e) => e.meal === 'dinner'),
+      snacks: dayState.entries.some((e) => e.meal === 'snacks'),
+    }),
+    [dayState.entries],
   );
 
   const hasYesterday = (allDays[yesterdayKey]?.entries?.length ?? 0) > 0;
@@ -306,7 +326,7 @@ export const NutritionSheet: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
-      <div className="flex w-full max-w-2xl max-h-[92dvh] flex-col rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card animate-sheet-in overflow-hidden">
+      <div className="flex w-full max-w-2xl max-h-[92dvh] flex-col rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card pb-safe sm:pb-0 animate-sheet-in overflow-hidden">
         {/* Top drag bar + header */}
         <div className="shrink-0 border-b border-[#232332] px-5 pt-3 pb-3.5 sm:pt-4">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
@@ -314,13 +334,15 @@ export const NutritionSheet: React.FC<Props> = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold tracking-tight text-[#F4F4F6]">Nutrition &amp; Stack</h2>
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#232332] bg-[#0A0A0F] px-1.5 py-0.5 text-[10px] font-medium text-[#8E8EA0] shrink-0">
-                  <Lock className="h-2.5 w-2.5 text-[#00E5A0]" />
-                  <span>Private</span>
-                </span>
+                {isDayLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#232332] bg-[#0A0A0F] px-2 py-0.5 text-[11px] font-medium text-[#F59E0B] shrink-0">
+                    <Lock className="h-3 w-3" />
+                    <span>Locked · Past day</span>
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0]">
-                On-device only · Meals and supplements never appear on social posters
+                {isDayLocked ? 'Past days are read-only after midnight.' : 'Log Breakfast, Lunch & Dinner · Snacks optional'}
               </p>
             </div>
             <button
@@ -362,22 +384,22 @@ export const NutritionSheet: React.FC<Props> = ({
               <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-4 space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <div>
-                    <p className="text-[11px] text-[#8E8EA0]">Today&apos;s intake ({dateKey})</p>
-                    <p className="mt-0.5 font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                    <p className="text-xs text-[#8E8EA0]">{isDayLocked ? `Intake (${dateKey})` : `Today's intake`}</p>
+                    <p className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums text-[#F4F4F6]">
                       {totals.calories.toLocaleString()}
-                      <span className="ml-1 text-xs font-normal text-[#8E8EA0]">/ {calTarget} kcal</span>
+                      <span className="ml-1 text-xs font-medium text-[#8E8EA0]">/ {calTarget} kcal</span>
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[11px] text-[#8E8EA0]">Remaining</p>
-                    <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#00E5A0]">
+                    <p className="text-xs text-[#8E8EA0]">Remaining</p>
+                    <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#00E5A0]">
                       {Math.max(0, calTarget - totals.calories)} kcal
                     </p>
                   </div>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#14141C]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#14141C]">
                   <div
-                    className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
+                    className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-500 ease-out"
                     style={{ width: `${calPct}%` }}
                   />
                 </div>
@@ -389,15 +411,15 @@ export const NutritionSheet: React.FC<Props> = ({
                     { label: 'Fat', val: totals.fat, tgt: fTarget, pct: fPct },
                   ].map((m) => (
                     <div key={m.label} className="min-w-0">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-[10px] sm:text-[11px]">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-[11px]">
                         <span className="text-[#8E8EA0]">{m.label}</span>
-                        <span className="font-mono font-medium tabular-nums text-[#F4F4F6]">
+                        <span className="font-semibold tabular-nums text-[#F4F4F6]">
                           {m.val}/{m.tgt}g
                         </span>
                       </div>
-                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#14141C]">
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#14141C]">
                         <div
-                          className="h-full rounded-full bg-[#00E5A0]"
+                          className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-500 ease-out"
                           style={{ width: `${m.pct}%` }}
                         />
                       </div>
@@ -409,43 +431,54 @@ export const NutritionSheet: React.FC<Props> = ({
               {/* Meal slot tabs + quick actions */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
-                  {MEAL_SLOTS.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setActiveMeal(m.id)}
-                      className={`min-h-[34px] rounded-lg px-2 sm:px-2.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
-                        activeMeal === m.id ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+                  {MEAL_SLOTS.map((m) => {
+                    const hasEntry = mealSlotLogged[m.id];
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setActiveMeal(m.id)}
+                        className={`inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg px-2 sm:px-2.5 text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
+                          activeMeal === m.id ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        }`}
+                      >
+                        <span>{m.label}</span>
+                        {hasEntry && (
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full bg-[#00E5A0] shrink-0"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  {hasYesterday && (
+                {!isDayLocked && (
+                  <div className="flex items-center gap-1.5">
+                    {hasYesterday && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCopyYesterdayMeals();
+                          triggerHaptic(12);
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+                      >
+                        <Copy className="h-3.5 w-3.5 text-[#00E5A0]" />
+                        <span>Yesterday</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => {
-                        onCopyYesterdayMeals();
-                        triggerHaptic(12);
-                      }}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+                      onClick={() => setShowCustomFood((v) => !v)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs font-medium text-[#00E5A0] hover:bg-[#1B1B26] cursor-pointer"
                     >
-                      <Copy className="h-3.5 w-3.5 text-[#00E5A0]" />
-                      <span>Yesterday</span>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Custom</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomFood((v) => !v)}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#00E5A0] hover:bg-[#1B1B26] cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Custom</span>
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* Logged entries for selected meal */}
@@ -503,18 +536,20 @@ export const NutritionSheet: React.FC<Props> = ({
                               </span>
                             ) : null}
                           </p>
-                          <p className="font-mono text-[11px] leading-snug tabular-nums text-[#8E8EA0]">
+                          <p className="text-[11px] leading-snug tabular-nums text-[#8E8EA0]">
                             {entry.calories} kcal · P {entry.protein}g · C {entry.carbs}g · F {entry.fat}g
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveFoodEntry(entry.id)}
-                          aria-label={`Remove ${entry.name}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:text-[#F59E0B] cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {!isDayLocked && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveFoodEntry(entry.id)}
+                            aria-label={`Remove ${entry.name}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:text-[#F59E0B] cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -745,9 +780,10 @@ export const NutritionSheet: React.FC<Props> = ({
                             </button>
                             <button
                               type="button"
+                              disabled={isDayLocked}
                               onClick={() => handleQuickAddFood(item)}
                               aria-label={`Log ${item.name}`}
-                              className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-2.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer"
+                              className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-2.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                             >
                               <Plus className="h-4 w-4" />
                             </button>
@@ -767,8 +803,8 @@ export const NutritionSheet: React.FC<Props> = ({
               <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] text-[#8E8EA0]">Creatine consistency · Private</p>
-                    <p className="mt-1 flex items-center gap-2 font-mono text-2xl font-bold tabular-nums text-[#00E5A0]">
+                    <p className="text-xs text-[#8E8EA0]">Creatine consistency</p>
+                    <p className="mt-1 flex items-center gap-2 text-2xl font-bold tabular-nums text-[#00E5A0]">
                       <Flame className="h-5 w-5" />
                       <span>{creatineStreak.streak}d streak</span>
                     </p>
@@ -797,7 +833,6 @@ export const NutritionSheet: React.FC<Props> = ({
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8E8EA0]">
                     Protein Powders
                   </h3>
-                  <span className="text-[11px] text-[#8E8EA0]">General nutrition only</span>
                 </div>
                 <div className="divide-y divide-[#232332] rounded-xl border border-[#232332] bg-[#0A0A0F]/60">
                   {proteinSupps.map((s) => {
@@ -806,11 +841,12 @@ export const NutritionSheet: React.FC<Props> = ({
                       <div key={s.id} className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2">
                         <button
                           type="button"
+                          disabled={isDayLocked}
                           onClick={() => {
                             triggerHaptic(10);
                             onToggleSupplement(s.id);
                           }}
-                          className="flex flex-1 items-center gap-3 text-left min-w-0 cursor-pointer"
+                          className={`flex flex-1 items-center gap-3 text-left min-w-0 ${isDayLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
                         >
                           <span
                             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
@@ -855,11 +891,12 @@ export const NutritionSheet: React.FC<Props> = ({
                       <div key={s.id} className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2">
                         <button
                           type="button"
+                          disabled={isDayLocked}
                           onClick={() => {
                             triggerHaptic(10);
                             onToggleSupplement(s.id);
                           }}
-                          className="flex flex-1 items-center gap-3 text-left min-w-0 cursor-pointer"
+                          className={`flex flex-1 items-center gap-3 text-left min-w-0 ${isDayLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
                         >
                           <span
                             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
@@ -965,43 +1002,47 @@ export const NutritionSheet: React.FC<Props> = ({
                 <Droplets
                   className={`mx-auto h-7 w-7 ${wPct >= 100 ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'}`}
                 />
-                <p className="mt-2 font-mono text-4xl font-bold tabular-nums text-[#F4F4F6]">
+                <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums text-[#F4F4F6]">
                   {(waterMl / 1000).toFixed(2).replace(/\.00$/, '')}
-                  <span className="ml-1 text-base font-normal text-[#8E8EA0]">
+                  <span className="ml-1 text-base font-medium text-[#8E8EA0]">
                     / {(wTarget / 1000).toFixed(1)} L
                   </span>
                 </p>
-                <p className="mt-1 font-mono text-xs tabular-nums text-[#00E5A0]">{wPct}% of daily target</p>
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#00E5A0]">{wPct}% of daily target</p>
                 <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#14141C]">
                   <div
-                    className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
+                    className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+                      wPct >= 100 ? 'bg-[#00E5A0] shadow-[0_0_12px_rgba(0,229,160,0.45)]' : 'bg-[#00E5A0]'
+                    }`}
                     style={{ width: `${wPct}%` }}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {[
-                  { label: '-250 ml', delta: -250, subtle: true },
-                  { label: '+250 ml', delta: 250, subtle: false },
-                  { label: '+500 ml', delta: 500, subtle: false },
-                  { label: '+1000 ml', delta: 1000, subtle: false },
-                ].map((btn) => (
-                  <button
-                    key={btn.label}
-                    type="button"
-                    onClick={() => onChangeWater(btn.delta)}
-                    className={`min-h-[48px] inline-flex items-center justify-center gap-1 rounded-xl border font-mono text-sm font-semibold tabular-nums cursor-pointer ${
-                      btn.subtle
-                        ? 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
-                        : 'border-[#00E5A0]/45 bg-[#00E5A0]/10 text-[#00E5A0] hover:bg-[#00E5A0]/20'
-                    }`}
-                  >
-                    {btn.delta < 0 ? <Minus className="h-3.5 w-3.5" /> : null}
-                    <span>{btn.label}</span>
-                  </button>
-                ))}
-              </div>
+              {!isDayLocked && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[
+                    { label: '-250 ml', delta: -250, subtle: true },
+                    { label: '+250 ml', delta: 250, subtle: false },
+                    { label: '+500 ml', delta: 500, subtle: false },
+                    { label: '+1000 ml', delta: 1000, subtle: false },
+                  ].map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      onClick={() => onChangeWater(btn.delta)}
+                      className={`min-h-[48px] inline-flex items-center justify-center gap-1 rounded-xl border text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
+                        btn.subtle
+                          ? 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                          : 'border-[#00E5A0]/45 bg-[#00E5A0]/10 text-[#00E5A0] hover:bg-[#00E5A0]/20'
+                      }`}
+                    >
+                      {btn.delta < 0 ? <Minus className="h-3.5 w-3.5" /> : null}
+                      <span>{btn.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

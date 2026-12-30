@@ -1,18 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
   Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Cloud,
   Droplets,
   Dumbbell,
   HeartPulse,
+  Layers,
+  List,
   Lock,
   LogIn,
   Minus,
   Plus,
+  RotateCcw,
   Timer,
   Users,
   Utensils,
@@ -40,52 +45,59 @@ interface Props {
 }
 
 const TOTAL_STEPS = 6;
+const AUTO_ADVANCE_MS = 980;
 
 const TAB_PREVIEWS: {
   id: AppTab;
   label: string;
   headline: string;
   summary: string;
+  details: string;
   image: string;
   icon: typeof Dumbbell;
 }[] = [
   {
     id: 'train',
     label: 'Train',
-    headline: 'Log every set without friction',
-    summary: 'Warm-up ramps, smart rest timers, barbell plate calculator, supersets, and 246+ offline exercises.',
+    headline: 'Obsidian-glass swipe deck',
+    summary: 'Swipe through exercises or toggle List view, with auto-advance on completion and smart rest timers.',
+    details: '350+ offline lifts · 102 Arms variations',
     image: mockupTrainImg,
     icon: Dumbbell,
   },
   {
     id: 'crew',
     label: 'Crew',
-    headline: 'Train with your 5-member crew',
-    summary: 'Invite friends by code, track streaks and PR leaderboards, and celebrate milestones together.',
+    headline: 'Leaderboard, Milestones & Poster',
+    summary: 'Track daily streaks, compare PRs, and unlock your clean daily summary poster once all three rings close.',
+    details: 'Leaderboard · Milestones tabs',
     image: mockupCrewImg,
     icon: Users,
   },
   {
     id: 'audit',
     label: 'Recovery',
-    headline: 'Private wearable biometrics',
-    summary: 'Read-only Health Connect sync for sleep, HRV, resting HR, steps, and daily readiness — strictly on-device.',
+    headline: 'Readiness at a glance',
+    summary: 'Hero readiness score with Google Fit phone-step sync, muscle fatigue guidance, and 7-day rolling trends.',
+    details: 'Overview · Body · Trends tabs',
     image: mockupRecoveryImg,
     icon: HeartPulse,
   },
   {
     id: 'progress',
     label: 'Progress',
-    headline: 'Strength trends & plate math',
-    summary: 'Estimated 1RM curves, tonnage history, workout log review, and instant plate loading charts.',
+    headline: 'Clean recap & searchable log',
+    summary: 'Check estimated 1RM curves, tonnage growth, and search past workouts with locked midnight integrity.',
+    details: 'Overview · Strength · History tabs',
     image: mockupPlateCalcImg,
     icon: BarChart3,
   },
   {
     id: 'transform',
     label: 'Transform',
-    headline: 'On-device physique vault',
-    summary: 'Side-by-side progress photo comparisons stored solely in your phone vault — never uploaded.',
+    headline: 'Private on-device physique vault',
+    summary: 'Side-by-side progress photo comparisons stored strictly on your phone — never uploaded anywhere.',
+    details: 'Offline local vault',
     image: mockupTransformImg,
     icon: Camera,
   },
@@ -94,32 +106,43 @@ const TAB_PREVIEWS: {
 const RECOVERY_PRESETS = [
   {
     score: 92,
+    strain: '13.4',
     label: 'Peak',
     hrv: 78,
     sleep: '8h 12m',
     rhr: 51,
+    steps: '9,420',
+    bestMuscle: 'Chest · Back',
     guidance: 'Green light to push progressive overload and heavy top sets today.',
     stroke: '#00E5A0',
   },
   {
     score: 72,
+    strain: '10.1',
     label: 'Steady',
     hrv: 61,
     sleep: '7h 04m',
     rhr: 56,
+    steps: '7,180',
+    bestMuscle: 'Arms · Shoulders',
     guidance: 'Hit your planned working volume cleanly and stay disciplined on rest.',
     stroke: '#E5C07B',
   },
   {
     score: 48,
+    strain: '5.8',
     label: 'Recover',
     hrv: 44,
     sleep: '5h 38m',
     rhr: 63,
+    steps: '4,210',
+    bestMuscle: 'Mobility · Core',
     guidance: 'Scale back intensity, prioritize hydration, and aim for early sleep.',
     stroke: '#F59E0B',
   },
 ] as const;
+
+type DemoMealKey = 'breakfast' | 'lunch' | 'dinner';
 
 export const OnboardingExperience: React.FC<Props> = ({
   open,
@@ -134,40 +157,69 @@ export const OnboardingExperience: React.FC<Props> = ({
 }) => {
   const [step, setStep] = useState(0);
 
-  // Step 2: Interactive Bench Press set demo
-  const [demoWeight, setDemoWeight] = useState(settings.weightUnit === 'lb' ? 135 : 60);
-  const [demoReps, setDemoReps] = useState(8);
-  const [demoLogged, setDemoLogged] = useState(false);
+  // Step 1: Interactive Obsidian-Glass Swipe Deck demo
+  const [demoViewMode, setDemoViewMode] = useState<'deck' | 'list'>('deck');
+  const [demoCardIdx, setDemoCardIdx] = useState(0);
+  const [demoBenchWeight, setDemoBenchWeight] = useState(settings.weightUnit === 'lb' ? 135 : 60);
+  const [demoBenchReps, setDemoBenchReps] = useState(8);
+  const [demoPushdownWeight, setDemoPushdownWeight] = useState(settings.weightUnit === 'lb' ? 35 : 15);
+  const [demoPushdownReps, setDemoPushdownReps] = useState(12);
+  const [demoDone, setDemoDone] = useState<[boolean, boolean]>([false, false]);
   const [demoTimer, setDemoTimer] = useState<number | null>(null);
+  const [advancingFrom, setAdvancingFrom] = useState<number | null>(null);
+  const advanceTimerRef = useRef<number | null>(null);
 
-  // Step 3: Interactive Recovery preset
+  // Step 2: Interactive Recovery preset
   const [recoveryIdx, setRecoveryIdx] = useState(0);
+  const [recoveryMiniTab, setRecoveryMiniTab] = useState<'overview' | 'body' | 'trends'>('overview');
 
-  // Step 4: Interactive 3-part daily cycle
-  const [demoCycle, setDemoCycle] = useState({ water: false, food: false, workout: false });
+  // Step 3: Interactive Automated Daily Cycle (3 main meals)
+  const [demoWaterDone, setDemoWaterDone] = useState(false);
+  const [demoMeals, setDemoMeals] = useState<Record<DemoMealKey, boolean>>({
+    breakfast: false,
+    lunch: false,
+    dinner: false,
+  });
+  const [demoWorkoutDone, setDemoWorkoutDone] = useState(false);
 
-  // Step 5: Interactive 5-tab map
+  // Step 4: Interactive 5-tab map
   const [previewTab, setPreviewTab] = useState<AppTab>('train');
 
-  // Step 6: Profile & preferences
+  // Step 5: Profile & preferences
   const [draftName, setDraftName] = useState(settings.displayName === 'Lifter' ? '' : settings.displayName);
   const [draftUnit, setDraftUnit] = useState<'kg' | 'lb'>(settings.weightUnit);
   const [draftWindow, setDraftWindow] = useState<'morning' | 'evening'>(settings.trainingWindow);
 
+  const clearPendingAdvance = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setAdvancingFrom(null);
+  };
+
   useEffect(() => {
     if (open) {
+      clearPendingAdvance();
       setStep(0);
-      setDemoLogged(false);
+      setDemoViewMode('deck');
+      setDemoCardIdx(0);
+      setDemoDone([false, false]);
       setDemoTimer(null);
-      setDemoCycle({ water: false, food: false, workout: false });
+      setRecoveryIdx(0);
+      setRecoveryMiniTab('overview');
+      setDemoWaterDone(false);
+      setDemoMeals({ breakfast: false, lunch: false, dinner: false });
+      setDemoWorkoutDone(false);
       setPreviewTab('train');
       setDraftUnit(settings.weightUnit);
       setDraftWindow(settings.trainingWindow);
       setDraftName(settings.displayName === 'Lifter' ? '' : settings.displayName);
     }
+    return () => clearPendingAdvance();
   }, [open, settings.displayName, settings.trainingWindow, settings.weightUnit]);
 
-  // Live countdown ticker for the interactive Step 2 rest timer
+  // Live countdown ticker for the interactive Step 1 rest timer
   useEffect(() => {
     if (demoTimer === null || demoTimer <= 0) return;
     const id = window.setInterval(() => {
@@ -180,19 +232,73 @@ export const OnboardingExperience: React.FC<Props> = ({
 
   const weightStep = draftUnit === 'lb' ? 5 : 2.5;
   const activeRecovery = RECOVERY_PRESETS[recoveryIdx];
-  const cycleCount = (demoCycle.water ? 1 : 0) + (demoCycle.food ? 1 : 0) + (demoCycle.workout ? 1 : 0);
+  const loggedMealCount = (demoMeals.breakfast ? 1 : 0) + (demoMeals.lunch ? 1 : 0) + (demoMeals.dinner ? 1 : 0);
+  const foodRingDone = loggedMealCount === 3;
+  const cycleCount = (demoWaterDone ? 1 : 0) + (foodRingDone ? 1 : 0) + (demoWorkoutDone ? 1 : 0);
   const activeTabPreview = TAB_PREVIEWS.find((t) => t.id === previewTab) ?? TAB_PREVIEWS[0];
 
-  const handleToggleDemoLog = () => {
-    const next = !demoLogged;
-    setDemoLogged(next);
-    triggerHaptic(next ? 25 : 10);
-    setDemoTimer(next ? 150 : null);
+  const demoExercises = [
+    {
+      index: 0,
+      num: '01',
+      name: 'Barbell Bench Press',
+      meta: 'Chest · Compound · Rest 2:30',
+      weight: demoBenchWeight,
+      reps: demoBenchReps,
+      restSec: 150,
+      lastHint: `Last: ${settings.weightUnit === 'lb' ? '130 lb' : '57.5 kg'} × 8`,
+      setWeight: setDemoBenchWeight,
+      setReps: setDemoBenchReps,
+    },
+    {
+      index: 1,
+      num: '02',
+      name: 'Single-Arm Tricep Pushdown',
+      meta: 'Arms · Isolation · Rest 1:00',
+      weight: demoPushdownWeight,
+      reps: demoPushdownReps,
+      restSec: 60,
+      lastHint: `Last: ${settings.weightUnit === 'lb' ? '30 lb' : '12.5 kg'} × 12`,
+      setWeight: setDemoPushdownWeight,
+      setReps: setDemoPushdownReps,
+    },
+  ];
+
+  const handleToggleExerciseDone = (idx: number) => {
+    clearPendingAdvance();
+    const nextDone: [boolean, boolean] = [demoDone[0], demoDone[1]];
+    const turningOn = !nextDone[idx];
+    nextDone[idx] = turningOn;
+    setDemoDone(nextDone);
+    triggerHaptic(turningOn ? 25 : 10);
+
+    if (turningOn) {
+      setDemoTimer(demoExercises[idx].restSec);
+      const otherIdx = idx === 0 ? 1 : 0;
+      if (demoViewMode === 'deck' && !nextDone[otherIdx]) {
+        setAdvancingFrom(idx);
+        advanceTimerRef.current = window.setTimeout(() => {
+          setAdvancingFrom(null);
+          setDemoCardIdx(otherIdx);
+          advanceTimerRef.current = null;
+        }, AUTO_ADVANCE_MS);
+      }
+    } else if (nextDone[0] === false && nextDone[1] === false) {
+      setDemoTimer(null);
+    }
   };
 
-  const handleToggleCycle = (key: 'water' | 'food' | 'workout') => {
+  const handleResetDemoDeck = () => {
+    clearPendingAdvance();
+    setDemoDone([false, false]);
+    setDemoCardIdx(0);
+    setDemoTimer(null);
+    triggerHaptic(10);
+  };
+
+  const handleToggleMeal = (meal: DemoMealKey) => {
     triggerHaptic(12);
-    setDemoCycle((prev) => ({ ...prev, [key]: !prev[key] }));
+    setDemoMeals((prev) => ({ ...prev, [meal]: !prev[meal] }));
   };
 
   const handleFinish = () => {
@@ -217,9 +323,143 @@ export const OnboardingExperience: React.FC<Props> = ({
   };
 
   // Recovery SVG circle math
-  const radius = 52;
+  const radius = 50;
   const circumference = 2 * Math.PI * radius;
   const strokeOffset = circumference * (1 - activeRecovery.score / 100);
+
+  const renderExerciseCard = (ex: (typeof demoExercises)[number], isDeck: boolean) => {
+    const isDone = demoDone[ex.index];
+    const isAdvancing = advancingFrom === ex.index;
+
+    return (
+      <div
+        key={ex.num}
+        className={`relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4 transition-all duration-300 ${
+          isDone
+            ? 'obsidian-glass-card obsidian-glass-card-done'
+            : isDeck
+              ? 'obsidian-glass-card obsidian-glass-card-active'
+              : 'obsidian-glass-card'
+        }`}
+      >
+        {/* Top Row */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#00E5A0]">
+                {ex.num}
+              </span>
+              <span className="text-[11px] text-[#8E8EA0]">{ex.lastHint}</span>
+            </div>
+            <h3 className="mt-1 text-base sm:text-lg font-semibold tracking-tight text-[#F4F4F6] leading-snug">
+              {ex.name}
+            </h3>
+            <p className="text-xs text-[#8E8EA0]">{ex.meta}</p>
+          </div>
+          <span className="shrink-0 font-mono text-xs tabular-nums text-[#C4C4D2]">
+            {(ex.weight * ex.reps).toLocaleString()} {draftUnit}
+          </span>
+        </div>
+
+        {/* Working Set Controls */}
+        <div
+          className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 sm:p-3 transition-colors ${
+            isDone
+              ? 'border-[#00E5A0]/45 bg-[#00E5A0]/10'
+              : 'border-[#232332]/90 bg-[#0A0A0F]/80'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => ex.setWeight((w) => Math.max(2.5, Math.round((w - weightStep) * 10) / 10))}
+              aria-label={`Decrease weight for ${ex.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <div className="min-w-[54px] text-center">
+              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-[#F4F4F6]">
+                {ex.weight}
+              </p>
+              <p className="text-[10px] text-[#8E8EA0]">{draftUnit}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => ex.setWeight((w) => Math.round((w + weightStep) * 10) / 10)}
+              aria-label={`Increase weight for ${ex.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => ex.setReps((r) => Math.max(1, r - 1))}
+              aria-label={`Decrease reps for ${ex.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <div className="min-w-[36px] text-center">
+              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-[#F4F4F6]">
+                {ex.reps}
+              </p>
+              <p className="text-[10px] text-[#8E8EA0]">reps</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => ex.setReps((r) => r + 1)}
+              aria-label={`Increase reps for ${ex.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleToggleExerciseDone(ex.index)}
+            aria-label={isDone ? `Mark ${ex.name} incomplete` : `Complete ${ex.name}`}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${
+              isDone
+                ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
+                : 'border-[#333349] bg-[#1B1B26] text-[#8E8EA0] hover:border-[#00E5A0]/60 hover:text-[#F4F4F6]'
+            }`}
+          >
+            <Check className="h-5 w-5" strokeWidth={2.6} />
+          </button>
+        </div>
+
+        {/* Punchy Done Stamp Overlay & Auto-Advance Hairline */}
+        {isDone && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00E5A0] animate-done-stamp">
+              <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+              <span>{isAdvancing ? 'Done · Advancing to next lift' : 'Exercise complete'}</span>
+            </div>
+            {isAdvancing && (
+              <button
+                type="button"
+                onClick={clearPendingAdvance}
+                className="text-[11px] font-medium text-[#C4C4D2] hover:text-[#F4F4F6] underline underline-offset-2 cursor-pointer"
+              >
+                Stay on card
+              </button>
+            )}
+          </div>
+        )}
+
+        {isAdvancing && (
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-[#00E5A0]/15 overflow-hidden">
+            <div className="h-full bg-[#00E5A0] animate-advance-drain" />
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -229,21 +469,23 @@ export const OnboardingExperience: React.FC<Props> = ({
       className="fixed inset-0 z-50 flex flex-col bg-[#0A0A0F] text-[#F4F4F6] overflow-hidden"
     >
       {/* Subtle Top Bar */}
-      <header className="relative z-20 flex items-center justify-between px-5 sm:px-8 pt-safe h-16 shrink-0">
-        <span className="text-base font-bold tracking-tight text-[#F4F4F6]">IronCrew</span>
-        <div className="flex items-center gap-4">
-          <span className="text-xs font-mono tabular-nums text-[#8E8EA0]">
-            {step + 1} / {TOTAL_STEPS}
-          </span>
-          {step < TOTAL_STEPS - 1 && (
-            <button
-              type="button"
-              onClick={onSkip}
-              className="min-h-[40px] px-2 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] transition-colors cursor-pointer"
-            >
-              Skip
-            </button>
-          )}
+      <header className="relative z-20 pt-safe shrink-0">
+        <div className="flex h-14 items-center justify-between px-5 sm:px-8">
+          <span className="text-base font-bold tracking-tight text-[#F4F4F6]">IronCrew</span>
+          <div className="flex items-center gap-4">
+            <span className="text-xs font-mono tabular-nums text-[#8E8EA0]">
+              {step + 1} / {TOTAL_STEPS}
+            </span>
+            {step < TOTAL_STEPS - 1 && (
+              <button
+                type="button"
+                onClick={onSkip}
+                className="min-h-[40px] px-2 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] transition-colors cursor-pointer"
+              >
+                Skip
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -266,20 +508,20 @@ export const OnboardingExperience: React.FC<Props> = ({
                     Train · Recover · Crew
                   </p>
                   <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.08] text-[#F4F4F6]">
-                    Built for serious sessions.
+                    Your gym log, rebuilt.
                   </h1>
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <p className="text-[15px] leading-relaxed text-[#C4C4D2]">
-                  Log workouts offline with smart rest timers, keep wearable vitals and physique photos strictly on your phone, and stay accountable with your 5-member crew.
+                  Swipe through smoked obsidian-glass exercise cards with 350+ offline lifts, keep recovery vitals private with Health Connect &amp; Google Fit steps, and stay honest with automated daily rings.
                 </p>
 
-                <div className="flex items-center gap-3 text-xs text-[#8E8EA0] pt-1">
-                  <span>Offline-first vault</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8E8EA0] pt-1">
+                  <span>350+ offline lifts</span>
                   <span aria-hidden="true">·</span>
-                  <span>Zero ads</span>
+                  <span>Glass swipe deck</span>
                   <span aria-hidden="true">·</span>
                   <span>100% private</span>
                 </div>
@@ -291,7 +533,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                   onClick={() => setStep(1)}
                   className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] active:scale-[0.99] transition-all cursor-pointer"
                 >
-                  <span>Start interactive guide</span>
+                  <span>Take the quick tour</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
@@ -305,133 +547,163 @@ export const OnboardingExperience: React.FC<Props> = ({
             </div>
           )}
 
-          {/* STEP 1: Interactive Set Logger */}
+          {/* STEP 1: Interactive Obsidian-Glass Swipe Deck */}
           {step === 1 && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-[#00E5A0]">Try it yourself</p>
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[#00E5A0]">New workout deck</p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
-                  One tap logs a set and starts rest.
+                  Complete a lift and glide to the next.
                 </h2>
                 <p className="text-sm leading-relaxed text-[#8E8EA0]">
-                  Adjust the weight or reps below, then tap the checkmark to trigger a real compound smart rest timer.
+                  Check off card 01 to preview the completion stamp and automatic advance to <span className="text-[#C4C4D2]">Single-Arm Tricep Pushdown</span>.
+                </p>
+              </div>
+
+              {/* Deck Controls: Rail + Toggle */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5">
+                  {demoExercises.map((ex) => {
+                    const active = demoViewMode === 'deck' && demoCardIdx === ex.index;
+                    const done = demoDone[ex.index];
+                    return (
+                      <button
+                        key={ex.num}
+                        type="button"
+                        onClick={() => {
+                          clearPendingAdvance();
+                          setDemoViewMode('deck');
+                          setDemoCardIdx(ex.index);
+                        }}
+                        className={`flex h-9 min-w-[44px] items-center justify-center gap-1 rounded-xl border px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#00E5A0]/60 bg-[#00E5A0]/15 text-[#00E5A0]'
+                            : done
+                              ? 'border-[#00E5A0]/35 bg-[#14141C] text-[#00E5A0]'
+                              : 'border-[#232332] bg-[#14141C] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        }`}
+                      >
+                        {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.8} /> : ex.num}
+                      </button>
+                    );
+                  })}
+                  {(demoDone[0] || demoDone[1]) && (
+                    <button
+                      type="button"
+                      onClick={handleResetDemoDeck}
+                      aria-label="Reset deck demo"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="inline-flex items-center rounded-xl border border-[#232332] bg-[#14141C] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearPendingAdvance();
+                      setDemoViewMode('deck');
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      demoViewMode === 'deck' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Deck</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearPendingAdvance();
+                      setDemoViewMode('list');
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      demoViewMode === 'list' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    <span>List</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Card Viewport */}
+              {demoViewMode === 'deck' ? (
+                <div className="space-y-3">
+                  {renderExerciseCard(demoExercises[demoCardIdx], true)}
+                  <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearPendingAdvance();
+                        setDemoCardIdx(0);
+                      }}
+                      disabled={demoCardIdx === 0}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Prev</span>
+                    </button>
+                    <span className="font-mono tabular-nums">
+                      Card {demoCardIdx + 1} of {demoExercises.length} · 102 Arms lifts inside
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearPendingAdvance();
+                        setDemoCardIdx(1);
+                      }}
+                      disabled={demoCardIdx === 1}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {demoExercises.map((ex) => renderExerciseCard(ex, false))}
+                </div>
+              )}
+
+              {/* Live Rest Clock Readout */}
+              {demoTimer !== null ? (
+                <div className="flex items-center justify-between rounded-2xl border border-[#00E5A0]/35 bg-[#00E5A0]/10 px-4 py-3 animate-sheet-in">
+                  <div className="flex items-center gap-2.5 text-[#00E5A0]">
+                    <Timer className="h-4 w-4" />
+                    <span className="text-sm font-medium">Smart rest running</span>
+                  </div>
+                  <span className="font-mono text-lg font-bold tabular-nums text-[#F4F4F6]">
+                    {formatClock(demoTimer)}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-center text-xs text-[#8E8EA0]">
+                  Tap the checkmark on card 01 to test auto-advance and the smart rest clock.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* STEP 2: Interactive Recovery Hero (Overview · Body · Trends) */}
+          {step === 2 && (
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[#00E5A0]">Redesigned Recovery</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                  One hero score, three clean views.
+                </h2>
+                <p className="text-sm leading-relaxed text-[#8E8EA0]">
+                  Switch readiness states or tabs to see how Recovery adapts from Health Connect and Google Fit phone steps.
                 </p>
               </div>
 
               <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-semibold text-[#F4F4F6]">Barbell Bench Press</h3>
-                    <p className="text-xs text-[#8E8EA0]">Chest · Compound · Smart rest 2:30</p>
-                  </div>
-                  <span className="font-mono text-xs tabular-nums text-[#8E8EA0]">
-                    Vol {(demoWeight * demoReps).toLocaleString()} {draftUnit}
-                  </span>
-                </div>
-
-                {/* Working set row */}
-                <div
-                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 transition-colors ${
-                    demoLogged
-                      ? 'border-[#00E5A0]/50 bg-[#00E5A0]/10'
-                      : 'border-[#232332] bg-[#0A0A0F]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDemoWeight((w) => Math.max(5, Math.round((w - weightStep) * 10) / 10))}
-                      aria-label="Decrease weight"
-                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <div className="min-w-[64px] text-center">
-                      <p className="font-mono text-base font-semibold tabular-nums text-[#F4F4F6]">{demoWeight}</p>
-                      <p className="text-[11px] text-[#8E8EA0]">{draftUnit}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDemoWeight((w) => Math.round((w + weightStep) * 10) / 10)}
-                      aria-label="Increase weight"
-                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setDemoReps((r) => Math.max(1, r - 1))}
-                      aria-label="Decrease reps"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <div className="min-w-[40px] text-center">
-                      <p className="font-mono text-base font-semibold tabular-nums text-[#F4F4F6]">{demoReps}</p>
-                      <p className="text-[11px] text-[#8E8EA0]">reps</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDemoReps((r) => r + 1)}
-                      aria-label="Increase reps"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleDemoLog}
-                    aria-label="Log sample set"
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${
-                      demoLogged
-                        ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
-                        : 'border-[#333349] bg-[#1B1B26] text-[#8E8EA0] hover:border-[#00E5A0]/60 hover:text-[#F4F4F6]'
-                    }`}
-                  >
-                    <Check className="h-5 w-5" strokeWidth={2.6} />
-                  </button>
-                </div>
-
-                {/* Live Rest Timer Feedback */}
-                {demoTimer !== null ? (
-                  <div className="flex items-center justify-between rounded-2xl border border-[#00E5A0]/35 bg-[#00E5A0]/10 px-4 py-3 animate-sheet-in">
-                    <div className="flex items-center gap-2.5 text-[#00E5A0]">
-                      <Timer className="h-4 w-4" />
-                      <span className="text-sm font-medium">Smart rest running</span>
-                    </div>
-                    <span className="font-mono text-lg font-bold tabular-nums text-[#F4F4F6]">
-                      {formatClock(demoTimer)}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-center text-xs text-[#8E8EA0]">
-                    Tap the checkmark to see the smart rest countdown appear.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2: Interactive Recovery & Privacy Vault */}
-          {step === 2 && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-[#00E5A0]">Recovery &amp; privacy</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
-                  Know when to push or pull back.
-                </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
-                  Switch readiness states to preview how IronCrew adapts to your wearable data.
-                </p>
-              </div>
-
-              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-6 space-y-6">
-                <div className="flex items-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                {/* Readiness Preset Switcher */}
+                <div className="flex items-center gap-1.5 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
                   {RECOVERY_PRESETS.map((p, idx) => (
                     <button
                       key={p.label}
@@ -440,7 +712,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                         triggerHaptic(10);
                         setRecoveryIdx(idx);
                       }}
-                      className={`min-h-[40px] flex-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[38px] flex-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         idx === recoveryIdx
                           ? 'bg-[#1B1B26] text-[#F4F4F6]'
                           : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
@@ -451,9 +723,10 @@ export const OnboardingExperience: React.FC<Props> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-6">
-                  <div className="relative h-32 w-32 shrink-0 flex items-center justify-center">
-                    <svg className="h-32 w-32 -rotate-90" viewBox="0 0 120 120">
+                {/* Always-visible Hero */}
+                <div className="flex items-center gap-5">
+                  <div className="relative h-28 w-28 shrink-0 flex items-center justify-center">
+                    <svg className="h-28 w-28 -rotate-90" viewBox="0 0 120 120">
                       <circle cx="60" cy="60" r={radius} stroke="#232332" strokeWidth="9" fill="none" />
                       <circle
                         cx="60"
@@ -465,7 +738,10 @@ export const OnboardingExperience: React.FC<Props> = ({
                         fill="none"
                         strokeDasharray={circumference}
                         strokeDashoffset={strokeOffset}
-                        style={{ transition: 'stroke-dashoffset 260ms cubic-bezier(0.16, 1, 0.3, 1), stroke 220ms ease' }}
+                        style={{
+                          transition:
+                            'stroke-dashoffset 260ms cubic-bezier(0.16, 1, 0.3, 1), stroke 220ms ease',
+                        }}
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -476,117 +752,260 @@ export const OnboardingExperience: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-3 flex-1 min-w-0">
-                    <div className="grid grid-cols-3 gap-2 text-left">
-                      <div>
-                        <p className="text-[11px] text-[#8E8EA0]">HRV</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">{activeRecovery.hrv}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-[#8E8EA0]">Sleep</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">{activeRecovery.sleep}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-[#8E8EA0]">RHR</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">{activeRecovery.rhr}</p>
-                      </div>
+                  <div className="space-y-2 flex-1 min-w-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs text-[#8E8EA0]">Daily strain</span>
+                      <span className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                        {activeRecovery.strain}
+                      </span>
                     </div>
                     <p className="text-xs leading-relaxed text-[#C4C4D2]">{activeRecovery.guidance}</p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-2.5 pt-4 border-t border-[#232332] text-xs text-[#8E8EA0]">
+                {/* Preview Tabs: Overview · Body · Trends */}
+                <div className="border-t border-[#232332] pt-4 space-y-3">
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0A0A0F] p-1 border border-[#232332]">
+                    {(
+                      [
+                        { id: 'overview', label: 'Overview' },
+                        { id: 'body', label: 'Body' },
+                        { id: 'trends', label: 'Trends' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          setRecoveryMiniTab(t.id);
+                        }}
+                        className={`min-h-[34px] rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          recoveryMiniTab === t.id
+                            ? 'bg-[#1B1B26] text-[#00E5A0]'
+                            : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {recoveryMiniTab === 'overview' && (
+                    <div className="grid grid-cols-4 gap-2 text-left pt-1">
+                      <div>
+                        <p className="text-[10px] text-[#8E8EA0]">HRV</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                          {activeRecovery.hrv}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-[#8E8EA0]">Sleep</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                          {activeRecovery.sleep}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-[#8E8EA0]">RHR</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                          {activeRecovery.rhr}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-[#8E8EA0]">Steps</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-[#00E5A0]">
+                          {activeRecovery.steps}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {recoveryMiniTab === 'body' && (
+                    <div className="flex items-center justify-between rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 py-2.5 text-xs">
+                      <span className="text-[#8E8EA0]">Best to train today</span>
+                      <span className="font-semibold text-[#00E5A0]">{activeRecovery.bestMuscle}</span>
+                    </div>
+                  )}
+
+                  {recoveryMiniTab === 'trends' && (
+                    <div className="flex items-end justify-between gap-1.5 h-12 px-2 pt-2">
+                      {[62, 68, 74, 70, 81, 86, activeRecovery.score].map((val, i) => (
+                        <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                          <div
+                            className="w-full rounded-sm transition-all duration-300"
+                            style={{
+                              height: `${Math.max(12, Math.round((val / 100) * 34))}px`,
+                              backgroundColor: i === 6 ? activeRecovery.stroke : '#2B2B3D',
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-start gap-2.5 pt-3 border-t border-[#232332] text-xs text-[#8E8EA0]">
                   <Lock className="h-4 w-4 text-[#00E5A0] shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    HRV, steps, SpO2, sleep stages, meals, supplements, and transformation photos stay strictly on your device — never uploaded to the cloud.
+                    No wearable? Connect Google Fit to Health Connect to sync phone steps automatically. Synced sensor fields lock against edits and stay strictly on-device.
                   </p>
                 </div>
               </div>
             </div>
           )}
 
-          {/* STEP 3: Interactive Daily Cycle */}
+          {/* STEP 3: Interactive Automated Daily Cycle (3 Main Meals + Midnight Lock) */}
           {step === 3 && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-[#00E5A0]">Daily discipline</p>
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[#00E5A0]">Honest daily rings</p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
-                  Close all three to keep your streak.
+                  Water, 3 main meals, and a workout.
                 </h2>
                 <p className="text-sm leading-relaxed text-[#8E8EA0]">
-                  Tap Water, Food, and Workout below to unlock your daily summary poster.
+                  Log Breakfast, Lunch, and Dinner anytime before midnight (snacks optional). Past days lock automatically at midnight.
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-5">
+              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-4">
                 <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
-                  <span>Today&apos;s cycle</span>
+                  <span>Today&apos;s discipline cycle</span>
                   <span className="font-mono tabular-nums text-[#F4F4F6]">{cycleCount} / 3 complete</span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { key: 'water' as const, label: 'Water', sub: '3.5L goal', icon: Droplets },
-                    { key: 'food' as const, label: 'Food', sub: '150g protein', icon: Utensils },
-                    { key: 'workout' as const, label: 'Workout', sub: 'Session done', icon: Dumbbell },
-                  ].map((item) => {
-                    const done = demoCycle[item.key];
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => handleToggleCycle(item.key)}
-                        className={`flex min-h-[108px] flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition-all active:scale-[0.98] cursor-pointer ${
-                          done
-                            ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
-                            : 'border-[#232332] bg-[#0A0A0F] text-[#F4F4F6] hover:border-[#333349]'
-                        }`}
-                      >
-                        <div
-                          className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                            done ? 'bg-[#00E5A0] text-[#0A0A0F]' : 'bg-[#1B1B26] text-[#8E8EA0]'
-                          }`}
-                        >
-                          {done ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Icon className="h-4 w-4" />}
-                        </div>
-                        <div>
-                          <p className="text-xs font-semibold">{item.label}</p>
-                          <p className="text-[11px] text-[#8E8EA0]">{item.sub}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
+                {/* Water & Workout */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      setDemoWaterDone((v) => !v);
+                    }}
+                    className={`flex min-h-[78px] items-center gap-3 rounded-2xl border px-3.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                      demoWaterDone
+                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
+                        : 'border-[#232332] bg-[#0A0A0F] text-[#F4F4F6] hover:border-[#333349]'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        demoWaterDone ? 'bg-[#00E5A0] text-[#0A0A0F]' : 'bg-[#1B1B26] text-[#8E8EA0]'
+                      }`}
+                    >
+                      {demoWaterDone ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Droplets className="h-4 w-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold">Water</p>
+                      <p className="text-[11px] text-[#8E8EA0] truncate">3.5 L target</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      setDemoWorkoutDone((v) => !v);
+                    }}
+                    className={`flex min-h-[78px] items-center gap-3 rounded-2xl border px-3.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                      demoWorkoutDone
+                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
+                        : 'border-[#232332] bg-[#0A0A0F] text-[#F4F4F6] hover:border-[#333349]'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        demoWorkoutDone ? 'bg-[#00E5A0] text-[#0A0A0F]' : 'bg-[#1B1B26] text-[#8E8EA0]'
+                      }`}
+                    >
+                      {demoWorkoutDone ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Dumbbell className="h-4 w-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold">Workout</p>
+                      <p className="text-[11px] text-[#8E8EA0] truncate">Session logged</p>
+                    </div>
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
-                  {[0, 1, 2].map((i) => (
-                    <div
-                      key={i}
-                      className={`h-1 rounded-full transition-colors duration-200 ${
-                        i < cycleCount ? 'bg-[#00E5A0]' : 'bg-[#232332]'
-                      }`}
-                    />
+                {/* 3 Main Meals Requirement */}
+                <div
+                  className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
+                    foodRingDone
+                      ? 'border-[#00E5A0]/55 bg-[#00E5A0]/10'
+                      : 'border-[#232332] bg-[#0A0A0F]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Utensils className={`h-4 w-4 ${foodRingDone ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'}`} />
+                      <span className="text-xs font-semibold text-[#F4F4F6]">Meals</span>
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                      {loggedMealCount} / 3 main meals
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { key: 'breakfast', label: 'Breakfast' },
+                        { key: 'lunch', label: 'Lunch' },
+                        { key: 'dinner', label: 'Dinner' },
+                      ] as const
+                    ).map((m) => {
+                      const done = demoMeals[m.key];
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          onClick={() => handleToggleMeal(m.key)}
+                          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                            done
+                              ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
+                              : 'border-[#232332] bg-[#14141C] text-[#C4C4D2] hover:border-[#3A3A52]'
+                          }`}
+                        >
+                          {done && <Check className="h-3.5 w-3.5" strokeWidth={2.8} />}
+                          <span>{m.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Progress Bars Preview matching Daily Summary Poster */}
+                <div className="grid grid-cols-3 gap-2 pt-0.5" aria-hidden="true">
+                  {[
+                    { pct: demoWaterDone ? 100 : 20, label: 'Water' },
+                    { pct: Math.round((loggedMealCount / 3) * 100), label: 'Meals' },
+                    { pct: demoWorkoutDone ? 100 : 12, label: 'Train' },
+                  ].map((b) => (
+                    <div key={b.label} className="space-y-1">
+                      <div className="h-1.5 w-full rounded-full bg-[#232332] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#00E5A0] transition-all duration-300"
+                          style={{ width: `${b.pct}%` }}
+                        />
+                      </div>
+                    </div>
                   ))}
                 </div>
 
                 {cycleCount === 3 ? (
-                  <div className="relative h-28 overflow-hidden rounded-2xl border border-[#00E5A0]/40 animate-sheet-in">
+                  <div className="relative h-24 overflow-hidden rounded-2xl border border-[#00E5A0]/40 animate-sheet-in">
                     <img
                       src={posterTextureImg}
                       alt="IronCrew shareable daily summary poster preview"
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0F]/92 via-[#0A0A0F]/70 to-transparent flex flex-col justify-center px-5">
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0F]/92 via-[#0A0A0F]/72 to-transparent flex flex-col justify-center px-5">
                       <p className="text-xs font-semibold text-[#00E5A0]">Cycle complete</p>
                       <p className="text-base font-bold text-[#F4F4F6]">Daily summary poster unlocked</p>
-                      <p className="text-[11px] text-[#C4C4D2]">Share with your crew · Sundays auto-skip</p>
+                      <p className="text-[11px] text-[#C4C4D2]">All logged items lock after midnight</p>
                     </div>
                   </div>
                 ) : (
                   <p className="text-center text-xs text-[#8E8EA0]">
-                    Tap all 3 cards above to preview the daily summary unlock.
+                    Open all day until midnight — complete all 3 to preview your poster unlock.
                   </p>
                 )}
               </div>
@@ -595,14 +1014,14 @@ export const OnboardingExperience: React.FC<Props> = ({
 
           {/* STEP 4: Interactive 5-Tab App Map */}
           {step === 4 && (
-            <div className="space-y-6">
-              <div className="space-y-2">
+            <div className="space-y-5">
+              <div className="space-y-1.5">
                 <p className="text-xs font-medium text-[#00E5A0]">Find everything fast</p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
-                  Five focused tabs, nothing buried.
+                  Five focused tabs, zero clutter.
                 </h2>
                 <p className="text-sm leading-relaxed text-[#8E8EA0]">
-                  Tap each tab below to explore where every tool lives.
+                  Tap each tab below to explore the refreshed layout.
                 </p>
               </div>
 
@@ -614,10 +1033,11 @@ export const OnboardingExperience: React.FC<Props> = ({
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover transition-opacity duration-200"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#14141C] via-[#14141C]/25 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#14141C] via-[#14141C]/28 to-transparent" />
                 </div>
 
-                <div className="px-5 pb-5 -mt-6 relative space-y-2">
+                <div className="px-5 pb-5 -mt-6 relative space-y-1.5">
+                  <p className="text-[11px] font-medium text-[#00E5A0]">{activeTabPreview.details}</p>
                   <h3 className="text-lg font-semibold text-[#F4F4F6]">{activeTabPreview.headline}</h3>
                   <p className="text-xs leading-relaxed text-[#8E8EA0]">{activeTabPreview.summary}</p>
                 </div>
@@ -650,8 +1070,8 @@ export const OnboardingExperience: React.FC<Props> = ({
 
           {/* STEP 5: Quick Setup & Optional Cloud Sync Sign-In */}
           {step === 5 && (
-            <div className="space-y-6">
-              <div className="space-y-2">
+            <div className="space-y-5">
+              <div className="space-y-1.5">
                 <p className="text-xs font-medium text-[#00E5A0]">Almost ready</p>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
                   Personalize &amp; connect cloud sync.
@@ -755,7 +1175,10 @@ export const OnboardingExperience: React.FC<Props> = ({
           <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-4">
             <button
               type="button"
-              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              onClick={() => {
+                clearPendingAdvance();
+                setStep((s) => Math.max(0, s - 1));
+              }}
               className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -768,7 +1191,10 @@ export const OnboardingExperience: React.FC<Props> = ({
                   key={i}
                   type="button"
                   aria-label={`Go to step ${i + 1}`}
-                  onClick={() => setStep(i)}
+                  onClick={() => {
+                    clearPendingAdvance();
+                    setStep(i);
+                  }}
                   className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
                     i === step ? 'w-6 bg-[#00E5A0]' : 'w-1.5 bg-[#232332] hover:bg-[#3A3A52]'
                   }`}
@@ -779,7 +1205,10 @@ export const OnboardingExperience: React.FC<Props> = ({
             {step < TOTAL_STEPS - 1 ? (
               <button
                 type="button"
-                onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
+                onClick={() => {
+                  clearPendingAdvance();
+                  setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1));
+                }}
                 className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] active:scale-[0.98] transition-all cursor-pointer"
               >
                 <span>Next</span>

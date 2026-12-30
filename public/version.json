@@ -1,6 +1,14 @@
 {
-  "version": "1.0.0",
-  "versionCode": 1,
+  "version": "1.2.0",
+  "versionCode": 10200,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Initial flagship IronCrew Android APK release with Health Connect wearable biometrics."
+  "notes": "Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock.",
+  "highlights": [
+    "Expanded database to 350+ offline exercises with 102 Arms variations including Single-Arm Tricep Pushdown",
+    "Smoked obsidian-glass workout swipe deck with Deck / List toggle, completion stamp & auto-advance",
+    "Reworked interactive app introduction tutorial matching the latest deck, Recovery & daily rings",
+    "Redesigned Recovery hub with hero readiness score and Overview, Body & Trends tabs",
+    "Streamlined Progress (Overview, Strength, History with search) and Crew (Leaderboard, Milestones)",
+    "Honest 3-main-meal requirement (Breakfast, Lunch, Dinner) with automatic midnight past-day lock"
+  ]
 }

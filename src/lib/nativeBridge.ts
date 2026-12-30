@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -9,8 +9,16 @@ const AUDIT_NOTIFICATION_ID = 1002;
 const REST_CHANNEL_ID = 'ironcrew-rest-alerts';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit';
 
-export const APP_VERSION = '1.0.0';
-export const APP_VERSION_CODE = 1;
+export const APP_VERSION = '1.2.0';
+export const APP_VERSION_CODE = 10200;
+export const CURRENT_RELEASE_NOTES: string[] = [
+  'Expanded database to 350+ offline exercises with 102 Arms variations including Single-Arm Tricep Pushdown',
+  'Smoked obsidian-glass workout swipe deck with Deck / List toggle, completion stamp & auto-advance',
+  'Reworked interactive app introduction tutorial matching the latest deck, Recovery & daily rings',
+  'Redesigned Recovery hub with hero readiness score and Overview, Body & Trends tabs',
+  'Streamlined Progress (Overview, Strength, History with search) and Crew (Leaderboard, Milestones)',
+  'Honest 3-main-meal requirement (Breakfast, Lunch, Dinner) with automatic midnight past-day lock',
+];
 
 export function isNativeAndroid(): boolean {
   try {
@@ -29,17 +37,32 @@ export function isNativePlatform(): boolean {
 }
 
 /**
- * Configures obsidian edge-to-edge status bar, hides splash cleanly, and prepares
- * Android notification channels. Safe no-op on web browsers.
+ * Re-applies dark system bar style (light/white icons on #0A0A0F obsidian background)
+ * via both Capacitor 9 SystemBars and legacy StatusBar plugin so icons stay crisp
+ * on Light Mode phones and after switching back from other apps.
  */
-export async function initNativeShell(): Promise<void> {
+export async function applyDarkSystemBars(): Promise<void> {
   if (!isNativePlatform()) return;
+  try {
+    await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
+  } catch {
+    // ignore on older Capacitor shells
+  }
   try {
     await StatusBar.setBackgroundColor({ color: '#0A0A0F' });
     await StatusBar.setStyle({ style: Style.Dark });
   } catch {
     // ignore on unsupported WebView versions
   }
+}
+
+/**
+ * Configures obsidian edge-to-edge status/nav bars, hides splash cleanly, and prepares
+ * Android notification channels. Safe no-op on web browsers.
+ */
+export async function initNativeShell(): Promise<void> {
+  if (!isNativePlatform()) return;
+  await applyDarkSystemBars();
   try {
     await SplashScreen.hide({ fadeOutDuration: 220 });
   } catch {
@@ -218,18 +241,27 @@ export interface RemoteVersionInfo {
   versionCode: number;
   releaseUrl: string;
   notes: string;
+  highlights?: string[];
 }
 
+export type UpdateCheckResult =
+  | { status: 'update'; update: RemoteVersionInfo }
+  | { status: 'up-to-date' }
+  | { status: 'offline' }
+  | { status: 'error' };
+
+const REMOTE_VERSION_URL = 'https://arcane-reality-b3zd3.web.app/version.json';
+
 /**
- * Checks Firebase-hosted version.json (safe even when the GitHub repository is private).
- * Returns update info only when a newer APK build is published and running natively.
+ * Fetches Firebase-hosted version.json (safe even when the GitHub repository is private).
+ * Returns structured status so both automatic launch checks and manual Preferences checks
+ * give clear feedback.
  */
-export async function checkForApkUpdate(): Promise<RemoteVersionInfo | null> {
-  if (!isNativeAndroid() || !navigator.onLine) return null;
+export async function checkForApkUpdateDetailed(): Promise<UpdateCheckResult> {
+  if (!navigator.onLine) return { status: 'offline' };
   try {
-    const url = 'https://arcane-reality-b3zd3.web.app/version.json';
-    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return null;
+    const res = await fetch(`${REMOTE_VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return { status: 'error' };
     const data = (await res.json()) as Partial<RemoteVersionInfo>;
     if (
       typeof data.versionCode === 'number' &&
@@ -238,14 +270,32 @@ export async function checkForApkUpdate(): Promise<RemoteVersionInfo | null> {
       typeof data.releaseUrl === 'string'
     ) {
       return {
-        version: data.version,
-        versionCode: data.versionCode,
-        releaseUrl: data.releaseUrl,
-        notes: typeof data.notes === 'string' ? data.notes : 'Performance & reliability improvements.',
+        status: 'update',
+        update: {
+          version: data.version,
+          versionCode: data.versionCode,
+          releaseUrl: data.releaseUrl,
+          notes:
+            typeof data.notes === 'string'
+              ? data.notes
+              : 'Performance & reliability improvements.',
+          highlights: Array.isArray(data.highlights)
+            ? data.highlights.filter((h): h is string => typeof h === 'string')
+            : undefined,
+        },
       };
     }
-    return null;
+    return { status: 'up-to-date' };
   } catch {
-    return null;
+    return { status: 'error' };
   }
+}
+
+/**
+ * Automatic launch check: notifies only when a newer APK build is published and running natively.
+ */
+export async function checkForApkUpdate(): Promise<RemoteVersionInfo | null> {
+  if (!isNativeAndroid()) return null;
+  const result = await checkForApkUpdateDetailed();
+  return result.status === 'update' ? result.update : null;
 }

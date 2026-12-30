@@ -36,7 +36,8 @@ function ex(
 }
 
 /**
- * OpenGym / free-exercise-db inspired offline exercise library (240+ movements).
+ * Comprehensive offline exercise library (350+ gym & bodyweight movements).
+ * Modeled after leading strength trackers (Hevy, Strong, Boostcamp, Jefit).
  * Preserves all original IronCrew starter IDs for 100% routine/history compatibility.
  */
 export const EXTENDED_EXERCISE_CATALOG: ExerciseCatalogItem[] = [
@@ -222,7 +223,7 @@ export const EXTENDED_EXERCISE_CATALOG: ExerciseCatalogItem[] = [
   ex('rope-pushdown', 'Cable Tricep Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Keep elbows glued at ribs; split rope at bottom.', ['vbar-pushdown', 'overhead-tricep'], ['pushdown', 'tricep rope'], []),
   ex('vbar-pushdown', 'V-Bar Tricep Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Heavy straight lockout without rolling shoulders.', ['rope-pushdown', 'straight-bar-pushdown'], [], []),
   ex('straight-bar-pushdown', 'Straight-Bar Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Control upward travel to mid-chest.', ['vbar-pushdown', 'rope-pushdown'], [], []),
-  ex('single-arm-pushdown', 'Single-Arm Cable Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Fix strength imbalances cleanly.', ['rope-pushdown', 'tricep-kickback'], [], []),
+  ex('single-arm-pushdown', 'Single-Arm Tricep Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Pin elbow beside ribs, press handle down cleanly to full lockout one arm at a time.', ['single-arm-rope-pushdown', 'rope-pushdown', 'tricep-kickback'], ['single arm tricep pushdown', 'one arm tricep pushdown', 'single-arm cable pushdown', 'unilateral pushdown', '1 arm pushdown', 'single arm pushdown'], []),
   ex('reverse-grip-pushdown', 'Reverse-Grip Cable Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Palms-up lockout hits medial head cleanly.', ['rope-pushdown', 'vbar-pushdown'], [], []),
   ex('overhead-tricep', 'Overhead Cable Extension', 'Arms', 'Cable', 'push', 'isolation', 'Full long-head stretch behind head; smooth lockout.', ['db-overhead-ext', 'skull-crusher'], ['katana extension'], []),
   ex('db-overhead-ext', 'Overhead Dumbbell Extension', 'Arms', 'Dumbbell', 'push', 'isolation', 'Keep elbows tucked upward, core braced.', ['overhead-tricep', 'skull-crusher'], [], []),
@@ -299,4 +300,124 @@ export const EXTENDED_EXERCISE_CATALOG: ExerciseCatalogItem[] = [
   ex('thoracic-opener', 'Open-Book Thoracic Rotation', 'Back', 'Bodyweight', 'mobility', 'isolation', 'Keep top knee pinned, breathe open through chest.', ['shoulder-dislocate', 'cat-cow'], [], ['Mobility']),
   ex('cat-cow', 'Cat-Cow Spine Flow', 'Back', 'Bodyweight', 'mobility', 'isolation', 'Smooth segment-by-segment flexion & extension.', ['thoracic-opener', 'bird-dog'], [], ['Mobility']),
   ex('worlds-greatest-stretch', 'World’s Greatest Stretch', 'Legs', 'Bodyweight', 'mobility', 'compound', 'Deep lunge, drop elbow, open chest skyward.', ['hip-90-90', 'thoracic-opener'], ['wgs'], ['Mobility']),
+
+  // ── EXPANDED ARMS: TRICEPS (27) ──
+  ex('single-arm-rope-pushdown', 'Single-Arm Rope Tricep Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Grip rope ball directly, flare slightly backward past hip at lockout.', ['single-arm-pushdown', 'rope-pushdown'], ['one arm rope pushdown', 'single arm rope extension', '1 arm rope'], []),
+  ex('single-arm-rev-pushdown', 'Single-Arm Reverse-Grip Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Underhand grip with neutral wrist; focus on steady medial-head lockout.', ['reverse-grip-pushdown', 'single-arm-pushdown'], ['one arm reverse pushdown', 'underhand single arm pushdown'], []),
+  ex('single-arm-overhead-cable-ext', 'Single-Arm Overhead Cable Extension', 'Arms', 'Cable', 'push', 'isolation', 'Stagger stance facing away, keep elbow pointing up and still.', ['overhead-tricep', 'katana-extension'], ['one arm overhead extension', 'single arm cable overhead'], []),
+  ex('katana-extension', 'Katana Dual-Cable Tricep Extension', 'Arms', 'Cable', 'push', 'isolation', 'Set pulleys at waist height, press cables diagonally overhead past ears.', ['overhead-tricep', 'single-arm-overhead-cable-ext'], ['dual cable overhead extension', 'cross cable tricep'], []),
+  ex('cross-body-cable-ext', 'Cross-Body Cable Tricep Extension', 'Arms', 'Cable', 'push', 'isolation', 'Stand sideways to pulley, extend diagonally down past opposite hip.', ['single-arm-pushdown', 'tricep-kickback'], ['cross cable pushdown', 'jm cable extension', 'lateral head extension'], []),
+  ex('dual-handle-pushdown', 'Dual-Rope Tricep Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Use two ropes for deeper sweep beside hips without hand crowding.', ['rope-pushdown', 'vbar-pushdown'], ['double rope pushdown', 'long rope pushdown'], []),
+  ex('high-pulley-overhead-ext', 'High-Pulley Overhead Rope Extension', 'Arms', 'Cable', 'push', 'isolation', 'Lean forward with torso braced, extend rope straight ahead.', ['overhead-tricep', 'db-overhead-ext'], ['overhead rope extension', 'french cable press'], []),
+  ex('single-arm-db-overhead-ext', 'Single-Arm Overhead DB Extension', 'Arms', 'Dumbbell', 'push', 'isolation', 'Support lightly at ribs, lower dumbbell cleanly behind neck.', ['db-overhead-ext', 'single-arm-overhead-cable-ext'], ['one arm french press', 'single arm db tricep'], []),
+  ex('seated-ez-overhead-ext', 'Seated EZ-Bar Overhead Extension', 'Arms', 'EZ-Bar', 'push', 'isolation', 'Keep elbows narrow and drive bar straight overhead.', ['db-overhead-ext', 'overhead-tricep'], ['french press', 'ez bar french press'], []),
+  ex('incline-ez-skull-crusher', 'Incline EZ-Bar Skull Crusher', 'Arms', 'EZ-Bar', 'push', 'isolation', '30° bench unlocks a huge long-head stretch past crown.', ['skull-crusher', 'overhead-tricep'], ['incline tricep extension', 'incline lying extension'], []),
+  ex('decline-ez-skull-crusher', 'Decline EZ-Bar Skull Crusher', 'Arms', 'EZ-Bar', 'push', 'isolation', 'Extended range with gravity tension even near lockout.', ['skull-crusher', 'db-skull-crusher'], ['decline tricep extension'], []),
+  ex('floor-ez-skull-crusher', 'Floor EZ-Bar Skull Crusher', 'Arms', 'EZ-Bar', 'push', 'isolation', 'Touch plates lightly behind head for dead-stop power.', ['skull-crusher', 'jm-press'], ['dead stop skull crusher'], []),
+  ex('lying-db-french-press', 'Lying Dumbbell French Press', 'Arms', 'Dumbbell', 'push', 'isolation', 'Lower both dumbbells symmetrically beside ears, press smoothly.', ['db-skull-crusher', 'skull-crusher'], ['db lying tricep extension'], []),
+  ex('pjr-pullover', 'Dumbbell PJR Pullover', 'Arms', 'Dumbbell', 'push', 'compound', 'Lower deep like a pullover, finish with strict overhead elbow extension.', ['db-overhead-ext', 'db-pullover'], ['pjr extension'], ['Chest', 'Lats']),
+  ex('tate-press', 'Dumbbell Tate Press', 'Arms', 'Dumbbell', 'push', 'isolation', 'Elbows flared out wide, hinge dumbbells down toward sternum.', ['db-skull-crusher', 'close-grip-bench'], ['tate'], []),
+  ex('california-press', 'Barbell California Press', 'Arms', 'Barbell', 'push', 'compound', 'Skull crusher eccentric flowing into close-grip press concentric.', ['jm-press', 'close-grip-bench'], [], ['Chest']),
+  ex('seated-tricep-dip-machine', 'Seated Tricep Dip Machine', 'Arms', 'Machine', 'push', 'compound', 'Keep chest tall, press handles straight down without shrugging.', ['tricep-dip', 'vbar-pushdown'], ['dip machine', 'machine dip'], ['Chest']),
+  ex('assisted-tricep-dip', 'Assisted Tricep Dip Machine', 'Arms', 'Machine', 'push', 'compound', 'Stay upright so triceps carry the pressing load cleanly.', ['tricep-dip', 'seated-tricep-dip-machine'], ['assisted dip'], ['Chest']),
+  ex('single-arm-cable-kickback', 'Single-Arm Cable Tricep Kickback', 'Arms', 'Cable', 'push', 'isolation', 'Slight hinge forward, keep elbow locked high beside ribs.', ['tricep-kickback', 'single-arm-pushdown'], ['cable kickback', 'one arm kickback'], []),
+  ex('dual-db-kickback', 'Bent-Over Dual DB Kickback', 'Arms', 'Dumbbell', 'push', 'isolation', 'Squeeze upper arms tight to sides, pause at straight-arm lockout.', ['tricep-kickback', 'single-arm-cable-kickback'], ['double kickback'], []),
+  ex('close-grip-smith-bench', 'Close-Grip Smith Bench Press', 'Arms', 'Smith Machine', 'push', 'compound', 'Controlled vertical descent onto lower chest, drive straight up.', ['close-grip-bench', 'seated-tricep-dip-machine'], ['smith cgbp'], ['Chest']),
+  ex('close-grip-pushup', 'Close-Grip Push-Up', 'Arms', 'Bodyweight', 'push', 'compound', 'Hands directly beneath shoulders, elbows brush ribs cleanly.', ['diamond-pushup', 'bench-dip'], ['tricep pushup'], ['Chest']),
+  ex('weighted-bench-dip', 'Weighted Bench Dip', 'Arms', 'Plate', 'push', 'compound', 'Plate across hips; lower with shoulders open and proud.', ['bench-dip', 'tricep-dip'], ['plate dip'], ['Chest']),
+  ex('bw-tricep-extension', 'Bodyweight Bar Tricep Extension', 'Arms', 'Bodyweight', 'push', 'isolation', 'Hands on low bar or Smith bar, hinge forehead cleanly under.', ['overhead-tricep', 'diamond-pushup'], ['trx tricep extension', 'skull crusher bodyweight'], []),
+  ex('underhand-ez-pushdown', 'Underhand EZ-Bar Pushdown', 'Arms', 'Cable', 'push', 'isolation', 'Ergonomic wrist angle for supinated lockout tension.', ['reverse-grip-pushdown', 'vbar-pushdown'], ['reverse ez pushdown'], []),
+  ex('tricep-extension-machine', 'Overhead Tricep Extension Machine', 'Arms', 'Machine', 'push', 'isolation', 'Pin elbows on pad and drive smoothly to full extension.', ['overhead-tricep', 'seated-tricep-dip-machine'], ['machine tricep extension'], []),
+  ex('band-overhead-tricep-ext', 'Band Overhead Tricep Extension', 'Arms', 'Resistance Band', 'push', 'isolation', 'Anchor band under feet or behind back for steady travel pump.', ['band-tricep-ext', 'db-overhead-ext'], ['band french press'], []),
+
+  // ── EXPANDED ARMS: BICEPS & BRACHIALIS (24) ──
+  ex('machine-bicep-curl', 'Machine Bicep Curl', 'Arms', 'Machine', 'pull', 'isolation', 'Align elbow joint with machine pivot for smooth constant load.', ['preacher-curl', 'ez-curl'], ['seated bicep machine', 'bicep machine'], []),
+  ex('ez-preacher-curl', 'EZ-Bar Preacher Curl', 'Arms', 'EZ-Bar', 'pull', 'isolation', 'Control bottom stretch smoothly; never bounce off elbows.', ['preacher-curl', 'spider-curl'], ['ez preacher'], []),
+  ex('single-arm-db-preacher', 'Single-Arm DB Preacher Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Slow 3-second lowering keeps peak tension on each bicep.', ['preacher-curl', 'concentration-curl'], ['one arm preacher curl'], []),
+  ex('cable-preacher-curl', 'Cable Preacher Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Set low pulley behind bench for steep resistance at peak squeeze.', ['ez-preacher-curl', 'bayesian-curl'], [], []),
+  ex('hercules-cable-curl', 'Dual-Cable High Bicep Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Front-double-bicep pose path; curl hands toward temples.', ['cable-curl', 'bayesian-curl'], ['hercules curl', 'crucifix curl', 'overhead cable curl'], []),
+  ex('single-arm-cable-curl', 'Single-Arm Cable Bicep Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Step slightly sideways to keep cable lined up with forearm.', ['bayesian-curl', 'db-curl'], ['one arm cable curl', 'single arm curl'], []),
+  ex('single-arm-high-cable-curl', 'Single-Arm High-Pulley Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Arm parallel to floor, squeeze bicep tight without elbow drop.', ['hercules-cable-curl', 'concentration-curl'], ['one arm high curl'], []),
+  ex('incline-hammer-curl', 'Incline Dumbbell Hammer Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Elbows anchored behind torso while keeping neutral thumbs-up grip.', ['hammer-curl', 'incline-db-curl'], [], ['Forearms']),
+  ex('alternating-hammer-curl', 'Alternating Hammer Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Strict alternating cadence—no hip sway or elbow drift.', ['hammer-curl', 'cross-body-curl'], [], ['Forearms']),
+  ex('pinwheel-curl', 'Dumbbell Pinwheel Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Heavy controlled cross-body hammer arc hitting brachialis.', ['cross-body-curl', 'hammer-curl'], [], ['Forearms']),
+  ex('seated-db-curl', 'Seated Dumbbell Bicep Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Bench kills lower-back cheating; supinate fully at top.', ['db-curl', 'incline-db-curl'], [], []),
+  ex('waiter-curl', 'Dumbbell Waiter Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Cup palms flat beneath top plate for peak short-head squeeze.', ['concentration-curl', 'spider-curl'], ['plate curl'], []),
+  ex('bb-21s-curl', 'Barbell 21s Curl', 'Arms', 'Barbell', 'pull', 'isolation', '7 bottom-half, 7 top-half, 7 full reps without pausing.', ['bb-curl', 'ez-curl'], ['21s', 'bicep 21s'], []),
+  ex('strict-wall-curl', 'Strict Wall Barbell Curl', 'Arms', 'Barbell', 'pull', 'isolation', 'Keep head, upper back, and glutes flat against wall.', ['bb-curl', 'ez-curl'], ['strict curl'], []),
+  ex('standing-ez-cable-curl', 'Cable EZ-Bar Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Gentle wrist tilt with continuous low-pulley resistance.', ['cable-curl', 'ez-curl'], ['cable ez curl'], []),
+  ex('reverse-bb-curl', 'Reverse-Grip Barbell Curl', 'Arms', 'Barbell', 'pull', 'isolation', 'Overhand grip, flat wrists; builds outer elbow thickness.', ['reverse-curl', 'hammer-curl'], ['overhand barbell curl'], ['Forearms']),
+  ex('reverse-cable-curl', 'Reverse-Grip Cable Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Keep wrists locked straight on slow eccentric.', ['reverse-curl', 'reverse-wrist-curl'], [], ['Forearms']),
+  ex('lying-bench-cable-curl', 'Lying Flat-Bench Cable Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Lie feet toward low pulley for zero-cheat peak overload.', ['bayesian-curl', 'cable-curl'], ['lying cable curl'], []),
+  ex('db-preacher-hammer', 'DB Preacher Hammer Curl', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Neutral-grip preacher arc isolates brachialis cleanly.', ['hammer-curl', 'single-arm-db-preacher'], [], ['Forearms']),
+  ex('cable-hammer-single-arm', 'Single-Arm Cable Hammer Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Grip D-handle vertically or rope tail for steady forearm tension.', ['rope-hammer-curl', 'single-arm-cable-curl'], ['one arm hammer curl'], ['Forearms']),
+  ex('close-grip-ez-curl', 'Close-Grip EZ-Bar Curl', 'Arms', 'EZ-Bar', 'pull', 'isolation', 'Inner narrow grip biases bicep long head.', ['ez-curl', 'wide-grip-ez-curl'], [], []),
+  ex('wide-grip-ez-curl', 'Wide-Grip EZ-Bar Curl', 'Arms', 'EZ-Bar', 'pull', 'isolation', 'Outer wide grip shifts focus toward short head peak.', ['ez-curl', 'close-grip-ez-curl'], [], []),
+  ex('trx-bicep-curl', 'Suspension / TRX Bicep Curl', 'Arms', 'Bodyweight', 'pull', 'isolation', 'Keep elbows lifted near eye level, curl forehead to handles.', ['chin-up', 'band-bicep-curl'], ['ring bicep curl'], []),
+  ex('chinup-iso-hold', 'Chin-Up Isometric Top Hold', 'Arms', 'Bodyweight', 'pull', 'isolation', 'Chin above bar, squeeze biceps and lats hard for timed sets.', ['chin-up', 'dead-hang'], [], ['Back']),
+
+  // ── EXPANDED ARMS: FOREARMS & GRIP (11) ──
+  ex('seated-bb-wrist-curl', 'Seated Barbell Wrist Curl', 'Arms', 'Barbell', 'pull', 'isolation', 'Let bar roll gently to fingertips then curl wrists fully.', ['wrist-curl', 'behind-back-wrist-curl'], [], ['Forearms']),
+  ex('behind-back-wrist-curl', 'Behind-the-Back Barbell Wrist Curl', 'Arms', 'Barbell', 'pull', 'isolation', 'Heavy standing forearm flexors builder behind glutes.', ['seated-bb-wrist-curl', 'wrist-curl'], ['btb wrist curl'], ['Forearms']),
+  ex('reverse-bb-wrist-curl', 'Reverse Barbell Wrist Curl', 'Arms', 'Barbell', 'pull', 'isolation', 'Forearms on bench, palms down, extend knuckles skyward.', ['reverse-wrist-curl', 'reverse-bb-curl'], [], ['Forearms']),
+  ex('cable-wrist-curl', 'Cable Wrist Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Smooth bottom-to-top cable resistance across wrist flexors.', ['wrist-curl', 'wrist-roller'], [], ['Forearms']),
+  ex('reverse-cable-wrist-curl', 'Reverse Cable Wrist Curl', 'Arms', 'Cable', 'pull', 'isolation', 'Constant pulley tension for wrist extensors.', ['reverse-wrist-curl', 'reverse-cable-curl'], [], ['Forearms']),
+  ex('db-wrist-pronation', 'Dumbbell Wrist Pronation', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Hold one end of light DB, rotate palm smoothly inward.', ['db-wrist-supination', 'wrist-roller'], [], ['Forearms']),
+  ex('db-wrist-supination', 'Dumbbell Wrist Supination', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Rotate palm upward slowly against offset dumbbell torque.', ['db-wrist-pronation', 'zottman-curl'], [], ['Forearms']),
+  ex('radial-deviation', 'Dumbbell Radial Deviation', 'Arms', 'Dumbbell', 'pull', 'isolation', 'Hammer-lever lift tilts thumb side straight up.', ['hammer-curl', 'wrist-curl'], [], ['Forearms']),
+  ex('towel-hang', 'Towel Pull-Up Bar Hang', 'Arms', 'Bodyweight', 'carry', 'isolation', 'Loop towels over bar for crushing open-hand grip endurance.', ['dead-hang', 'plate-pinch'], ['grip hang'], ['Back', 'Forearms']),
+  ex('hand-gripper-squeeze', 'Heavy Hand Gripper Squeeze', 'Arms', 'Bodyweight', 'carry', 'isolation', 'Close gripper fully and hold 1–2s per rep.', ['plate-pinch', 'farmers-carry'], ['crush grip'], ['Forearms']),
+  ex('bb-finger-curl', 'Barbell Finger Curl Hold', 'Arms', 'Barbell', 'pull', 'isolation', 'Stand tall, unroll fingertips smoothly and curl back into palm.', ['farmers-carry', 'seated-bb-wrist-curl'], [], ['Forearms']),
+
+  // ── EXPANDED CHEST (7) ──
+  ex('spoto-press', 'Barbell Spoto Press', 'Chest', 'Barbell', 'push', 'compound', 'Pause bar 1 inch above chest for explosive bottom-end control.', ['barbell-bench', 'floor-press-bb'], [], ['Triceps']),
+  ex('larsen-press', 'Barbell Larsen Press', 'Chest', 'Barbell', 'push', 'compound', 'Straight legs suspended slightly; forces pure upper-body stability.', ['barbell-bench', 'db-bench'], [], ['Core', 'Triceps']),
+  ex('guillotine-press', 'Wide-Grip High-Chest Press', 'Chest', 'Barbell', 'push', 'compound', 'Light weight only; deep upper-pec stretch with controlled flare.', ['incline-barbell-bench', 'incline-db-fly'], [], ['Front Delts']),
+  ex('plate-loaded-chest-press', 'Plate-Loaded Iso-Lateral Press', 'Chest', 'Machine', 'push', 'compound', 'Independent arms equalize left-right pressing output.', ['machine-chest-press', 'incline-machine-press'], ['hammer strength chest press'], ['Triceps']),
+  ex('cable-chest-press', 'Standing Dual-Cable Chest Press', 'Chest', 'Cable', 'push', 'compound', 'Step out into tension, drive wrists gently together.', ['single-arm-cable-press', 'mid-cable-fly'], [], ['Core', 'Triceps']),
+  ex('incline-cable-fly', 'Incline Bench Cable Fly', 'Chest', 'Cable', 'push', 'isolation', 'Bench set between low pulleys; rock-solid upper-pec tension.', ['incline-db-fly', 'cable-fly'], [], []),
+  ex('def-pushup', 'Deficit Push-Up', 'Chest', 'Bodyweight', 'push', 'compound', 'Hands on plates or handles for extra pec stretch depth.', ['pushup', 'ring-pushup'], [], ['Triceps']),
+
+  // ── EXPANDED BACK (8) ──
+  ex('weighted-chinup', 'Weighted Chin-Up', 'Back', 'Bodyweight', 'pull', 'compound', 'Dip belt load; full dead-hang stretch to chest contact.', ['chin-up', 'weighted-pullup'], [], ['Biceps']),
+  ex('chest-supported-tbar', 'Chest-Supported T-Bar Row', 'Back', 'Machine', 'pull', 'compound', 'Drive elbows wide for upper back or tucked for lats.', ['t-bar-row', 'chest-supported-row'], ['t bar supported'], ['Biceps', 'Rear Delts']),
+  ex('kroc-row', 'Heavy Dumbbell Kroc Row', 'Back', 'Dumbbell', 'pull', 'compound', 'High-rep powerful upper-back & grip builder with controlled body English.', ['one-arm-db-row', 'meadows-row'], [], ['Forearms', 'Traps']),
+  ex('kelso-shrug', 'Chest-Supported Kelso Shrug', 'Back', 'Machine', 'pull', 'isolation', 'Straight arms, pinch shoulder blades back and together.', ['bb-shrug', 'chest-supported-row'], [], ['Traps', 'Rhomboids']),
+  ex('helms-row', 'Dumbbell Helms Row', 'Back', 'Dumbbell', 'pull', 'compound', 'Chest braced lightly on incline bench edge for strict lat drive.', ['incline-db-row', 'one-arm-db-row'], [], ['Biceps']),
+  ex('dual-handle-cable-row', 'Dual-Handle Seated Cable Row', 'Back', 'Cable', 'pull', 'compound', 'Two D-handles allow natural wrist rotation through full pull.', ['seated-cable-row', 'single-arm-cable-row'], [], ['Biceps']),
+  ex('mag-grip-pulldown', 'MAG / Close Neutral Pulldown', 'Back', 'Cable', 'pull', 'compound', 'Ergonomic grip lets lats drive hard without forearm fatigue.', ['lat-pulldown', 'close-grip-pulldown'], ['mag grip'], ['Biceps']),
+  ex('rack-chin', 'Rack Chin-Up', 'Back', 'Bodyweight', 'pull', 'compound', 'Feet propped on bench, vertical torso stretch.', ['weighted-pullup', 'lat-pulldown'], [], ['Biceps']),
+
+  // ── EXPANDED SHOULDERS (8) ──
+  ex('behind-back-cable-lateral', 'Behind-the-Back Cable Lateral Raise', 'Shoulders', 'Cable', 'push', 'isolation', 'Cable crosses behind hips for maximum stretched-position load.', ['lateral-raise', 'leaning-lateral-raise'], ['btb lateral raise'], []),
+  ex('lu-raise', 'Dumbbell Lu Raise', 'Shoulders', 'Dumbbell', 'push', 'isolation', 'Raise wide through lateral plane all the way overhead smoothly.', ['db-lateral-raise', 'db-scaption'], [], ['Traps']),
+  ex('single-arm-rear-delt-row', 'Single-Arm Cable Rear Delt Row', 'Shoulders', 'Cable', 'pull', 'isolation', 'High pulley pulled outward past ear with flared elbow.', ['cable-rear-delt-fly', 'face-pull'], [], ['Upper Back']),
+  ex('bus-driver', 'Plate Bus Driver Rotation', 'Shoulders', 'Plate', 'push', 'isolation', 'Hold plate straight out, rotate smoothly 90° left and right.', ['plate-front-raise', 'front-raise-db'], [], ['Front Delts']),
+  ex('bb-front-raise', 'Barbell Front Raise', 'Shoulders', 'Barbell', 'push', 'isolation', 'Shoulder-width grip, raise strictly to eye height.', ['front-raise-db', 'plate-front-raise'], [], []),
+  ex('bradford-press', 'Barbell Bradford Press', 'Shoulders', 'Barbell', 'push', 'compound', 'Alternate pressing smoothly front to behind-neck without full lockout.', ['ohp', 'db-shoulder-press'], [], ['Triceps']),
+  ex('seated-db-lateral-raise', 'Seated Dumbbell Lateral Raise', 'Shoulders', 'Dumbbell', 'push', 'isolation', 'Seated base removes leg drive for pure side-delt isolation.', ['db-lateral-raise', 'machine-lateral-raise'], [], []),
+  ex('egyptian-lateral-raise', 'Egyptian Leaning Cable Raise', 'Shoulders', 'Cable', 'push', 'isolation', 'Grip upright post and lean hard outward for massive stretch.', ['leaning-lateral-raise', 'behind-back-cable-lateral'], [], []),
+
+  // ── EXPANDED LEGS (12) ──
+  ex('heel-elevated-goblet', 'Heel-Elevated Goblet Squat', 'Legs', 'Dumbbell', 'squat', 'compound', 'Plates under heels maximize knee travel and quad emphasis.', ['goblet-squat', 'hack-squat'], ['cyclist squat'], ['Quads']),
+  ex('zercher-squat', 'Barbell Zercher Squat', 'Legs', 'Barbell', 'squat', 'compound', 'Cradle bar tightly inside elbows; massive core & quad demand.', ['front-squat', 'back-squat'], [], ['Core', 'Upper Back']),
+  ex('belt-squat', 'Belt Squat Machine', 'Legs', 'Machine', 'squat', 'compound', 'Load hangs at hips with zero axial spine compression.', ['hack-squat', 'leg-press'], [], ['Quads', 'Glutes']),
+  ex('v-squat', 'V-Squat Machine', 'Legs', 'Machine', 'squat', 'compound', 'Face in or out for deep quad or glute drive.', ['hack-squat', 'pendulum-squat'], [], ['Quads', 'Glutes']),
+  ex('deficit-bss', 'Deficit Bulgarian Split Squat', 'Legs', 'Dumbbell', 'squat', 'compound', 'Front foot on small plate unlocks deep glute & quad stretch.', ['bulgarian-split-squat', 'reverse-lunge'], [], ['Glutes']),
+  ex('b-stance-rdl', 'B-Stance Dumbbell RDL', 'Legs', 'Dumbbell', 'hinge', 'compound', 'Rear toes act as kickstand while working leg handles 85% load.', ['single-leg-rdl', 'db-rdl'], ['kickstand rdl'], ['Hamstrings', 'Glutes']),
+  ex('reverse-nordic', 'Reverse Nordic Curl', 'Legs', 'Bodyweight', 'squat', 'isolation', 'Lean back straight-hipped to load stretched quads.', ['sissy-squat', 'leg-extension'], [], ['Quads']),
+  ex('frog-pump', 'Dumbbell Frog Pump', 'Legs', 'Dumbbell', 'hinge', 'isolation', 'Soles together, knees wide, crisp high-rep glute squeeze.', ['glute-bridge', 'hip-thrust'], [], ['Glutes']),
+  ex('glute-drive-machine', 'Glute Drive / Hip Thrust Machine', 'Legs', 'Machine', 'hinge', 'compound', 'Strap snugly over pelvis, drive heels down for full lockout.', ['hip-thrust', 'smith-hip-thrust'], ['hip thrust machine'], ['Glutes']),
+  ex('cable-hip-abduction', 'Cable Standing Hip Abduction', 'Legs', 'Cable', 'squat', 'isolation', 'Ankle strap sweep out sideways for glute medius.', ['hip-abduction', 'band-monster-walk'], [], ['Glutes']),
+  ex('cable-hip-adduction', 'Cable Standing Hip Adduction', 'Legs', 'Cable', 'squat', 'isolation', 'Sweep working ankle smoothly across front midline.', ['hip-adduction', 'copenhagen-plank'], [], ['Adductors']),
+  ex('smith-calf-raise', 'Smith Machine Calf Raise', 'Legs', 'Smith Machine', 'push', 'isolation', 'Stand on step under Smith bar for heavy loaded stretch.', ['standing-calf-raise', 'leg-press-calf'], [], ['Calves']),
+
+  // ── EXPANDED CORE (7) ──
+  ex('windshield-wiper', 'Hanging Windshield Wipers', 'Core', 'Bodyweight', 'core', 'compound', 'Legs raised high; rotate pelvis cleanly side to side.', ['hanging-straight-raise', 'woodchopper'], [], ['Obliques']),
+  ex('toes-to-bar', 'Strict Toes-to-Bar', 'Core', 'Bodyweight', 'core', 'compound', 'Touch toes to bar without excessive kipping swing.', ['hanging-straight-raise', 'dragon-flag'], [], ['Core', 'Grip']),
+  ex('cable-oblique-crunch', 'Standing Cable Oblique Crunch', 'Core', 'Cable', 'core', 'isolation', 'Pull elbow cleanly down toward hip without twisting back.', ['db-side-bend', 'woodchopper'], [], ['Obliques']),
+  ex('decline-weighted-situp', 'Weighted Decline Sit-Up', 'Core', 'Bodyweight', 'core', 'compound', 'Control the full eccentric down before driving ribs upward.', ['weighted-crunch', 'situp'], [], []),
+  ex('cable-dead-bug', 'Cable-Resisted Dead Bug', 'Core', 'Cable', 'core', 'isolation', 'Pull straight above chest while extending opposite heel.', ['dead-bug', 'pallof-press'], [], []),
+  ex('stir-the-pot', 'Stability Ball Stir-the-Pot', 'Core', 'Bodyweight', 'core', 'isolation', 'Forearms on ball, draw small tight circles while bracing hips.', ['ab-wheel', 'plank'], [], ['Core']),
+  ex('suitcase-march', 'Single-Arm Suitcase March', 'Core', 'Dumbbell', 'carry', 'compound', 'Slow high-knee marches resisting lateral lean.', ['suitcase-carry', 'farmers-carry'], [], ['Obliques', 'Grip']),
 ];

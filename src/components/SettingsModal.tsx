@@ -7,7 +7,9 @@ import {
   Droplets,
   LogIn,
   LogOut,
+  RefreshCw,
   RotateCcw,
+  Sparkles,
   Upload,
   Volume2,
   VolumeX,
@@ -16,9 +18,12 @@ import {
 import type { UserSettings } from '../types';
 import {
   APP_VERSION,
+  CURRENT_RELEASE_NOTES,
+  checkForApkUpdateDetailed,
   getNotificationPermissionStatus,
   isNativePlatform,
   requestNotificationPermission,
+  type RemoteVersionInfo,
 } from '../lib/nativeBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -35,6 +40,7 @@ interface Props {
   onExportBackup: (includePhotos: boolean) => Promise<void> | void;
   onImportBackup: (file: File) => Promise<void>;
   onReplayGuide?: () => void;
+  onUpdateFound?: (info: RemoteVersionInfo) => void;
 }
 
 export const SettingsModal: React.FC<Props> = ({
@@ -50,12 +56,16 @@ export const SettingsModal: React.FC<Props> = ({
   onExportBackup,
   onImportBackup,
   onReplayGuide,
+  onUpdateFound,
 }) => {
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [includePhotos, setIncludePhotos] = useState(false);
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'web'>('web');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [showChangelog, setShowChangelog] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const native = isNativePlatform();
 
@@ -95,7 +105,7 @@ export const SettingsModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
@@ -572,6 +582,63 @@ export const SettingsModal: React.FC<Props> = ({
                 </button>
               )}
             </div>
+            {/* App Updates & Changelog */}
+            <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-[#F4F4F6]">App updates</p>
+                  <p className="text-xs font-mono text-[#8E8EA0]">
+                    Installed: v{APP_VERSION} {updateFeedback ? `· ${updateFeedback}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={async () => {
+                    setCheckingUpdate(true);
+                    setUpdateFeedback(null);
+                    try {
+                      const res = await checkForApkUpdateDetailed();
+                      if (res.status === 'update') {
+                        setUpdateFeedback(`v${res.update.version} ready`);
+                        onUpdateFound?.(res.update);
+                      } else if (res.status === 'up-to-date') {
+                        setUpdateFeedback('Up to date');
+                      } else if (res.status === 'offline') {
+                        setUpdateFeedback('Offline');
+                      } else {
+                        setUpdateFeedback('Check failed');
+                      }
+                    } finally {
+                      setCheckingUpdate(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{checkingUpdate ? 'Checking...' : 'Check now'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChangelog((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <span>{showChangelog ? 'Hide changelog' : `What's new in v${APP_VERSION}`}</span>
+              </button>
+              {showChangelog && (
+                <ul className="space-y-1 border-t border-[#232332] pt-2.5 text-xs leading-snug text-[#C8C8D4]">
+                  {CURRENT_RELEASE_NOTES.map((note, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#00E5A0]" />
+                      <span>{note}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             {onReplayGuide && (
               <button
                 type="button"

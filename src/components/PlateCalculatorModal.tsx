@@ -22,11 +22,20 @@ export const PlateCalculatorModal: React.FC<Props> = ({
   const step = unit === 'lb' ? 5 : 2.5;
   const barOptions = unit === 'lb' ? [45, 35] : [20, 15];
   const [target, setTarget] = useState(initialWeight || barOptions[0]);
+  const [targetText, setTargetText] = useState(String(initialWeight || barOptions[0]));
   const [barWeight, setBarWeight] = useState(barOptions[0]);
+
+  const setWeightBoth = (val: number) => {
+    const clean = Math.round(Math.max(0, Math.min(1000, val)) * 10) / 10;
+    setTarget(clean);
+    setTargetText(clean % 1 === 0 ? String(clean) : clean.toFixed(1));
+  };
 
   useEffect(() => {
     if (open) {
-      setTarget(initialWeight > 0 ? initialWeight : barOptions[0]);
+      const start = initialWeight > 0 ? initialWeight : barOptions[0];
+      setTarget(start);
+      setTargetText(start % 1 === 0 ? String(start) : start.toFixed(1));
       setBarWeight(barOptions[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -37,13 +46,22 @@ export const PlateCalculatorModal: React.FC<Props> = ({
     [target, barWeight, unit],
   );
 
+  const commitTargetText = () => {
+    const parsed = parseFloat(targetText);
+    if (!Number.isFinite(parsed) || parsed < barWeight) {
+      setWeightBoth(barWeight);
+      return;
+    }
+    setWeightBoth(parsed);
+  };
+
   if (!open) return null;
 
   const sidePlates = result.expandedSide.slice(0, 7);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#2B2B3D] sm:hidden" />
 
         <div className="flex items-start justify-between gap-3">
@@ -63,30 +81,55 @@ export const PlateCalculatorModal: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Target Weight Stepper */}
+        {/* Target Weight Direct Input + Stepper */}
         <div className="mt-5 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setTarget((t) => Math.max(barWeight, Math.round((t - step) * 10) / 10))}
+            onClick={() => setWeightBoth(Math.max(barWeight, target - step))}
             aria-label={`Subtract ${step} ${unit}`}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-xs font-medium tabular-nums text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-xs font-medium tabular-nums text-[#F4F4F6] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
             <span>{step}</span>
           </button>
 
-          <div className="text-center">
-            <span className="font-mono text-4xl font-bold tabular-nums tracking-tight text-[#F4F4F6]">
-              {target.toFixed(target % 1 === 0 ? 0 : 1)}
-            </span>
-            <span className="ml-1.5 font-mono text-sm text-[#8E8EA0]">{unit}</span>
+          <div className="flex flex-1 flex-col items-center">
+            <div className="inline-flex items-baseline justify-center border-b border-[#232332] focus-within:border-[#00E5A0] transition-colors px-2 pb-0.5">
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label={`Target barbell weight in ${unit}`}
+                value={targetText}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/[^0-9.]/g, '');
+                  const parts = raw.split('.');
+                  const cleaned = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                  setTargetText(cleaned);
+                  const parsed = parseFloat(cleaned);
+                  if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1000) {
+                    setTarget(parsed);
+                  }
+                }}
+                onBlur={commitTargetText}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    commitTargetText();
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="w-28 bg-transparent text-center font-mono text-4xl font-bold tabular-nums tracking-tight text-[#F4F4F6] focus:outline-none"
+              />
+              <span className="ml-1 font-mono text-sm text-[#8E8EA0]">{unit}</span>
+            </div>
+            <span className="mt-1 text-[10px] text-[#8E8EA0]">Tap value to type directly</span>
           </div>
 
           <button
             type="button"
-            onClick={() => setTarget((t) => Math.round((t + step) * 10) / 10)}
+            onClick={() => setWeightBoth(target + step)}
             aria-label={`Add ${step} ${unit}`}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-xs font-medium tabular-nums text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-xs font-medium tabular-nums text-[#F4F4F6] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{step}</span>

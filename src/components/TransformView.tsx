@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Columns2,
-  HardDrive,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
@@ -123,7 +122,7 @@ export const TransformView: React.FC<Props> = ({
       setPreviewUrl(null);
       setNote('');
       if (fileRef.current) fileRef.current.value = '';
-      onNotify('Saved privately on this device (0 KB cloud used)', 'success');
+      onNotify('Progress photo saved', 'success');
     } catch {
       onNotify('Could not save photo to local storage', 'warn');
     } finally {
@@ -141,12 +140,6 @@ export const TransformView: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
-      {/* On-Device Storage Guarantee */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-[#8E8EA0]">
-        <HardDrive className="h-4 w-4 text-[#00E5A0] shrink-0" />
-        <span>All progress photos remain strictly in on-device IndexedDB storage · Zero cloud upload or storage fees.</span>
-      </div>
-
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Pin Photo & Body Metrics Form */}
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-5">
@@ -174,8 +167,8 @@ export const TransformView: React.FC<Props> = ({
               ) : (
                 <div className="p-4">
                   <Camera className="mx-auto h-6 w-6 text-[#00E5A0]" />
-                  <p className="mt-2 text-sm font-medium text-[#F4F4F6]">Take or upload photo</p>
-                  <p className="mt-0.5 text-xs text-[#8E8EA0]">Compressed on-device · Never leaves your phone</p>
+                  <p className="mt-2 text-sm font-semibold text-[#F4F4F6]">Take or upload photo</p>
+                  <p className="mt-0.5 text-xs text-[#8E8EA0]">Tap to capture or choose a frame</p>
                 </div>
               )}
             </button>

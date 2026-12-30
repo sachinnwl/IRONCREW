@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "248347150239",
+    "project_id": "arcane-reality-b3zd3",
+    "storage_bucket": "arcane-reality-b3zd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:248347150239:android:b6c91beb87e86ab3e11faa",
+        "android_client_info": {
+          "package_name": "app.ironcrew.tracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "248347150239-s7mm4l5h4qra7hg9snh14hsslksoauce.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7GGVPeWGf4iBPf61cVAsVTLxVgtRywkY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "248347150239-s7mm4l5h4qra7hg9snh14hsslksoauce.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

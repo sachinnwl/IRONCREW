@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Calculator,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
   Download,
   Info,
+  Layers,
+  LayoutList,
   Link2,
   Minus,
   Pause,
@@ -151,6 +155,155 @@ export const TrainView: React.FC<Props> = ({
   const [importCode, setImportCode] = useState('');
   const [showImport, setShowImport] = useState(false);
 
+  const [viewMode, setViewMode] = useState<'deck' | 'list'>(() => {
+    try {
+      return localStorage.getItem('ironcrew_train_view_mode') === 'list' ? 'list' : 'deck';
+    } catch {
+      return 'deck';
+    }
+  });
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [completingExId, setCompletingExId] = useState<string | null>(null);
+  const [pendingNextIndex, setPendingNextIndex] = useState<number | null>(null);
+  const deckScrollRef = useRef<HTMLDivElement | null>(null);
+  const railScrollRef = useRef<HTMLDivElement | null>(null);
+  const advanceTimerRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+  const programmaticScrollRef = useRef(false);
+
+  const setAndPersistViewMode = (mode: 'deck' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('ironcrew_train_view_mode', mode);
+    } catch {
+      // ignore storage quota
+    }
+  };
+
+  const cancelAutoAdvance = useCallback(() => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    setCompletingExId(null);
+    setPendingNextIndex(null);
+  }, []);
+
+  useEffect(() => () => cancelAutoAdvance(), [cancelAutoAdvance]);
+
+  useEffect(() => {
+    if (sessionExercises.length === 0) {
+      setActiveIndex(0);
+      cancelAutoAdvance();
+      return;
+    }
+    if (activeIndex >= sessionExercises.length) {
+      setActiveIndex(sessionExercises.length - 1);
+    }
+  }, [sessionExercises.length, activeIndex, cancelAutoAdvance]);
+
+  const scrollDeckToIndex = useCallback((idx: number, smooth = true) => {
+    const container = deckScrollRef.current;
+    if (!container) return;
+    const child = container.children[idx] as HTMLElement | undefined;
+    if (!child) return;
+    programmaticScrollRef.current = true;
+    const left = Math.max(0, child.offsetLeft - container.offsetLeft - (container.clientWidth - child.clientWidth) / 2);
+    container.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+    window.setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, smooth ? 420 : 60);
+  }, []);
+
+  const jumpToCard = useCallback(
+    (idx: number, cancelTimer = true) => {
+      if (sessionExercises.length === 0) return;
+      const clamped = Math.max(0, Math.min(sessionExercises.length - 1, idx));
+      if (cancelTimer) cancelAutoAdvance();
+      setActiveIndex(clamped);
+      scrollDeckToIndex(clamped, true);
+    },
+    [sessionExercises.length, cancelAutoAdvance, scrollDeckToIndex],
+  );
+
+  // Keep active rail pill scrolled into view
+  useEffect(() => {
+    if (viewMode !== 'deck' || subTab !== 'session') return;
+    const rail = railScrollRef.current;
+    if (!rail) return;
+    const chip = rail.children[activeIndex] as HTMLElement | undefined;
+    if (!chip) return;
+    const chipLeft = chip.offsetLeft;
+    const chipRight = chipLeft + chip.offsetWidth;
+    if (chipLeft < rail.scrollLeft + 12) {
+      rail.scrollTo({ left: Math.max(0, chipLeft - 12), behavior: 'smooth' });
+    } else if (chipRight > rail.scrollLeft + rail.clientWidth - 12) {
+      rail.scrollTo({ left: chipRight - rail.clientWidth + 12, behavior: 'smooth' });
+    }
+  }, [activeIndex, viewMode, subTab]);
+
+  // Sync scroll position when switching back into deck mode
+  useEffect(() => {
+    if (viewMode === 'deck' && subTab === 'session') {
+      const id = window.requestAnimationFrame(() => scrollDeckToIndex(activeIndex, false));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [viewMode, subTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keyboard arrow navigation for desktop deck users
+  useEffect(() => {
+    if (viewMode !== 'deck' || subTab !== 'session' || sessionExercises.length <= 1) return;
+    const handleKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (swapTargetId || guideExercise || plateTarget || showAddExercise || showSaveRoutine) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        jumpToCard(activeIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        jumpToCard(activeIndex - 1);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [viewMode, subTab, sessionExercises.length, activeIndex, jumpToCard, swapTargetId, guideExercise, plateTarget, showAddExercise, showSaveRoutine]);
+
+  const handleDeckScroll = () => {
+    if (programmaticScrollRef.current) return;
+    const container = deckScrollRef.current;
+    if (!container || container.children.length === 0) return;
+    const center = container.scrollLeft + container.clientWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Infinity;
+    for (let i = 0; i < container.children.length; i++) {
+      const el = container.children[i] as HTMLElement;
+      const elCenter = el.offsetLeft - container.offsetLeft + el.clientWidth / 2;
+      const dist = Math.abs(elCenter - center);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = i;
+      }
+    }
+    if (closestIdx !== activeIndex) {
+      setActiveIndex(closestIdx);
+    }
+  };
+
+  const completedExercisesCount = useMemo(
+    () =>
+      sessionExercises.filter(
+        (ex) => ex.workingSets.length > 0 && ex.workingSets.every((s) => s.completed),
+      ).length,
+    [sessionExercises],
+  );
+  const allExercisesDone =
+    sessionExercises.length > 0 && completedExercisesCount === sessionExercises.length;
+
   const fullCatalog = useMemo(
     () => [...customExercises, ...EXERCISE_CATALOG],
     [customExercises],
@@ -213,7 +366,7 @@ export const TrainView: React.FC<Props> = ({
           (e.secondaryMuscles ?? []).some((m) => m.toLowerCase().includes(q))
         );
       })
-      .slice(0, q ? 80 : 60);
+      .slice(0, 140);
   }, [fullCatalog, exerciseSearch, muscleFilter, equipFilter]);
 
   const updateSet = (
@@ -224,6 +377,10 @@ export const TrainView: React.FC<Props> = ({
   ) => {
     const field = phase === 'warmup' ? 'warmupSets' : phase === 'cooldown' ? 'cooldownSets' : 'workingSets';
     let triggerRest = false;
+    const prevEx = sessionExercises.find((e) => e.id === exId);
+    const wasAllWorkingDone = Boolean(
+      prevEx && prevEx.workingSets.length > 0 && prevEx.workingSets.every((s) => s.completed),
+    );
 
     const next = sessionExercises.map((ex) => {
       if (ex.id !== exId) return ex;
@@ -238,14 +395,59 @@ export const TrainView: React.FC<Props> = ({
     });
 
     onUpdateExercises(next);
+
+    // If user unchecked a set on the completing card, cancel auto-advance
+    if (phase === 'working' && patch.completed === false && completingExId === exId) {
+      cancelAutoAdvance();
+    }
+
     if (triggerRest) {
-      const triggeredEx = sessionExercises.find((e) => e.id === exId);
-      triggerHaptic(18);
+      const triggeredIdx = next.findIndex((e) => e.id === exId);
+      const updatedEx = next[triggeredIdx];
+      const nowAllWorkingDone = Boolean(
+        updatedEx && updatedEx.workingSets.length > 0 && updatedEx.workingSets.every((s) => s.completed),
+      );
+      triggerHaptic(nowAllWorkingDone && !wasAllWorkingDone ? 32 : 18);
       if (!sessionRunning) onStartOrResume();
       if (liveTimersEnabled) {
-        onCompleteWorkingSetTriggerRest(triggeredEx?.exerciseId);
-      } else {
-        onNotify('Off-hours · Rest timer paused', 'info');
+        onCompleteWorkingSetTriggerRest(updatedEx?.exerciseId);
+      }
+
+      // Trigger punchy done stamp & ~1s auto-advance in deck mode when last working set finishes
+      if (nowAllWorkingDone && !wasAllWorkingDone && viewMode === 'deck') {
+        cancelAutoAdvance();
+        let nextIncomplete = -1;
+        for (let offset = 1; offset < next.length; offset++) {
+          const candidateIdx = (triggeredIdx + offset) % next.length;
+          const candidate = next[candidateIdx];
+          if (candidate.workingSets.some((s) => !s.completed)) {
+            nextIncomplete = candidateIdx;
+            break;
+          }
+        }
+        setCompletingExId(exId);
+        setPendingNextIndex(nextIncomplete >= 0 ? nextIncomplete : null);
+
+        if (nextIncomplete >= 0) {
+          advanceTimerRef.current = window.setTimeout(() => {
+            setActiveIndex(nextIncomplete);
+            scrollDeckToIndex(nextIncomplete, true);
+            setPendingNextIndex(null);
+            settleTimerRef.current = window.setTimeout(() => {
+              setCompletingExId(null);
+              settleTimerRef.current = null;
+            }, 340);
+            advanceTimerRef.current = null;
+          }, 980);
+        } else {
+          // Final exercise finished — celebrate briefly then reveal completion banner
+          advanceTimerRef.current = window.setTimeout(() => {
+            setCompletingExId(null);
+            setPendingNextIndex(null);
+            onNotify('All exercises complete · Ready to finish', 'success');
+            advanceTimerRef.current = null;
+          }, 980);
+        }
       }
     }
   };
@@ -344,10 +546,15 @@ export const TrainView: React.FC<Props> = ({
       ],
       cooldownSets: [],
     };
-    onUpdateExercises([...sessionExercises, newEx]);
+    const nextList = [...sessionExercises, newEx];
+    onUpdateExercises(nextList);
     setShowAddExercise(false);
     setExerciseSearch('');
     onNotify(`Added ${item.name}`, 'success');
+    if (viewMode === 'deck') {
+      const targetIdx = nextList.length - 1;
+      window.requestAnimationFrame(() => jumpToCard(targetIdx));
+    }
   };
 
   const handleAutoWarmupRamp = (exId: string) => {
@@ -392,6 +599,7 @@ export const TrainView: React.FC<Props> = ({
   };
 
   const handleRemoveExercise = (exId: string) => {
+    cancelAutoAdvance();
     onUpdateExercises(sessionExercises.filter((e) => e.id !== exId));
   };
 
@@ -428,112 +636,116 @@ export const TrainView: React.FC<Props> = ({
         <img
           src={heroPlatesImg}
           alt="Matte black cast iron barbell plates"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-35"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-30"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0F] via-[#0A0A0F]/75 to-[#0A0A0F]/45" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0F] via-[#0A0A0F]/80 to-[#0A0A0F]/50" />
 
-        <div className="relative p-5 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[#8E8EA0]">
-            <span>
-              {settings.trainingWindow === 'morning' ? 'Morning window' : 'Evening window'}{' '}
-              {settings.windowStart}–{settings.windowEnd}
-            </span>
-            <span className={liveTimersEnabled ? 'text-[#00E5A0] font-medium' : 'text-[#F59E0B] font-medium'}>
-              {liveTimersEnabled ? 'Live rest timers on' : backfillMode ? 'Backfill mode · Timers paused' : 'Off-hours · Timers paused'}
-            </span>
-          </div>
+        <div className="relative p-4 sm:p-5 space-y-3">
+          {backfillMode && (
+            <div className="flex items-center">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B]/12 px-2.5 py-1 text-[11px] font-semibold text-[#F59E0B]">
+                Backfill mode · Timers paused
+              </span>
+            </div>
+          )}
 
-          <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <input
                 type="text"
                 aria-label="Workout title"
                 value={activeTitle}
                 onChange={(e) => onChangeTitle(e.target.value)}
                 maxLength={64}
-                className="w-full bg-transparent text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#F4F4F6] focus:outline-none border-b border-transparent focus:border-[#00E5A0]"
+                className="w-full bg-transparent text-xl sm:text-3xl font-bold tracking-tight leading-tight text-[#F4F4F6] focus:outline-none border-b border-transparent focus:border-[#00E5A0]"
               />
-              <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-                <span className="font-mono text-3xl sm:text-4xl font-semibold tabular-nums tracking-tight text-[#F4F4F6]">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <span className="font-mono text-2xl sm:text-4xl font-semibold tabular-nums tracking-tight text-[#F4F4F6]">
                   {formatTimer(sessionElapsedSec)}
                 </span>
-                <span className="font-mono text-xs sm:text-sm tabular-nums text-[#8E8EA0]">
+                <span className="text-xs sm:text-sm font-medium tabular-nums text-[#8E8EA0]">
                   {formatShortVolume(metrics.totalVolume, settings.weightUnit)} working · {metrics.workingSetsCount} sets
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {wakeLockSupported && (
+            <div className="flex flex-col gap-2 sm:items-end shrink-0">
+              {/* Primary action pair — crisp equal columns on mobile */}
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                {sessionRunning ? (
+                  <button
+                    type="button"
+                    onClick={onPauseSession}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#14141C] px-4 text-sm font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap cursor-pointer"
+                  >
+                    <Pause className="h-4 w-4" />
+                    <span>Pause</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onStartOrResume}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-4 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] shadow-[0_6px_20px_rgba(0,229,160,0.25)] whitespace-nowrap transition-all cursor-pointer"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>{sessionElapsedSec > 0 ? 'Resume' : 'Start session'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={onToggleWakeLock}
-                  title={wakeLockActive ? 'Screen kept awake while training' : 'Keep screen awake during session'}
-                  aria-label="Toggle keep screen awake"
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    wakeLockEnabled
-                      ? 'border-[#00E5A0]/55 bg-[#00E5A0]/12 text-[#00E5A0]'
-                      : 'border-[#232332] bg-[#0A0A0F]/80 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6]'
+                  onClick={onFinishSession}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#00E5A0]/55 bg-[#00E5A0]/12 px-4 text-sm font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 whitespace-nowrap cursor-pointer"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>Finish</span>
+                </button>
+              </div>
+
+              {/* Compact secondary utility controls */}
+              <div className="flex items-center gap-2">
+                {wakeLockSupported && (
+                  <button
+                    type="button"
+                    onClick={onToggleWakeLock}
+                    title={wakeLockActive ? 'Screen kept awake while training' : 'Keep screen awake during session'}
+                    aria-label="Toggle keep screen awake"
+                    className={`inline-flex min-h-[38px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      wakeLockEnabled
+                        ? 'border-[#00E5A0]/45 bg-[#00E5A0]/10 text-[#00E5A0]'
+                        : 'border-[#232332] bg-[#0A0A0F]/75 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    <Sun className="h-3.5 w-3.5 shrink-0" />
+                    <span>{wakeLockActive ? 'Awake' : 'Keep awake'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onToggleBackfill}
+                  className={`inline-flex min-h-[38px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    backfillMode
+                      ? 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B]'
+                      : 'border-[#232332] bg-[#0A0A0F]/75 text-[#C8C8D4] hover:bg-[#1B1B26]'
                   }`}
                 >
-                  <Sun className="h-4 w-4 shrink-0" />
-                  <span>{wakeLockActive ? 'Awake' : 'Keep awake'}</span>
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{backfillMode ? 'Backfilling' : 'Backfill'}</span>
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onToggleBackfill}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  backfillMode
-                    ? 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B]'
-                    : 'border-[#232332] bg-[#0A0A0F]/80 text-[#F4F4F6] hover:bg-[#1B1B26]'
-                }`}
-              >
-                <Clock className="h-4 w-4 shrink-0" />
-                <span>{backfillMode ? 'Backfilling' : 'Backfill'}</span>
-              </button>
-
-              {sessionRunning ? (
-                <button
-                  type="button"
-                  onClick={onPauseSession}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#232332] bg-[#14141C] px-4 text-sm font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Pause className="h-4 w-4" />
-                  <span>Pause</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onStartOrResume}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00E5A0] px-4 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>{sessionElapsedSec > 0 ? 'Resume' : 'Start session'}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onFinishSession}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#00E5A0]/60 bg-[#00E5A0]/10 px-4 text-sm font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Check className="h-4 w-4" />
-                <span>Finish</span>
-              </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Segmented control: Active Session / Routines */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-[#232332] bg-[#14141C] p-1">
+      {/* Segmented control: Active Session / Routines + Deck/List Toggle */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-2 sm:inline-flex rounded-xl border border-[#232332] bg-[#14141C] p-1">
           <button
             type="button"
             onClick={() => setSubTab('session')}
-            className={`min-h-[40px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'session' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
             }`}
           >
@@ -542,7 +754,7 @@ export const TrainView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setSubTab('routines')}
-            className={`min-h-[40px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
               subTab === 'routines' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
             }`}
           >
@@ -552,27 +764,55 @@ export const TrainView: React.FC<Props> = ({
 
         {subTab === 'session' ? (
           <div className="flex items-center gap-2">
+            {/* Persistent Deck / List toggle */}
+            <div className="inline-flex rounded-xl border border-[#232332] bg-[#14141C] p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAndPersistViewMode('deck')}
+                aria-label="Deck swipe view"
+                aria-pressed={viewMode === 'deck'}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  viewMode === 'deck' ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Deck</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAndPersistViewMode('list')}
+                aria-label="Stacked list view"
+                aria-pressed={viewMode === 'list'}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  viewMode === 'list' ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" />
+                <span>List</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setShowSaveRoutine(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#232332] bg-[#14141C] px-3.5 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap cursor-pointer"
             >
-              <span>Save template</span>
+              <span>Save</span>
             </button>
             <button
               type="button"
               onClick={() => setShowAddExercise(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B1B26] px-3.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#232332] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-[#1B1B26] px-3.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#232332] whitespace-nowrap cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Add exercise</span>
+              <span>Add</span>
             </button>
           </div>
         ) : (
           <button
             type="button"
             onClick={() => setShowImport((v) => !v)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#232332] bg-[#14141C] px-3.5 text-xs font-medium text-[#00E5A0] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-[#232332] bg-[#14141C] px-3.5 text-xs font-medium text-[#00E5A0] hover:bg-[#1B1B26] whitespace-nowrap cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Import code</span>
@@ -580,11 +820,11 @@ export const TrainView: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Active Session Stacked Exercise Deck */}
+      {/* Active Session: Smoked Obsidian Glass Swipe Deck OR Classic List */}
       {subTab === 'session' && (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {sessionExercises.length === 0 ? (
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-10 text-center">
+            <div className="rounded-2xl border border-[#232332] obsidian-glass-card p-10 text-center">
               <p className="text-base font-semibold text-[#F4F4F6]">Your deck is empty</p>
               <p className="mt-1 text-sm text-[#8E8EA0]">Add an exercise or launch a crew routine to start logging.</p>
               <button
@@ -596,246 +836,432 @@ export const TrainView: React.FC<Props> = ({
                 <span>Add exercise</span>
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              {sessionExercises.map((ex, idx) => {
-                const prepOpen = Boolean(expandedPrep[ex.id]);
-                const prepCount = ex.warmupSets.length + ex.cooldownSets.length;
-                const workingDone = ex.workingSets.filter((s) => s.completed).length;
-                const ssLabel = supersetLabel(ex.supersetGroup);
+          ) : (() => {
+            const renderExerciseCard = (ex: SessionExercise, idx: number, isDeckCard: boolean) => {
+              const prepOpen = Boolean(expandedPrep[ex.id]);
+              const prepCount = ex.warmupSets.length + ex.cooldownSets.length;
+              const workingDone = ex.workingSets.filter((s) => s.completed).length;
+              const isComplete = ex.workingSets.length > 0 && workingDone === ex.workingSets.length;
+              const isCompleting = completingExId === ex.id;
+              const isCurrent = idx === activeIndex;
+              const ssLabel = supersetLabel(ex.supersetGroup);
+              const prevFirst = prevMap.get(ex.exerciseId)?.[0];
+              const progressPct =
+                ex.workingSets.length > 0
+                  ? Math.round((workingDone / ex.workingSets.length) * 100)
+                  : 0;
 
-                const progressPct =
-                  ex.workingSets.length > 0
-                    ? Math.round((workingDone / ex.workingSets.length) * 100)
-                    : 0;
-
-                return (
-                  <article
-                    key={ex.id}
-                    className={`overflow-hidden rounded-2xl border bg-[#14141C] obsidian-card transition-colors ${
-                      ex.supersetGroup ? 'border-[#00E5A0]/45' : 'border-[#232332]'
-                    }`}
-                  >
-                    {/* Whisper-thin top completion progress line */}
-                    <div className="h-[2px] w-full bg-[#232332]/60">
-                      <div
-                        className="h-full bg-[#00E5A0] transition-[width] duration-300"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-
-                    {/* Full-width Card Header — zero truncation */}
-                    <div className="px-4 pt-4 pb-3.5 sm:px-5 sm:pt-5 sm:pb-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#8E8EA0]">
-                          <span className="font-mono text-[#00E5A0]/90 tabular-nums">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span aria-hidden="true" className="text-[#232332]">/</span>
-                          <span className="uppercase tracking-wider text-[10px] text-[#8E8EA0]">
-                            {ex.muscleGroup}
-                          </span>
-                          {ssLabel && (
-                            <>
-                              <span aria-hidden="true" className="text-[#232332]">·</span>
-                              <span className="font-semibold text-[#00E5A0]">{ssLabel}</span>
-                            </>
-                          )}
+              return (
+                <article
+                  key={ex.id}
+                  className={`relative overflow-hidden rounded-2xl border transition-all duration-300 obsidian-glass-card ${
+                    isComplete || isCompleting
+                      ? 'border-[#00E5A0]/55 obsidian-glass-card-done'
+                      : ex.supersetGroup
+                        ? 'border-[#00E5A0]/40 obsidian-glass-card-active'
+                        : isDeckCard && isCurrent
+                          ? 'border-[#2D2D42] obsidian-glass-card-active'
+                          : 'border-[#232332]'
+                  }`}
+                >
+                  {/* Punchy Done Pulse & Checkmark Stamp Overlay */}
+                  {isCompleting && (
+                    <div
+                      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl bg-[#0A0A0F]/62 backdrop-blur-[3px]"
+                      aria-live="polite"
+                    >
+                      <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#00E5A0]/55 animate-done-pulse" />
+                      <div className="animate-done-stamp flex flex-col items-center gap-2">
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#00E5A0] text-[#0A0A0F] shadow-[0_0_32px_rgba(0,229,160,0.48)]">
+                          <Check className="h-9 w-9 stroke-[3]" />
                         </div>
+                        <p className="text-sm font-bold tracking-tight text-[#F4F4F6]">
+                          Exercise complete
+                        </p>
+                        {pendingNextIndex !== null && (
+                          <button
+                            type="button"
+                            onClick={cancelAutoAdvance}
+                            className="pointer-events-auto mt-1 inline-flex min-h-[34px] items-center rounded-xl border border-[#232332] bg-[#14141C]/90 px-3.5 text-xs font-semibold text-[#F4F4F6] hover:border-[#00E5A0]/50 cursor-pointer"
+                          >
+                            Stay on card
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Whisper-thin top completion progress line */}
+                  <div className="h-[2.5px] w-full bg-[#232332]/70">
+                    <div
+                      className="h-full bg-[#00E5A0] transition-[width] duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+
+                  {/* Card Header */}
+                  <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#8E8EA0]">
+                        <span className="font-semibold text-[#00E5A0] tabular-nums">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span aria-hidden="true" className="text-[#333349]">/</span>
+                        <span>{ex.muscleGroup}</span>
+                        {ssLabel && (
+                          <>
+                            <span aria-hidden="true" className="text-[#333349]">·</span>
+                            <span className="font-semibold text-[#00E5A0]">{ssLabel}</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isComplete && (
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#00E5A0] text-[#0A0A0F]">
+                            <Check className="h-3 w-3 stroke-[3]" />
+                          </span>
+                        )}
                         <span
-                          className={`font-mono text-xs tabular-nums shrink-0 ${
-                            workingDone === ex.workingSets.length && ex.workingSets.length > 0
-                              ? 'text-[#00E5A0] font-semibold'
-                              : 'text-[#8E8EA0]'
+                          className={`text-xs tabular-nums ${
+                            isComplete ? 'text-[#00E5A0] font-semibold' : 'text-[#8E8EA0]'
                           }`}
                         >
                           {workingDone}/{ex.workingSets.length} sets
                         </span>
                       </div>
+                    </div>
 
-                      <h3 className="mt-1.5 text-[17px] sm:text-lg font-semibold leading-snug tracking-tight text-[#F4F4F6] text-balance break-words">
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <h3 className="text-[17px] sm:text-lg font-semibold leading-snug tracking-tight text-[#F4F4F6] text-balance break-words">
                         {ex.name}
                       </h3>
                     </div>
 
-                    {/* Tactile 5-action hairline toolbar */}
-                    <div className="grid grid-cols-5 divide-x divide-[#232332]/70 border-t border-[#232332]/80 bg-[#0A0A0F]/45">
-                      <button
-                        type="button"
-                        onClick={() => setGuideExercise(ex)}
-                        title="Form cue & history"
-                        aria-label={`Guide for ${ex.name}`}
-                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] transition-colors cursor-pointer"
-                      >
-                        <Info className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-[10px] font-medium tracking-tight">Guide</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetSet =
-                            ex.workingSets.find((s) => !s.completed) ?? ex.workingSets[0];
-                          setPlateTarget({
-                            exId: ex.id,
-                            exerciseName: ex.name,
-                            initialWeight: targetSet?.weight ?? (settings.weightUnit === 'lb' ? 135 : 60),
-                            setId: targetSet?.id ?? null,
-                          });
-                        }}
-                        title="Barbell plate calculator"
-                        aria-label={`Open plate calculator for ${ex.name}`}
-                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] transition-colors cursor-pointer"
-                      >
-                        <Calculator className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-[10px] font-medium tracking-tight">Plates</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleSuperset(idx)}
-                        title="Link superset with next exercise"
-                        aria-label={`Toggle superset for ${ex.name}`}
-                        className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                          ex.supersetGroup
-                            ? 'bg-[#00E5A0]/12 text-[#00E5A0]'
-                            : 'text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6]'
-                        }`}
-                      >
-                        <Link2 className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-[10px] font-medium tracking-tight">
-                          {ex.supersetGroup ? 'Linked' : 'Superset'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSwapTargetId(ex.id)}
-                        title="Swap exercise for occupied equipment"
-                        aria-label={`Swap ${ex.name}`}
-                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] transition-colors cursor-pointer"
-                      >
-                        <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-[10px] font-medium tracking-tight">Swap</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveExercise(ex.id)}
-                        title="Remove exercise"
-                        aria-label={`Remove ${ex.name}`}
-                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F59E0B] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-[10px] font-medium tracking-tight">Remove</span>
-                      </button>
-                    </div>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-[#8E8EA0]">
+                      {prevFirst
+                        ? `Last: ${prevFirst.weight} ${settings.weightUnit} × ${prevFirst.reps}`
+                        : 'First time logged'}
+                    </p>
+                  </div>
 
-                    {/* Separated Warm-up / Cool-down Sub-tracker */}
-                    <div className="border-t border-[#232332] px-4 sm:px-5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedPrep((prev) => ({ ...prev, [ex.id]: !prev[ex.id] }))
-                        }
-                        className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
-                      >
-                        <span className="min-w-0 leading-snug">
-                          Warm-up &amp; cool-down ({prepCount})
-                          <span className="ml-1.5 hidden sm:inline text-[#8E8EA0]/70">· Excluded from volume</span>
-                        </span>
-                        <span className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[10px] text-[#8E8EA0]/70 sm:hidden">Excluded</span>
-                          {prepOpen ? (
-                            <ChevronUp className="h-4 w-4 shrink-0" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 shrink-0" />
-                          )}
-                        </span>
-                      </button>
+                  {/* Tactile 5-action hairline toolbar */}
+                  <div className="grid grid-cols-5 divide-x divide-[#232332]/70 border-t border-[#232332]/75 bg-[#0A0A0F]/35">
+                    <button
+                      type="button"
+                      onClick={() => setGuideExercise(ex)}
+                      title="Form cue & history"
+                      aria-label={`Guide for ${ex.name}`}
+                      className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26]/70 hover:text-[#00E5A0] transition-colors cursor-pointer"
+                    >
+                      <Info className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[10px] font-medium tracking-tight">Guide</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetSet =
+                          ex.workingSets.find((s) => !s.completed) ?? ex.workingSets[0];
+                        setPlateTarget({
+                          exId: ex.id,
+                          exerciseName: ex.name,
+                          initialWeight: targetSet?.weight ?? (settings.weightUnit === 'lb' ? 135 : 60),
+                          setId: targetSet?.id ?? null,
+                        });
+                      }}
+                      title="Barbell plate calculator"
+                      aria-label={`Open plate calculator for ${ex.name}`}
+                      className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26]/70 hover:text-[#00E5A0] transition-colors cursor-pointer"
+                    >
+                      <Calculator className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[10px] font-medium tracking-tight">Plates</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSuperset(idx)}
+                      title="Link superset with next exercise"
+                      aria-label={`Toggle superset for ${ex.name}`}
+                      className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                        ex.supersetGroup
+                          ? 'bg-[#00E5A0]/12 text-[#00E5A0]'
+                          : 'text-[#8E8EA0] hover:bg-[#1B1B26]/70 hover:text-[#F4F4F6]'
+                      }`}
+                    >
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[10px] font-medium tracking-tight">
+                        {ex.supersetGroup ? 'Linked' : 'Superset'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSwapTargetId(ex.id)}
+                      title="Swap exercise for occupied equipment"
+                      aria-label={`Swap ${ex.name}`}
+                      className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26]/70 hover:text-[#F4F4F6] transition-colors cursor-pointer"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[10px] font-medium tracking-tight">Swap</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveExercise(ex.id)}
+                      title="Remove exercise"
+                      aria-label={`Remove ${ex.name}`}
+                      className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26]/70 hover:text-[#F59E0B] transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[10px] font-medium tracking-tight">Remove</span>
+                    </button>
+                  </div>
 
-                      {prepOpen && (
-                        <div className="pb-4 space-y-3">
-                          <button
-                            type="button"
-                            onClick={() => handleAutoWarmupRamp(ex.id)}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3 text-xs font-medium text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer"
-                          >
-                            <Zap className="h-3.5 w-3.5" />
-                            <span>Auto warm-up ramp (40% · 60% · 80%)</span>
-                          </button>
+                  {/* Separated Warm-up / Cool-down Sub-tracker */}
+                  <div className="border-t border-[#232332]/75 px-4 sm:px-5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedPrep((prev) => ({ ...prev, [ex.id]: !prev[ex.id] }))
+                      }
+                      className="flex min-h-[42px] w-full items-center justify-between gap-2 text-left text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                    >
+                      <span className="min-w-0 leading-snug">
+                        Warm-up &amp; cool-down ({prepCount})
+                        <span className="ml-1.5 hidden sm:inline text-[#8E8EA0]/70">· Excluded from volume</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] text-[#8E8EA0]/70 sm:hidden">Excluded</span>
+                        {prepOpen ? (
+                          <ChevronUp className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0" />
+                        )}
+                      </span>
+                    </button>
 
-                          {(['warmup', 'cooldown'] as const).map((phase) => {
-                            const sets = phase === 'warmup' ? ex.warmupSets : ex.cooldownSets;
-                            return (
-                              <div key={phase} className="space-y-2">
-                                <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
-                                  <span className="capitalize">{phase === 'warmup' ? 'Warm-up prep' : 'Cool-down recovery'}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => addSet(ex.id, phase)}
-                                    className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#00E5A0] hover:underline cursor-pointer"
-                                  >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    <span>Add</span>
-                                  </button>
-                                </div>
-                                {sets.length === 0 ? (
-                                  <p className="text-xs text-[#8E8EA0]/70">No {phase} sets added.</p>
-                                ) : (
-                                  sets.map((s, si) => (
-                                    <SetRow
-                                      key={s.id}
-                                      indexLabel={phase === 'warmup' ? `W${si + 1}` : `C${si + 1}`}
-                                      set={s}
-                                      unit={settings.weightUnit}
-                                      stepWeight={stepWeight}
-                                      onChange={(patch) => updateSet(ex.id, phase, s.id, patch)}
-                                      onRemove={() => removeSet(ex.id, phase, s.id)}
-                                      subtle
-                                    />
-                                  ))
-                                )}
+                    {prepOpen && (
+                      <div className="pb-4 space-y-3">
+                        <button
+                          type="button"
+                          onClick={() => handleAutoWarmupRamp(ex.id)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3 text-xs font-medium text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          <span>Auto warm-up ramp (40% · 60% · 80%)</span>
+                        </button>
+
+                        {(['warmup', 'cooldown'] as const).map((phase) => {
+                          const sets = phase === 'warmup' ? ex.warmupSets : ex.cooldownSets;
+                          return (
+                            <div key={phase} className="space-y-2">
+                              <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+                                <span className="capitalize">{phase === 'warmup' ? 'Warm-up prep' : 'Cool-down recovery'}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => addSet(ex.id, phase)}
+                                  className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#00E5A0] hover:underline cursor-pointer"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                  <span>Add</span>
+                                </button>
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Working Sets */}
-                    <div className="border-t border-[#232332] p-4 sm:p-5 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs font-medium text-[#8E8EA0]">
-                        <span>Working sets ({settings.weightUnit})</span>
-                        <span>Reps · Done</span>
+                              {sets.length === 0 ? (
+                                <p className="text-xs text-[#8E8EA0]/70">No {phase} sets added.</p>
+                              ) : (
+                                sets.map((s, si) => (
+                                  <SetRow
+                                    key={s.id}
+                                    indexLabel={phase === 'warmup' ? `W${si + 1}` : `C${si + 1}`}
+                                    set={s}
+                                    unit={settings.weightUnit}
+                                    stepWeight={stepWeight}
+                                    onChange={(patch) => updateSet(ex.id, phase, s.id, patch)}
+                                    onRemove={() => removeSet(ex.id, phase, s.id)}
+                                    subtle
+                                  />
+                                ))
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                      {ex.workingSets.map((s, si) => (
-                        <SetRow
-                          key={s.id}
-                          indexLabel={`${si + 1}`}
-                          set={s}
-                          unit={settings.weightUnit}
-                          stepWeight={stepWeight}
-                          prevTarget={prevMap.get(ex.exerciseId)?.[si]}
-                          onChange={(patch) => updateSet(ex.id, 'working', s.id, patch)}
-                          onRemove={
-                            ex.workingSets.length > 1
-                              ? () => removeSet(ex.id, 'working', s.id)
-                              : undefined
-                          }
-                        />
-                      ))}
+                    )}
+                  </div>
 
-                      <button
-                        type="button"
-                        onClick={() => addSet(ex.id, 'working')}
-                        className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#232332] text-xs font-medium text-[#8E8EA0] hover:border-[#00E5A0]/50 hover:text-[#F4F4F6] cursor-pointer"
-                      >
-                        <Plus className="h-4 w-4" />
-                        <span>Add working set</span>
-                      </button>
+                  {/* Working Sets */}
+                  <div className="border-t border-[#232332]/75 p-4 sm:p-5 space-y-2">
+                    <div className="flex items-center justify-between gap-1 sm:gap-2 px-1.5 text-[11px] font-medium text-[#8E8EA0]">
+                      <span className="w-6 text-center shrink-0">#</span>
+                      <span className="flex-1 text-center">Weight ({settings.weightUnit})</span>
+                      <span className="flex-1 text-center">Reps</span>
+                      <span className="w-10 sm:w-[76px] text-center shrink-0">Done</span>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                    {ex.workingSets.map((s, si) => (
+                      <SetRow
+                        key={s.id}
+                        indexLabel={`${si + 1}`}
+                        set={s}
+                        unit={settings.weightUnit}
+                        stepWeight={stepWeight}
+                        prevTarget={prevMap.get(ex.exerciseId)?.[si]}
+                        onChange={(patch) => updateSet(ex.id, 'working', s.id, patch)}
+                        onRemove={
+                          ex.workingSets.length > 1
+                            ? () => removeSet(ex.id, 'working', s.id)
+                            : undefined
+                        }
+                      />
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => addSet(ex.id, 'working')}
+                      className="mt-1.5 flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#2A2A3C] text-xs font-medium text-[#8E8EA0] hover:border-[#00E5A0]/50 hover:text-[#F4F4F6] cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Add working set</span>
+                    </button>
+                  </div>
+
+                  {/* Hairline auto-advance progress bar along bottom edge */}
+                  {isCompleting && pendingNextIndex !== null && (
+                    <div className="h-[3px] w-full bg-[#232332]/60 overflow-hidden">
+                      <div className="h-full w-full bg-[#00E5A0] animate-advance-drain" />
+                    </div>
+                  )}
+                </article>
+              );
+            };
+
+            if (viewMode === 'list') {
+              return (
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  {sessionExercises.map((ex, idx) => renderExerciseCard(ex, idx, false))}
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {/* Interactive Exercise Jump Rail */}
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    ref={railScrollRef}
+                    className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0"
+                  >
+                    {sessionExercises.map((ex, idx) => {
+                      const done = ex.workingSets.length > 0 && ex.workingSets.every((s) => s.completed);
+                      const isActive = idx === activeIndex;
+                      return (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          onClick={() => jumpToCard(idx)}
+                          aria-label={`Jump to ${ex.name}${done ? ' (complete)' : ''}`}
+                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold tabular-nums transition-all cursor-pointer ${
+                            isActive
+                              ? 'border-[#00E5A0]/70 bg-[#00E5A0]/14 text-[#F4F4F6]'
+                              : done
+                                ? 'border-[#00E5A0]/35 bg-[#00E5A0]/8 text-[#00E5A0]'
+                                : 'border-[#232332] bg-[#14141C]/80 text-[#8E8EA0] hover:text-[#F4F4F6]'
+                          }`}
+                        >
+                          {done ? (
+                            <Check className="h-3 w-3 stroke-[3] text-[#00E5A0]" />
+                          ) : (
+                            <span>{String(idx + 1).padStart(2, '0')}</span>
+                          )}
+                          <span className="hidden sm:inline max-w-[96px] truncate font-medium">
+                            {ex.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact desktop / tablet prev-next stepper */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-medium tabular-nums text-[#8E8EA0] hidden sm:inline mr-1">
+                      {completedExercisesCount}/{sessionExercises.length} done
+                    </span>
+                    <button
+                      type="button"
+                      disabled={activeIndex <= 0}
+                      onClick={() => jumpToCard(activeIndex - 1)}
+                      aria-label="Previous exercise"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activeIndex >= sessionExercises.length - 1}
+                      onClick={() => jumpToCard(activeIndex + 1)}
+                      aria-label="Next exercise"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Ambient emerald aura behind the smoked glass deck */}
+                <div className="relative">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-10 -top-2 h-24 rounded-full bg-[#00E5A0]/[0.06] blur-3xl"
+                  />
+
+                  {/* Scroll-snapped horizontal obsidian glass deck */}
+                  <div
+                    ref={deckScrollRef}
+                    onScroll={handleDeckScroll}
+                    className="relative flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+                  >
+                    {sessionExercises.map((ex, idx) => (
+                      <div
+                        key={ex.id}
+                        className={`snap-center shrink-0 transition-opacity duration-200 ${
+                          sessionExercises.length === 1
+                            ? 'w-full'
+                            : 'w-[91%] sm:w-[78%] lg:w-[68%] xl:w-[58%]'
+                        } ${idx === activeIndex ? 'opacity-100' : 'opacity-80'}`}
+                      >
+                        {renderExerciseCard(ex, idx, true)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* All-complete celebration finish prompt */}
+                {allExercisesDone && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#00E5A0]/45 bg-[#00E5A0]/10 px-4 py-3.5 animate-sheet-in">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#F4F4F6]">All exercises complete</p>
+                      <p className="text-xs text-[#00E5A0] tabular-nums">
+                        {formatShortVolume(metrics.totalVolume, settings.weightUnit)} logged across {metrics.workingSetsCount} working sets
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onFinishSession}
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#00E5A0] px-4 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer shrink-0"
+                    >
+                      <Check className="h-4 w-4 stroke-[2.5]" />
+                      <span>Finish session</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Subtle swipe / count hint */}
+                {!allExercisesDone && sessionExercises.length > 1 && (
+                  <div className="flex items-center justify-between px-1 text-[11px] tabular-nums text-[#8E8EA0]">
+                    <span>Swipe left or right to switch exercises</span>
+                    <span>
+                      {activeIndex + 1} / {sessionExercises.length} · {completedExercisesCount} done
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -899,6 +1325,8 @@ export const TrainView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      cancelAutoAdvance();
+                      setActiveIndex(0);
                       onStartRoutine(rt);
                       setSubTab('session');
                     }}
@@ -1349,12 +1777,12 @@ const SetRow: React.FC<SetRowProps> = ({
         </span>
 
         {/* Weight Stepper */}
-        <div className="flex items-center min-w-0">
+        <div className="flex flex-1 items-center justify-center min-w-0">
           <button
             type="button"
             onClick={() => onChange({ weight: Math.max(0, Math.round((set.weight - stepWeight) * 10) / 10) })}
             aria-label="Decrease weight"
-            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg bg-[#14141C]/80 text-[#C8C8D4] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -1371,19 +1799,19 @@ const SetRow: React.FC<SetRowProps> = ({
             type="button"
             onClick={() => onChange({ weight: Math.round((set.weight + stepWeight) * 10) / 10 })}
             aria-label="Increase weight"
-            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg bg-[#14141C]/80 text-[#C8C8D4] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
         </div>
 
         {/* Reps Stepper */}
-        <div className="flex items-center min-w-0">
+        <div className="flex flex-1 items-center justify-center min-w-0">
           <button
             type="button"
             onClick={() => onChange({ reps: Math.max(0, set.reps - 1) })}
             aria-label="Decrease reps"
-            className="inline-flex h-10 w-7 sm:w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 items-center justify-center rounded-lg bg-[#14141C]/80 text-[#C8C8D4] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -1399,7 +1827,7 @@ const SetRow: React.FC<SetRowProps> = ({
             type="button"
             onClick={() => onChange({ reps: set.reps + 1 })}
             aria-label="Increase reps"
-            className="inline-flex h-10 w-7 sm:w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 items-center justify-center rounded-lg bg-[#14141C]/80 text-[#C8C8D4] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>

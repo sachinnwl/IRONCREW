@@ -78,6 +78,10 @@ import {
   syncHealthConnectRange,
 } from './lib/healthConnect';
 import {
+  APP_VERSION,
+  APP_VERSION_CODE,
+  applyDarkSystemBars,
+  CURRENT_RELEASE_NOTES,
   cancelRestNotification,
   checkForApkUpdate,
   initNativeShell,
@@ -119,6 +123,7 @@ const STORAGE_KEYS = {
   customSupplements: 'ironcrew_custom_supplements_v1',
   hiddenSupplements: 'ironcrew_hidden_supplements_v1',
   dismissedUpdate: 'ironcrew_dismissed_update_v1',
+  lastSeenVersionCode: 'ironcrew_last_seen_version_code_v1',
   onboardingDone: 'ironcrew_onboarding_done_v1',
 };
 
@@ -146,6 +151,12 @@ function loadJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+const MAIN_MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
+
+function getLoggedMainMeals(entries: FoodLogEntry[]): MealSlot[] {
+  return MAIN_MEAL_SLOTS.filter((slot) => entries.some((e) => e.meal === slot));
 }
 
 function routineToSessionExercises(routine: RoutineTemplate): SessionExercise[] {
@@ -215,6 +226,7 @@ export default function App() {
   const [todayKey, setTodayKey] = useState<string>(() => formatDateKey());
   const [vaultReady, setVaultReady] = useState(false);
   const [remoteUpdate, setRemoteUpdate] = useState<RemoteVersionInfo | null>(null);
+  const [whatsNew, setWhatsNew] = useState<{ version: string; highlights: string[] } | null>(null);
   const [syncingHealth, setSyncingHealth] = useState(false);
 
   const [settings, setSettings] = useState<UserSettings>(() => ({
@@ -288,6 +300,10 @@ export default function App() {
 
   const [activeTitle, setActiveTitle] = useState(initialDraft.title);
   const [sessionExercises, setSessionExercises] = useState<SessionExercise[]>(initialDraft.exercises);
+  const sessionExercisesRef = useRef<SessionExercise[]>(initialDraft.exercises);
+  useEffect(() => {
+    sessionExercisesRef.current = sessionExercises;
+  }, [sessionExercises]);
   const [sessionElapsedSec, setSessionElapsedSec] = useState(initialDraft.elapsedSec);
   const [sessionRunning, setSessionRunning] = useState(false);
   const [backfillMode, setBackfillMode] = useState(initialDraft.backfillMode);
@@ -516,9 +532,21 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Native shell init, APK update check, and midnight/resume todayKey rollover
+  // Native shell init, post-update What's New check, APK update check, and midnight/resume rollover
   useEffect(() => {
     initNativeShell().catch(() => {});
+    try {
+      const savedCode = localStorage.getItem(STORAGE_KEYS.lastSeenVersionCode);
+      if (savedCode === null) {
+        // Fresh install: suppress What's New banner (user gets the Welcome Tour instead)
+        localStorage.setItem(STORAGE_KEYS.lastSeenVersionCode, String(APP_VERSION_CODE));
+      } else if (Number(savedCode) < APP_VERSION_CODE) {
+        setWhatsNew({ version: APP_VERSION, highlights: [...CURRENT_RELEASE_NOTES] });
+      }
+    } catch {
+      // ignore storage errors
+    }
+
     checkForApkUpdate()
       .then((info) => {
         if (!info) return;
@@ -531,14 +559,30 @@ export default function App() {
 
     const refreshToday = () => {
       const next = formatDateKey();
-      setTodayKey((prev) => (prev === next ? prev : next));
+      setTodayKey((prev) => {
+        if (prev !== next) {
+          const hasChecked = sessionExercisesRef.current.some((ex) =>
+            ex.workingSets.some((s) => s.completed),
+          );
+          if (hasChecked) {
+            notify('New day started — review your open workout draft before finishing', 'info');
+          }
+          return next;
+        }
+        return prev;
+      });
+    };
+
+    const handleResume = () => {
+      refreshToday();
+      applyDarkSystemBars().catch(() => {});
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') refreshToday();
+      if (document.visibilityState === 'visible') handleResume();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    const unsubResume = registerAppResumeListener(refreshToday);
+    const unsubResume = registerAppResumeListener(handleResume);
     const tick = window.setInterval(refreshToday, 60_000);
 
     return () => {
@@ -708,32 +752,83 @@ export default function App() {
     return { calories: Math.round(calories), protein: Math.round(protein) };
   }, [todayNutrition.entries]);
 
+  const todayIntakeRaw: DailyIntake = dailyIntakeMap[todayKey] ?? { waterMl: 0, proteinG: 0 };
+  const todayIntake: DailyIntake = {
+    waterMl: todayIntakeRaw.waterMl,
+    proteinG: todayMealMacros.protein,
+  };
+  const loggedMainMeals = useMemo(
+    () => getLoggedMainMeals(todayNutrition.entries),
+    [todayNutrition.entries],
+  );
+  const missingMainMeals = useMemo(
+    () => MAIN_MEAL_SLOTS.filter((slot) => !loggedMainMeals.includes(slot)),
+    [loggedMainMeals],
+  );
+  const todayMealCount = loggedMainMeals.length;
+  const todayWaterDone = todayIntakeRaw.waterMl >= (settings.waterTargetMl ?? 3500);
+  const todayFoodDone = todayMealCount === 3;
+  const todayWorkoutVolume = useMemo(
+    () =>
+      workouts
+        .filter((w) => w.dateKey === todayKey && w.authorId === currentUid)
+        .reduce((acc, w) => acc + w.totalVolume, 0),
+    [workouts, todayKey, currentUid],
+  );
+  const todayWorkoutDone = useMemo(
+    () => workouts.some((w) => w.dateKey === todayKey && w.authorId === currentUid),
+    [workouts, todayKey, currentUid],
+  );
+  const todayPosterReady = todayWaterDone && todayFoodDone && todayWorkoutDone;
+
+  const isPastDayLocked = (targetDateKey: string) => targetDateKey < formatDateKey();
+
   const todayLog = useMemo<DailyLogRecord>(() => {
     const existing = dailyLogs.find((l) => l.dateKey === todayKey && l.authorId === currentUid);
-    if (existing) return existing;
-    return {
+    const base: DailyLogRecord = existing ?? {
       id: `log-${currentUid}-${todayKey}`,
       authorId: currentUid,
       authorName: settings.displayName,
       dateKey: todayKey,
       waterDone: false,
       foodDone: false,
-      workoutDone: workouts.some((w) => w.dateKey === todayKey && w.authorId === currentUid),
+      workoutDone: false,
       recoveryScore: 82,
       restingHr: 55,
       strain: 12.4,
       sleepHours: 7.5,
       sleepQuality: 85,
       totalVolume: 0,
-      streakDay: computeStreaks(
-        workouts.filter((w) => w.authorId === currentUid),
-        dailyLogs.filter((d) => d.authorId === currentUid),
-      ).currentStreak,
+      streakDay: 0,
       posterReady: false,
       expiresAtMs: Date.now() + EIGHT_DAYS_MS,
       updatedAtMs: Date.now(),
     };
-  }, [dailyLogs, todayKey, currentUid, settings.displayName, workouts]);
+    const merged: DailyLogRecord = {
+      ...base,
+      waterDone: todayWaterDone,
+      foodDone: todayFoodDone,
+      workoutDone: todayWorkoutDone,
+      totalVolume: todayWorkoutDone ? Math.max(base.totalVolume, todayWorkoutVolume) : 0,
+      posterReady: todayPosterReady,
+    };
+    merged.streakDay = computeStreaks(
+      workouts.filter((w) => w.authorId === currentUid),
+      [merged, ...dailyLogs.filter((d) => d.id !== merged.id && d.authorId === currentUid)],
+    ).currentStreak;
+    return merged;
+  }, [
+    dailyLogs,
+    todayKey,
+    currentUid,
+    settings.displayName,
+    workouts,
+    todayWaterDone,
+    todayFoodDone,
+    todayWorkoutDone,
+    todayWorkoutVolume,
+    todayPosterReady,
+  ]);
 
   // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays & completed days)
   useEffect(() => {
@@ -766,40 +861,15 @@ export default function App() {
     }
   };
 
-  const handleToggleDailyTask = async (task: 'waterDone' | 'foodDone' | 'workoutDone') => {
-    const updated: DailyLogRecord = {
-      ...todayLog,
-      [task]: !todayLog[task],
-      authorName: settings.displayName,
-      expiresAtMs: Date.now() + EIGHT_DAYS_MS,
-      updatedAtMs: Date.now(),
-    };
-    updated.posterReady = updated.waterDone && updated.foodDone && updated.workoutDone;
-    const streaks = computeStreaks(
-      workouts.filter((w) => w.authorId === currentUid),
-      [updated, ...dailyLogs.filter((d) => d.id !== updated.id && d.authorId === currentUid)],
-    );
-    updated.streakDay = streaks.currentStreak;
-    await persistDailyLog(updated);
-    if (updated.posterReady && !todayLog.posterReady) {
-      notify('Daily cycle closed · Summary poster unlocked', 'success');
-    }
-  };
-
-  const todayIntakeRaw: DailyIntake = dailyIntakeMap[todayKey] ?? { waterMl: 0, proteinG: 0 };
-  const todayIntake: DailyIntake = {
-    waterMl: todayIntakeRaw.waterMl,
-    proteinG: todayIntakeRaw.proteinG + todayMealMacros.protein,
-  };
-
-  const syncFoodGoalStatus = async (totalProteinG: number, totalCalories: number) => {
-    const pGoal = settings.proteinTargetG ?? 150;
-    const cGoal = settings.calorieTarget ?? 2200;
-    const goalMet = totalProteinG >= pGoal || totalCalories >= cGoal * 0.9;
-    if (goalMet !== todayLog.foodDone) {
+  const syncFoodGoalStatus = async (nextEntries: FoodLogEntry[]) => {
+    const goalMet = getLoggedMainMeals(nextEntries).length === 3;
+    const existing = dailyLogs.find((l) => l.dateKey === todayKey && l.authorId === currentUid);
+    if (goalMet !== todayLog.foodDone || (existing && existing.foodDone !== goalMet)) {
       const updated: DailyLogRecord = {
         ...todayLog,
+        waterDone: todayWaterDone,
         foodDone: goalMet,
+        workoutDone: todayWorkoutDone,
         authorName: settings.displayName,
         expiresAtMs: Date.now() + EIGHT_DAYS_MS,
         updatedAtMs: Date.now(),
@@ -811,23 +881,32 @@ export default function App() {
       );
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
-      if (goalMet) notify('Daily nutrition target reached', 'success');
+      if (goalMet && !todayLog.foodDone) {
+        notify('Breakfast, Lunch & Dinner logged', 'success');
+      }
     }
   };
 
   const handleChangeWater = async (deltaMl: number) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
     const nextMl = Math.max(0, todayIntakeRaw.waterMl + deltaMl);
     const target = settings.waterTargetMl ?? 3500;
     setDailyIntakeMap((prev) => ({
       ...prev,
-      [todayKey]: { waterMl: nextMl, proteinG: todayIntakeRaw.proteinG },
+      [todayKey]: { waterMl: nextMl, proteinG: 0 },
     }));
     triggerHaptic(10);
     const goalMet = nextMl >= target;
-    if (goalMet !== todayLog.waterDone) {
+    const existing = dailyLogs.find((l) => l.dateKey === todayKey && l.authorId === currentUid);
+    if (goalMet !== todayLog.waterDone || (existing && existing.waterDone !== goalMet)) {
       const updated: DailyLogRecord = {
         ...todayLog,
         waterDone: goalMet,
+        foodDone: todayFoodDone,
+        workoutDone: todayWorkoutDone,
         authorName: settings.displayName,
         expiresAtMs: Date.now() + EIGHT_DAYS_MS,
         updatedAtMs: Date.now(),
@@ -839,18 +918,8 @@ export default function App() {
       );
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
-      if (goalMet) notify('Hydration target reached', 'success');
+      if (goalMet && !todayLog.waterDone) notify('Hydration target reached', 'success');
     }
-  };
-
-  const handleChangeProtein = async (deltaG: number) => {
-    const nextOffset = Math.max(0, todayIntakeRaw.proteinG + deltaG);
-    setDailyIntakeMap((prev) => ({
-      ...prev,
-      [todayKey]: { waterMl: todayIntakeRaw.waterMl, proteinG: nextOffset },
-    }));
-    triggerHaptic(10);
-    await syncFoodGoalStatus(nextOffset + todayMealMacros.protein, todayMealMacros.calories);
   };
 
   const openNutrition = (tab: NutritionSheetTab = 'food') => {
@@ -859,6 +928,10 @@ export default function App() {
   };
 
   const handleAddFoodEntry = async (entry: Omit<FoodLogEntry, 'id' | 'loggedAtMs'>) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
     const newEntry: FoodLogEntry = {
       ...entry,
       id: `fd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -869,22 +942,30 @@ export default function App() {
       ...prev,
       [todayKey]: { ...todayNutrition, entries: nextEntries },
     }));
-    const newCal = Math.round(nextEntries.reduce((a, e) => a + e.calories, 0));
-    const newProt = Math.round(nextEntries.reduce((a, e) => a + e.protein, 0));
-    await syncFoodGoalStatus(newProt + todayIntakeRaw.proteinG, newCal);
+    await syncFoodGoalStatus(nextEntries);
   };
 
-  const handleRemoveFoodEntry = (entryId: string) => {
+  const handleRemoveFoodEntry = async (entryId: string) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
+    const nextEntries = todayNutrition.entries.filter((e) => e.id !== entryId);
     setNutritionDays((prev) => ({
       ...prev,
       [todayKey]: {
         ...todayNutrition,
-        entries: todayNutrition.entries.filter((e) => e.id !== entryId),
+        entries: nextEntries,
       },
     }));
+    await syncFoodGoalStatus(nextEntries);
   };
 
   const handleCopyYesterdayMeals = async () => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
     const yEntries = nutritionDays[yesterdayKey]?.entries ?? [];
     if (yEntries.length === 0) return;
     const cloned: FoodLogEntry[] = yEntries.map((e, i) => ({
@@ -897,9 +978,7 @@ export default function App() {
       ...prev,
       [todayKey]: { ...todayNutrition, entries: nextEntries },
     }));
-    const newCal = Math.round(nextEntries.reduce((a, e) => a + e.calories, 0));
-    const newProt = Math.round(nextEntries.reduce((a, e) => a + e.protein, 0));
-    await syncFoodGoalStatus(newProt + todayIntakeRaw.proteinG, newCal);
+    await syncFoodGoalStatus(nextEntries);
     notify(`Copied ${cloned.length} items from yesterday`, 'success');
   };
 
@@ -927,6 +1006,10 @@ export default function App() {
   };
 
   const handleLogCombo = async (combo: SavedMealCombo, meal: MealSlot) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
     const cloned: FoodLogEntry[] = combo.items.map((item, i) => ({
       ...item,
       meal,
@@ -938,9 +1021,7 @@ export default function App() {
       ...prev,
       [todayKey]: { ...todayNutrition, entries: nextEntries },
     }));
-    const newCal = Math.round(nextEntries.reduce((a, e) => a + e.calories, 0));
-    const newProt = Math.round(nextEntries.reduce((a, e) => a + e.protein, 0));
-    await syncFoodGoalStatus(newProt + todayIntakeRaw.proteinG, newCal);
+    await syncFoodGoalStatus(nextEntries);
   };
 
   const handleDeleteCombo = (comboId: string) => {
@@ -948,6 +1029,10 @@ export default function App() {
   };
 
   const handleToggleSupplement = (suppId: string) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
     const done = todayNutrition.supplementsDone.includes(suppId)
       ? todayNutrition.supplementsDone.filter((id) => id !== suppId)
       : [...todayNutrition.supplementsDone, suppId];
@@ -1129,12 +1214,14 @@ export default function App() {
       })),
     );
 
-    // Update today's daily log
+    // Update today's daily log strictly from verified completion state
     const nextLog: DailyLogRecord = {
       ...todayLog,
+      waterDone: todayWaterDone,
+      foodDone: todayFoodDone,
       workoutDone: true,
-      totalVolume: todayLog.totalVolume + totalVolume,
-      posterReady: todayLog.waterDone && todayLog.foodDone,
+      totalVolume: todayWorkoutVolume + totalVolume,
+      posterReady: todayWaterDone && todayFoodDone,
       expiresAtMs: Date.now() + EIGHT_DAYS_MS,
       updatedAtMs: Date.now(),
     };
@@ -1527,7 +1614,37 @@ export default function App() {
   };
 
   const handleDeleteWorkout = async (id: string) => {
-    setWorkouts((prev) => prev.filter((w) => w.id !== id));
+    const target = workouts.find((w) => w.id === id);
+    if (target && isPastDayLocked(target.dateKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
+    const nextWorkouts = workouts.filter((w) => w.id !== id);
+    setWorkouts(nextWorkouts);
+
+    if (target && target.authorId === currentUid && target.dateKey === todayKey) {
+      const remainingToday = nextWorkouts.filter(
+        (w) => w.authorId === currentUid && w.dateKey === todayKey,
+      );
+      const stillWorkedOut = remainingToday.length > 0;
+      const nextVolume = remainingToday.reduce((acc, w) => acc + w.totalVolume, 0);
+      const updatedLog: DailyLogRecord = {
+        ...todayLog,
+        waterDone: todayWaterDone,
+        foodDone: todayFoodDone,
+        workoutDone: stillWorkedOut,
+        totalVolume: nextVolume,
+        posterReady: todayWaterDone && todayFoodDone && stillWorkedOut,
+        expiresAtMs: Date.now() + EIGHT_DAYS_MS,
+        updatedAtMs: Date.now(),
+      };
+      updatedLog.streakDay = computeStreaks(
+        nextWorkouts.filter((w) => w.authorId === currentUid),
+        [updatedLog, ...dailyLogs.filter((l) => l.id !== updatedLog.id && l.authorId === currentUid)],
+      ).currentStreak;
+      await persistDailyLog(updatedLog);
+    }
+
     if (fbUser && crew) {
       try {
         await deleteWorkoutFromCloud(crew.id, id);
@@ -1596,11 +1713,20 @@ export default function App() {
 
       <UpdateBanner
         update={remoteUpdate}
-        onDismiss={() => {
+        onDismissUpdate={() => {
           if (remoteUpdate) {
             localStorage.setItem(STORAGE_KEYS.dismissedUpdate, remoteUpdate.version);
           }
           setRemoteUpdate(null);
+        }}
+        whatsNew={whatsNew}
+        onDismissWhatsNew={() => {
+          try {
+            localStorage.setItem(STORAGE_KEYS.lastSeenVersionCode, String(APP_VERSION_CODE));
+          } catch {
+            // ignore
+          }
+          setWhatsNew(null);
         }}
       />
 
@@ -1708,17 +1834,18 @@ export default function App() {
             workouts={workouts}
             dailyLogs={dailyLogs}
             todayLog={todayLog}
-            onToggleDailyTask={handleToggleDailyTask}
             reactions={reactions}
             onReact={handleReact}
             currentUid={currentUid}
             onNotify={notify}
             todayIntake={todayIntake}
             onChangeWater={handleChangeWater}
-            onChangeProtein={handleChangeProtein}
             caloriesLogged={todayMealMacros.calories}
+            mealCount={todayMealCount}
+            missingMainMeals={missingMainMeals}
             supplementsDoneCount={todayNutrition.supplementsDone.length}
             onOpenNutrition={openNutrition}
+            onJumpToTrain={() => setActiveTab('train')}
           />
         )}
 
@@ -1734,13 +1861,13 @@ export default function App() {
             onSyncHealthConnect={handleSyncHealthConnect}
             onUpdateTodayBiometrics={handleUpdateTodayBiometrics}
             onUpdateTodayMetrics={handleUpdateTodayMetrics}
-            onToggleDailyTask={handleToggleDailyTask}
             onJumpToTrain={() => setActiveTab('train')}
             onNotify={notify}
             todayIntake={todayIntake}
             onChangeWater={handleChangeWater}
-            onChangeProtein={handleChangeProtein}
             caloriesLogged={todayMealMacros.calories}
+            mealCount={todayMealCount}
+            missingMainMeals={missingMainMeals}
             supplementsDoneCount={todayNutrition.supplementsDone.length}
             onOpenNutrition={openNutrition}
           />
@@ -1752,6 +1879,7 @@ export default function App() {
             workouts={workouts}
             dailyLogs={dailyLogs}
             currentUid={currentUid}
+            todayKey={todayKey}
             onDeleteWorkout={handleDeleteWorkout}
             nutritionDays={nutritionDays}
             dailyIntakeMap={dailyIntakeMap}
@@ -1811,6 +1939,10 @@ export default function App() {
           setSettingsOpen(false);
           setOnboardingOpen(true);
         }}
+        onUpdateFound={(info) => {
+          setRemoteUpdate(info);
+          setSettingsOpen(false);
+        }}
       />
 
       <OnboardingExperience
@@ -1848,11 +1980,11 @@ export default function App() {
         onClose={() => setNutritionSheetOpen(false)}
         dateKey={todayKey}
         yesterdayKey={yesterdayKey}
+        isDayLocked={isPastDayLocked(todayKey)}
         settings={settings}
         dayState={todayNutrition}
         allDays={nutritionDays}
         waterMl={todayIntakeRaw.waterMl}
-        manualProteinOffsetG={todayIntakeRaw.proteinG}
         customFoods={customFoods}
         favoriteFoodIds={favoriteFoodIds}
         mealCombos={mealCombos}

@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  Check,
   ChevronDown,
   ChevronUp,
   Flame,
   Footprints,
   HeartPulse,
-  Lock,
   Moon,
   RefreshCw,
   Settings2,
@@ -30,6 +28,7 @@ import {
 import type {
   BiometricDayRecord,
   DailyLogRecord,
+  MealSlot,
   UserSettings,
   WorkoutRecord,
 } from '../types';
@@ -41,7 +40,7 @@ import {
   openHealthConnectSettingsSafely,
 } from '../lib/healthConnect';
 import { isNativePlatform } from '../lib/nativeBridge';
-import { DailyTargetsCard, type DailyIntake } from './DailyTargetsCard';
+import type { DailyIntake } from './DailyTargetsCard';
 
 interface Props {
   settings: UserSettings;
@@ -58,17 +57,19 @@ interface Props {
       Pick<DailyLogRecord, 'recoveryScore' | 'restingHr' | 'strain' | 'sleepHours' | 'sleepQuality'>
     >,
   ) => void;
-  onToggleDailyTask: (task: 'waterDone' | 'foodDone' | 'workoutDone') => void;
+  onToggleDailyTask?: never;
   onJumpToTrain: () => void;
   onNotify: (text: string, tone?: 'success' | 'info' | 'warn') => void;
   todayIntake: DailyIntake;
   onChangeWater: (deltaMl: number) => void;
-  onChangeProtein: (deltaG: number) => void;
   caloriesLogged?: number;
+  mealCount?: number;
+  missingMainMeals?: MealSlot[];
   supplementsDoneCount?: number;
   onOpenNutrition?: (initialTab?: 'food' | 'supplements' | 'water') => void;
 }
 
+type RecoveryTab = 'overview' | 'body' | 'trends';
 type TrendMode = 'recovery' | 'steps' | 'cardio';
 
 function formatSleepDuration(totalMinutes: number): string {
@@ -99,19 +100,17 @@ export const AuditView: React.FC<Props> = ({
   onSyncHealthConnect,
   onUpdateTodayBiometrics,
   onUpdateTodayMetrics,
-  onToggleDailyTask,
   onJumpToTrain,
   onNotify,
   todayIntake,
-  onChangeWater,
-  onChangeProtein,
-  caloriesLogged,
-  supplementsDoneCount,
+  missingMainMeals = [],
   onOpenNutrition,
 }) => {
   const native = isNativePlatform();
   const [hcAvailable, setHcAvailable] = useState<boolean>(false);
   const [hcHint, setHcHint] = useState<string>('');
+  const [showFitGuide, setShowFitGuide] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<RecoveryTab>('overview');
   const [trendMode, setTrendMode] = useState<TrendMode>('recovery');
 
   const todayBio = biometricsMap[todayLog.dateKey];
@@ -124,7 +123,7 @@ export const AuditView: React.FC<Props> = ({
         todayBio.spo2Pct !== null),
   );
 
-  // Manual override drawer stays collapsed by default when Health Connect data is present
+  // Manual backup drawer stays collapsed by default when Health Connect data is present
   const [manualOpen, setManualOpen] = useState<boolean>(!hasHealthData);
 
   useEffect(() => {
@@ -158,8 +157,9 @@ export const AuditView: React.FC<Props> = ({
   );
 
   const stepTarget = settings.stepTarget ?? 10000;
+  const waterTargetMl = settings.waterTargetMl ?? 3500;
+  const waterLeftMl = Math.max(0, waterTargetMl - todayIntake.waterMl);
 
-  // Displayed live telemetry (prefers Health Connect / biometric record, falls back cleanly to dailyLog)
   const displaySteps = todayBio?.steps ?? 0;
   const displayDistKm = todayBio?.distanceMeters ? todayBio.distanceMeters / 1000 : 0;
   const displayActiveKcal = todayBio?.activeCalories ?? 0;
@@ -208,11 +208,15 @@ export const AuditView: React.FC<Props> = ({
         ? todayLog.strain
         : estimatedStrain;
 
-  // Manual Override Form
+  const syncedSet = useMemo(
+    () => new Set(todayBio?.syncedFields ?? []),
+    [todayBio?.syncedFields],
+  );
+  const isFieldLocked = (field: string) =>
+    todayBio?.source === 'health-connect' && syncedSet.has(field);
+
   const [form, setForm] = useState({
-    recoveryScore: effectiveRecovery,
     restingHr: displayRhr ?? 58,
-    strain: effectiveStrain,
     sleepHours: displaySleepMin > 0 ? Math.round((displaySleepMin / 60) * 10) / 10 : todayLog.sleepHours,
     sleepQuality: displaySleepQuality ?? todayLog.sleepQuality,
     steps: displaySteps,
@@ -223,9 +227,7 @@ export const AuditView: React.FC<Props> = ({
 
   useEffect(() => {
     setForm({
-      recoveryScore: effectiveRecovery,
       restingHr: displayRhr ?? 58,
-      strain: effectiveStrain,
       sleepHours: displaySleepMin > 0 ? Math.round((displaySleepMin / 60) * 10) / 10 : todayLog.sleepHours,
       sleepQuality: displaySleepQuality ?? todayLog.sleepQuality,
       steps: displaySteps,
@@ -236,9 +238,7 @@ export const AuditView: React.FC<Props> = ({
   }, [
     todayLog.dateKey,
     todayBio?.syncedAtMs,
-    effectiveRecovery,
     displayRhr,
-    effectiveStrain,
     displaySleepMin,
     displaySleepQuality,
     displaySteps,
@@ -250,12 +250,56 @@ export const AuditView: React.FC<Props> = ({
   ]);
 
   const missingTasks = useMemo(() => {
-    const out: { key: 'waterDone' | 'foodDone' | 'workoutDone'; label: string }[] = [];
-    if (!todayLog.waterDone) out.push({ key: 'waterDone', label: 'Water intake' });
-    if (!todayLog.foodDone) out.push({ key: 'foodDone', label: 'Meals & protein' });
-    if (!todayLog.workoutDone) out.push({ key: 'workoutDone', label: 'Workout session' });
+    const out: {
+      key: 'waterDone' | 'foodDone' | 'workoutDone';
+      label: string;
+      hint: string;
+      actionLabel: string;
+      onAction: () => void;
+    }[] = [];
+
+    if (!todayLog.waterDone) {
+      out.push({
+        key: 'waterDone',
+        label: 'Water intake',
+        hint: `${waterLeftMl} ml left`,
+        actionLabel: 'Add water',
+        onAction: () => onOpenNutrition?.('water'),
+      });
+    }
+    if (!todayLog.foodDone) {
+      const mealLabels: Record<MealSlot, string> = {
+        breakfast: 'Breakfast',
+        lunch: 'Lunch',
+        dinner: 'Dinner',
+        snacks: 'Snacks',
+      };
+      const names = missingMainMeals.map((m) => mealLabels[m]);
+      const mealHint =
+        names.length === 1
+          ? `${names[0]} left`
+          : names.length === 2
+            ? `${names[0]} & ${names[1]} left`
+            : 'Breakfast, Lunch & Dinner left';
+      out.push({
+        key: 'foodDone',
+        label: 'Main meals',
+        hint: mealHint,
+        actionLabel: 'Log meal',
+        onAction: () => onOpenNutrition?.('food'),
+      });
+    }
+    if (!todayLog.workoutDone) {
+      out.push({
+        key: 'workoutDone',
+        label: 'Workout session',
+        hint: 'Not logged today',
+        actionLabel: 'Train',
+        onAction: onJumpToTrain,
+      });
+    }
     return out;
-  }, [todayLog]);
+  }, [todayLog, missingMainMeals, waterLeftMl, onOpenNutrition, onJumpToTrain]);
 
   const trendData = useMemo(() => {
     const keySet = new Set<string>([
@@ -277,6 +321,18 @@ export const AuditView: React.FC<Props> = ({
     });
   }, [dailyLogs, biometricsMap, currentUid]);
 
+  const trendAverages = useMemo(() => {
+    const avg = (vals: number[]) =>
+      vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    return {
+      recovery: avg(trendData.map((d) => d.recovery).filter((v) => v > 0)),
+      sleep: avg(trendData.map((d) => d.sleep).filter((v) => v > 0)),
+      steps: avg(trendData.map((d) => d.steps).filter((v) => v > 0)),
+      hrv: avg(trendData.map((d) => d.hrv).filter((v): v is number => typeof v === 'number' && v > 0)),
+      rhr: avg(trendData.map((d) => d.rhr).filter((v): v is number => typeof v === 'number' && v > 0)),
+    };
+  }, [trendData]);
+
   const muscleRecovery = useMemo(
     () =>
       computeMuscleRecovery(
@@ -286,32 +342,81 @@ export const AuditView: React.FC<Props> = ({
     [workouts, currentUid, effectiveRecovery],
   );
 
+  const readyMuscles = useMemo(
+    () => muscleRecovery.filter((m) => m.status === 'Ready').map((m) => m.muscleGroup),
+    [muscleRecovery],
+  );
+
   const currentHour = new Date().getHours();
   const isEveningAudit = currentHour >= settings.auditHour;
 
-  const handleSaveManualOverride = (e: React.FormEvent) => {
+  const handleSaveManualBackup = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextSteps = isFieldLocked('steps')
+      ? displaySteps
+      : Math.max(0, Math.round(Number(form.steps) || 0));
+    const nextActiveKcal = isFieldLocked('activeCalories')
+      ? displayActiveKcal
+      : Math.max(0, Math.round(Number(form.activeCalories) || 0));
+    const nextRhr = isFieldLocked('restingHr')
+      ? displayRhr
+      : Math.max(30, Math.min(200, Math.round(Number(form.restingHr) || 58)));
+    const nextHrv = isFieldLocked('hrvMs')
+      ? displayHrv
+      : Math.max(10, Math.min(250, Math.round(Number(form.hrvMs) || 60)));
+    const nextSpo2 = isFieldLocked('spo2Pct')
+      ? displaySpo2
+      : Math.max(70, Math.min(100, Math.round((Number(form.spo2Pct) || 98) * 10) / 10));
+    const nextSleepMin = isFieldLocked('sleepMinutes')
+      ? displaySleepMin
+      : Math.max(0, Math.round((Number(form.sleepHours) || 0) * 60));
+    const nextSleepQ = isFieldLocked('sleepQuality')
+      ? displaySleepQuality
+      : Math.max(0, Math.min(100, Math.round(Number(form.sleepQuality) || 0)));
+
+    const manualFields: string[] = [];
+    if (!isFieldLocked('steps') && nextSteps > 0) manualFields.push('steps');
+    if (!isFieldLocked('activeCalories') && nextActiveKcal > 0) manualFields.push('activeCalories');
+    if (!isFieldLocked('restingHr') && nextRhr) manualFields.push('restingHr');
+    if (!isFieldLocked('hrvMs') && nextHrv) manualFields.push('hrvMs');
+    if (!isFieldLocked('spo2Pct') && nextSpo2) manualFields.push('spo2Pct');
+    if (!isFieldLocked('sleepMinutes') && nextSleepMin > 0) manualFields.push('sleepMinutes');
+    if (!isFieldLocked('sleepQuality') && nextSleepQ) manualFields.push('sleepQuality');
+
+    const derivedRecovery = computeEstimatedRecovery(
+      {
+        sleepMinutes: nextSleepMin,
+        sleepQuality: nextSleepQ,
+        restingHr: nextRhr,
+        hrvMs: nextHrv,
+      },
+      baselineStats.rhr,
+      baselineStats.hrv,
+    );
+    const derivedStrain = computeEstimatedStrain(todayWorkoutVolume, nextActiveKcal, nextSteps);
+
     onUpdateTodayBiometrics({
-      source: 'manual',
-      steps: Math.max(0, Math.round(Number(form.steps) || 0)),
-      activeCalories: Math.max(0, Math.round(Number(form.activeCalories) || 0)),
-      restingHr: Math.max(30, Math.min(200, Math.round(Number(form.restingHr) || 58))),
-      hrvMs: Math.max(10, Math.min(250, Math.round(Number(form.hrvMs) || 60))),
-      spo2Pct: Math.max(70, Math.min(100, Math.round((Number(form.spo2Pct) || 98) * 10) / 10)),
-      sleepMinutes: Math.max(0, Math.round((Number(form.sleepHours) || 0) * 60)),
-      sleepQuality: Math.max(0, Math.min(100, Math.round(Number(form.sleepQuality) || 0))),
-      recoveryScore: Math.max(0, Math.min(100, Math.round(Number(form.recoveryScore) || 0))),
-      strainScore: Math.max(0, Math.min(21, Math.round((Number(form.strain) || 0) * 10) / 10)),
+      source: todayBio?.source === 'health-connect' ? 'health-connect' : 'manual',
+      steps: nextSteps,
+      activeCalories: nextActiveKcal,
+      restingHr: nextRhr,
+      hrvMs: nextHrv,
+      spo2Pct: nextSpo2,
+      sleepMinutes: nextSleepMin,
+      sleepQuality: nextSleepQ,
+      recoveryScore: derivedRecovery > 0 ? derivedRecovery : null,
+      strainScore: derivedStrain,
+      manualFields,
       syncedAtMs: Date.now(),
     });
     onUpdateTodayMetrics({
-      recoveryScore: Math.round(Number(form.recoveryScore)),
-      restingHr: Math.round(Number(form.restingHr)),
-      strain: Math.round(Number(form.strain) * 10) / 10,
-      sleepHours: Math.round(Number(form.sleepHours) * 10) / 10,
-      sleepQuality: Math.round(Number(form.sleepQuality)),
+      recoveryScore: derivedRecovery > 0 ? derivedRecovery : todayLog.recoveryScore,
+      restingHr: nextRhr ?? todayLog.restingHr,
+      strain: derivedStrain,
+      sleepHours: Math.round((nextSleepMin / 60) * 10) / 10,
+      sleepQuality: nextSleepQ ?? todayLog.sleepQuality,
     });
-    onNotify('Biometrics override saved on-device', 'success');
+    onNotify('Saved manual inputs · Recovery & Strain recalculated', 'success');
     setManualOpen(false);
   };
 
@@ -319,6 +424,13 @@ export const AuditView: React.FC<Props> = ({
     effectiveRecovery >= 67 ? '#00E5A0' : effectiveRecovery >= 40 ? '#F59E0B' : '#EF4444';
   const recoveryLabel =
     effectiveRecovery >= 67 ? 'Primed' : effectiveRecovery >= 40 ? 'Moderate' : 'Deload';
+  const recoveryCoaching =
+    effectiveRecovery >= 67
+      ? 'Primed for heavy compounds. Push your top sets today.'
+      : effectiveRecovery >= 40
+        ? 'Moderate readiness. Keep effort controlled around RPE 7–8.'
+        : 'Low recovery. Favor lighter volume, mobility, or extra sleep.';
+
   const recoveryCircumference = 2 * Math.PI * 52;
   const recoveryOffset =
     recoveryCircumference * (1 - Math.max(0, Math.min(100, effectiveRecovery)) / 100);
@@ -336,69 +448,73 @@ export const AuditView: React.FC<Props> = ({
     : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Compact Top Health Connect Sync Bar */}
-      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card px-4 py-3.5 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${
-              todayBio?.source === 'health-connect'
-                ? 'bg-[#00E5A0]'
-                : native && hcAvailable
-                  ? 'bg-[#F59E0B]'
-                  : 'bg-[#8E8EA0]'
-            }`}
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <p className="text-sm font-semibold text-[#F4F4F6]">
+    <div className="space-y-5">
+      {/* Unified Recovery Hero Card: Sync Row + Readiness Ring + Strain + Coaching Cue */}
+      <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card overflow-hidden">
+        {/* Compact integrated sync strip */}
+        <div className="border-b border-[#232332] px-4 py-3 sm:px-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-[#F4F4F6]">
                 {todayBio?.source === 'health-connect'
                   ? `Health Connect · Synced ${formatSyncTime(todayBio.syncedAtMs)}`
                   : native && hcAvailable
                     ? 'Health Connect ready'
                     : native
                       ? 'Health Connect needs setup'
-                      : 'Wearable metrics · Manual / Web preview'}
+                      : 'Biometrics overview'}
               </p>
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#8E8EA0]">
-                <Lock className="h-3 w-3 text-[#00E5A0]" />
-                <span>Private on-device</span>
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowFitGuide((v) => !v)}
+                className="mt-0.5 text-[11px] font-medium text-[#00E5A0] hover:underline cursor-pointer"
+              >
+                {showFitGuide ? 'Hide phone-step guide' : 'No wearable? Connect Google Fit steps'}
+              </button>
+              {hcHint && !hcAvailable && (
+                <p className="mt-0.5 text-[11px] text-[#8E8EA0]">{hcHint}</p>
+              )}
             </div>
-            {hcHint && !hcAvailable && (
-              <p className="mt-0.5 text-[11px] leading-snug text-[#8E8EA0]">{hcHint}</p>
-            )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              {native && (
+                <button
+                  type="button"
+                  onClick={() => openHealthConnectSettingsSafely()}
+                  aria-label="Health Connect settings"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+                >
+                  <Settings2 className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={syncingHealth}
+                onClick={onSyncHealthConnect}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingHealth ? 'animate-spin' : ''}`} />
+                <span>{syncingHealth ? 'Syncing...' : 'Sync'}</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {native && !hcAvailable && (
-            <button
-              type="button"
-              onClick={() => openHealthConnectSettingsSafely()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
-            >
-              <Settings2 className="h-3.5 w-3.5 text-[#8E8EA0]" />
-              <span>Settings</span>
-            </button>
+          {showFitGuide && (
+            <div className="border-t border-[#232332]/80 pt-2.5 text-xs leading-relaxed text-[#C8C8D4] space-y-1">
+              <p className="font-medium text-[#F4F4F6]">Get real steps without a smartwatch:</p>
+              <ol className="list-decimal pl-5 space-y-0.5 text-[#8E8EA0]">
+                <li>Open <span className="text-[#F4F4F6]">Google Fit</span> (or Samsung Health) and turn on step tracking.</li>
+                <li>Enable <span className="text-[#F4F4F6]">Sync Fit with Health Connect</span> in its settings.</li>
+                <li>Tap <span className="text-[#00E5A0] font-medium">Sync</span> above to pull phone steps, distance &amp; active energy.</li>
+              </ol>
+            </div>
           )}
-          <button
-            type="button"
-            disabled={syncingHealth}
-            onClick={onSyncHealthConnect}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-4 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-60 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncingHealth ? 'animate-spin' : ''}`} />
-            <span>{syncingHealth ? 'Syncing...' : 'Sync'}</span>
-          </button>
         </div>
-      </section>
 
-      {/* Hero Dual-Metric Deck: Recovery Readiness Ring + Daily Effort / Strain */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-6">
-          <div className="flex items-center gap-4 sm:gap-7">
-            <div className="relative h-28 w-28 sm:h-36 sm:w-36 shrink-0">
+        {/* Hero Metrics: Ring + Coaching + Strain */}
+        <div className="grid grid-cols-1 gap-5 p-5 sm:p-6 lg:grid-cols-12 lg:items-center">
+          <div className="flex items-center gap-4 sm:gap-6 lg:col-span-7">
+            <div className="relative h-24 w-24 sm:h-32 sm:w-32 shrink-0">
               <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
                 <circle
                   cx="60"
@@ -422,327 +538,313 @@ export const AuditView: React.FC<Props> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[#F4F4F6]">
+                <span className="text-2xl sm:text-3xl font-bold tabular-nums text-[#F4F4F6]">
                   {effectiveRecovery}%
                 </span>
-                <span className="text-[11px] font-medium" style={{ color: recoveryColor }}>
+                <span className="text-[11px] font-semibold" style={{ color: recoveryColor }}>
                   {recoveryLabel}
                 </span>
               </div>
             </div>
 
-            <div className="min-w-0 flex-1 space-y-2">
-              <div>
-                <h2 className="text-base font-semibold text-[#F4F4F6]">Recovery readiness</h2>
-                <p className="mt-0.5 text-xs text-[#8E8EA0]">
-                  Estimated from sleep quality, resting HR, and HRV vs. 7-day baseline.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#232332]">
-                <div>
-                  <p className="text-[11px] text-[#8E8EA0]">Baseline RHR</p>
-                  <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
-                    {baselineStats.rhr !== null ? `${baselineStats.rhr} bpm` : '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#8E8EA0]">Baseline HRV</p>
-                  <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
-                    {baselineStats.hrv !== null ? `${baselineStats.hrv} ms` : '—'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="flex flex-col justify-between rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs text-[#00E5A0] font-medium">
-                <Activity className="h-3.5 w-3.5" />
-                <span>Estimated daily effort</span>
-              </div>
-              <h2 className="mt-1 text-base font-semibold text-[#F4F4F6]">Strain index</h2>
-            </div>
-            <div className="text-right">
-              <span className="font-mono text-3xl sm:text-4xl font-bold tabular-nums text-[#F4F4F6]">
-                {effectiveStrain.toFixed(1)}
-              </span>
-              <span className="ml-1 font-mono text-xs text-[#8E8EA0]">/ 21</span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#F4F4F6]">
+                Recovery readiness
+              </h2>
+              <p className="text-xs sm:text-sm leading-relaxed text-[#C8C8D4]">
+                {recoveryCoaching}
+              </p>
+              <p className="text-[11px] tabular-nums text-[#8E8EA0]">
+                Baseline {baselineStats.rhr !== null ? `${baselineStats.rhr} bpm RHR` : '— RHR'}
+                {' · '}
+                {baselineStats.hrv !== null ? `${baselineStats.hrv} ms HRV` : '— HRV'}
+              </p>
             </div>
           </div>
 
-          <div className="mt-5 space-y-2.5">
-            <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#0A0A0F] border border-[#232332]">
+          <div className="border-t border-[#232332] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 lg:col-span-5 space-y-2.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[#8E8EA0]">
+                <Activity className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <span>Daily strain</span>
+              </div>
+              <div className="tabular-nums">
+                <span className="text-2xl font-bold text-[#F4F4F6]">
+                  {effectiveStrain.toFixed(1)}
+                </span>
+                <span className="ml-1 text-xs text-[#8E8EA0]">/ 21</span>
+              </div>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
               <div
                 className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
                 style={{ width: `${strainPct}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8E8EA0]">
-              <span>Recovery</span>
+            <div className="flex items-center justify-between text-[11px] tabular-nums text-[#8E8EA0]">
+              <span>
+                {todayWorkoutVolume > 0
+                  ? `${Math.round(todayWorkoutVolume).toLocaleString()} ${settings.weightUnit} lifted`
+                  : 'No lift logged yet'}
+              </span>
               <span>Optimal 10–14</span>
-              <span>Peak 18+</span>
             </div>
           </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#232332] pt-3 text-xs">
-            <div>
-              <p className="text-[11px] text-[#8E8EA0]">Lifting load</p>
-              <p className="font-mono font-semibold tabular-nums text-[#F4F4F6]">
-                {todayWorkoutVolume > 0 ? `${Math.round(todayWorkoutVolume).toLocaleString()} ${settings.weightUnit}` : '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[#8E8EA0]">Active burn</p>
-              <p className="font-mono font-semibold tabular-nums text-[#F4F4F6]">
-                {displayActiveKcal > 0 ? `${displayActiveKcal} kcal` : '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[#8E8EA0]">Steps</p>
-              <p className="font-mono font-semibold tabular-nums text-[#F4F4F6]">
-                {displaySteps > 0 ? displaySteps.toLocaleString() : '—'}
-              </p>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* Vital Telemetry Row (4 crisp hairline cards) */}
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
-            <span>Steps &amp; distance</span>
-            <Footprints className="h-3.5 w-3.5 text-[#00E5A0]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
-            {displaySteps > 0 ? displaySteps.toLocaleString() : '—'}
-          </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
-            <div
-              className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
-              style={{ width: `${stepPct}%` }}
-            />
-          </div>
-          <p className="mt-1.5 font-mono text-[11px] tabular-nums text-[#8E8EA0]">
-            {displayDistKm > 0 ? `${displayDistKm.toFixed(1)} km · ` : ''}Goal {stepTarget.toLocaleString()}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
-            <span>Active energy</span>
-            <Flame className="h-3.5 w-3.5 text-[#00E5A0]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
-            {displayActiveKcal > 0 ? displayActiveKcal.toLocaleString() : '—'}
-          </p>
-          <p className="mt-1 text-[11px] font-mono text-[#8E8EA0]">kcal burned today</p>
-        </div>
-
-        <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
-            <span>RHR &amp; HRV</span>
-            <HeartPulse className="h-3.5 w-3.5 text-[#00E5A0]" />
-          </div>
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <span className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-[#F4F4F6]">
-              {displayRhr !== null ? `${displayRhr}` : '—'}
-            </span>
-            <span className="text-[11px] text-[#8E8EA0]">bpm</span>
-            <span className="text-[#232332]">|</span>
-            <span className="font-mono text-lg sm:text-xl font-bold tabular-nums text-[#00E5A0]">
-              {displayHrv !== null ? `${displayHrv}` : '—'}
-            </span>
-            <span className="text-[11px] text-[#8E8EA0]">ms</span>
-          </div>
-          <p className="mt-1 font-mono text-[11px] tabular-nums text-[#8E8EA0]">
-            {rhrDelta !== null ? `RHR ${rhrDelta > 0 ? '+' : ''}${rhrDelta}` : 'RHR baseline —'}
-            {' · '}
-            {hrvDelta !== null ? `HRV ${hrvDelta > 0 ? '+' : ''}${hrvDelta}` : 'HRV baseline —'}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
-            <span>SpO2</span>
-            <Wind className="h-3.5 w-3.5 text-[#00E5A0]" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
-            {displaySpo2 !== null ? `${displaySpo2.toFixed(1)}%` : '—'}
-          </p>
-          <p className="mt-1 text-[11px] text-[#8E8EA0]">
-            {displaySpo2 === null
-              ? 'Sync wearable for oxygen'
-              : displaySpo2 >= 95
-                ? 'Normal overnight range'
-                : 'Slightly below baseline'}
-          </p>
         </div>
       </section>
 
-      {/* Sleep Architecture Strip */}
-      <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Moon className="h-4 w-4 text-[#00E5A0]" />
-            <h3 className="text-base font-semibold text-[#F4F4F6]">Sleep architecture</h3>
-          </div>
-          <div className="flex items-baseline gap-3 font-mono tabular-nums">
-            <span className="text-lg font-bold text-[#F4F4F6]">{formatSleepDuration(displaySleepMin)}</span>
-            {displaySleepQuality !== null && (
-              <span className="text-xs font-semibold text-[#00E5A0]">{displaySleepQuality}% quality</span>
-            )}
-          </div>
-        </div>
-
-        {totalStageMin > 0 && displayStages ? (
-          <div className="mt-4 space-y-2.5">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#0A0A0F] gap-0.5">
-              {displayStages.deepMin > 0 && (
-                <div
-                  className="h-full bg-[#00E5A0]"
-                  style={{ width: `${(displayStages.deepMin / totalStageMin) * 100}%` }}
-                  title={`Deep: ${displayStages.deepMin}m`}
-                />
-              )}
-              {displayStages.remMin > 0 && (
-                <div
-                  className="h-full bg-[#00E5A0]/60"
-                  style={{ width: `${(displayStages.remMin / totalStageMin) * 100}%` }}
-                  title={`REM: ${displayStages.remMin}m`}
-                />
-              )}
-              {displayStages.lightMin > 0 && (
-                <div
-                  className="h-full bg-[#8E8EA0]/45"
-                  style={{ width: `${(displayStages.lightMin / totalStageMin) * 100}%` }}
-                  title={`Light: ${displayStages.lightMin}m`}
-                />
-              )}
-              {displayStages.awakeMin > 0 && (
-                <div
-                  className="h-full bg-[#F59E0B]/70"
-                  style={{ width: `${(displayStages.awakeMin / totalStageMin) * 100}%` }}
-                  title={`Awake: ${displayStages.awakeMin}m`}
-                />
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono tabular-nums text-[#8E8EA0]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#00E5A0]" />
-                Deep <span className="text-[#F4F4F6]">{formatSleepDuration(displayStages.deepMin)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#00E5A0]/60" />
-                REM <span className="text-[#F4F4F6]">{formatSleepDuration(displayStages.remMin)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#8E8EA0]/45" />
-                Light <span className="text-[#F4F4F6]">{formatSleepDuration(displayStages.lightMin)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#F59E0B]/70" />
-                Awake <span className="text-[#F4F4F6]">{formatSleepDuration(displayStages.awakeMin)}</span>
-              </span>
-            </div>
-          </div>
-        ) : (
-          <p className="mt-3 text-xs text-[#8E8EA0]">
-            {displaySleepMin > 0
-              ? 'Total sleep logged. Sync a Health Connect band that reports stages to break down Deep, REM, Light, and Awake.'
-              : 'No sleep recorded yet for today. Sync Health Connect or open Manual override below.'}
-          </p>
-        )}
-      </section>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Pre-Sleep Audit + Daily Targets */}
-        <div className="space-y-6 lg:col-span-5">
-          <section
-            className={`rounded-2xl border bg-[#14141C] obsidian-card p-5 sm:p-6 ${
-              missingTasks.length > 0 && isEveningAudit
-                ? 'border-[#F59E0B]/50'
-                : 'border-[#232332]'
+      {/* Clean 3-tab segmented switcher */}
+      <div className="grid grid-cols-3 rounded-xl border border-[#232332] bg-[#14141C] p-1 sm:inline-flex">
+        {(
+          [
+            { id: 'overview', label: 'Overview' },
+            { id: 'body', label: 'Body' },
+            { id: 'trends', label: 'Trends' },
+          ] as { id: RecoveryTab; label: string }[]
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-[#1B1B26] text-[#F4F4F6]'
+                : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
             }`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs text-[#8E8EA0]">
-                  {isEveningAudit ? 'Evening audit active' : `Scheduled after ${settings.auditHour}:00`}
-                </p>
-                <h3 className="mt-1 text-lg font-semibold text-[#F4F4F6]">Pre-sleep streak audit</h3>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab 1: Overview — Vitals + Sleep + Streamlined Pre-Sleep Audit */}
+      {activeTab === 'overview' && (
+        <div className="space-y-5">
+          {/* 4 Vital Telemetry Cards */}
+          <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+                <span>Steps</span>
+                <Footprints className="h-3.5 w-3.5 text-[#00E5A0]" />
               </div>
-              <ShieldCheck
-                className={`h-5 w-5 shrink-0 ${
-                  missingTasks.length === 0 ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
-                }`}
-              />
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                {displaySteps > 0 ? displaySteps.toLocaleString() : '—'}
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
+                <div
+                  className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
+                  style={{ width: `${stepPct}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] tabular-nums text-[#8E8EA0]">
+                {displayDistKm > 0 ? `${displayDistKm.toFixed(1)} km · ` : ''}Goal {stepTarget.toLocaleString()}
+              </p>
             </div>
 
-            {missingTasks.length === 0 ? (
-              <p className="mt-4 text-sm text-[#00E5A0]">
-                All daily tasks are closed. Your 6-day cycle streak is protected for tonight.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                <p className="text-xs text-[#8E8EA0]">
-                  {missingTasks.length} item{missingTasks.length > 1 ? 's' : ''} left before sleep to protect your streak:
-                </p>
-                <div className="divide-y divide-[#232332]">
-                  {missingTasks.map((task) => (
-                    <div key={task.key} className="flex min-h-[50px] items-center justify-between gap-3 py-2">
-                      <span className="text-sm font-medium text-[#F4F4F6]">{task.label}</span>
-                      <div className="flex items-center gap-2">
-                        {task.key === 'workoutDone' && (
-                          <button
-                            type="button"
-                            onClick={onJumpToTrain}
-                            className="min-h-[38px] rounded-xl border border-[#232332] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
-                          >
-                            Log lift
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onToggleDailyTask(task.key)}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#00E5A0] px-3 text-xs font-semibold text-[#0A0A0F] cursor-pointer"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Done</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+                <span>Active energy</span>
+                <Flame className="h-3.5 w-3.5 text-[#00E5A0]" />
               </div>
-            )}
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                {displayActiveKcal > 0 ? displayActiveKcal.toLocaleString() : '—'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#8E8EA0]">kcal burned today</p>
+            </div>
 
-            <div className="mt-4 border-t border-[#232332] pt-4">
-              <DailyTargetsCard
-                intake={todayIntake}
-                waterTargetMl={settings.waterTargetMl ?? 3500}
-                proteinTargetG={settings.proteinTargetG ?? 150}
-                onChangeWater={onChangeWater}
-                onChangeProtein={onChangeProtein}
-                caloriesLogged={caloriesLogged}
-                calorieTarget={settings.calorieTarget ?? 2200}
-                supplementsDoneCount={supplementsDoneCount}
-                onOpenNutrition={onOpenNutrition}
-                compact
-              />
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+                <span>RHR &amp; HRV</span>
+                <HeartPulse className="h-3.5 w-3.5 text-[#00E5A0]" />
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                <span className="text-xl sm:text-2xl font-bold text-[#F4F4F6]">
+                  {displayRhr !== null ? `${displayRhr}` : '—'}
+                </span>
+                <span className="text-[11px] text-[#8E8EA0]">bpm</span>
+                <span className="text-[#232332]">/</span>
+                <span className="text-lg sm:text-xl font-bold text-[#00E5A0]">
+                  {displayHrv !== null ? `${displayHrv}` : '—'}
+                </span>
+                <span className="text-[11px] text-[#8E8EA0]">ms</span>
+              </div>
+              <p className="mt-1 text-[11px] tabular-nums text-[#8E8EA0]">
+                {rhrDelta !== null ? `RHR ${rhrDelta > 0 ? '+' : ''}${rhrDelta}` : 'No RHR delta'}
+                {' · '}
+                {hrvDelta !== null ? `HRV ${hrvDelta > 0 ? '+' : ''}${hrvDelta}` : 'No HRV delta'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+                <span>SpO2</span>
+                <Wind className="h-3.5 w-3.5 text-[#00E5A0]" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                {displaySpo2 !== null ? `${displaySpo2.toFixed(1)}%` : '—'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#8E8EA0]">
+                {displaySpo2 === null
+                  ? 'Sync wearable'
+                  : displaySpo2 >= 95
+                    ? 'Normal overnight'
+                    : 'Below baseline'}
+              </p>
             </div>
           </section>
 
-          {/* 2×3 Muscle Readiness Grid */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Sleep Architecture */}
+            <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Moon className="h-4 w-4 text-[#00E5A0]" />
+                  <h3 className="text-base font-semibold text-[#F4F4F6]">Sleep architecture</h3>
+                </div>
+                <div className="flex items-baseline gap-2.5 tabular-nums">
+                  <span className="text-lg font-bold text-[#F4F4F6]">
+                    {formatSleepDuration(displaySleepMin)}
+                  </span>
+                  {displaySleepQuality !== null && (
+                    <span className="text-xs font-semibold text-[#00E5A0]">
+                      {displaySleepQuality}% quality
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {totalStageMin > 0 && displayStages ? (
+                <div className="mt-4 space-y-3">
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#0A0A0F] gap-0.5">
+                    {displayStages.deepMin > 0 && (
+                      <div
+                        className="h-full bg-[#00E5A0]"
+                        style={{ width: `${(displayStages.deepMin / totalStageMin) * 100}%` }}
+                        title={`Deep: ${displayStages.deepMin}m`}
+                      />
+                    )}
+                    {displayStages.remMin > 0 && (
+                      <div
+                        className="h-full bg-[#00E5A0]/60"
+                        style={{ width: `${(displayStages.remMin / totalStageMin) * 100}%` }}
+                        title={`REM: ${displayStages.remMin}m`}
+                      />
+                    )}
+                    {displayStages.lightMin > 0 && (
+                      <div
+                        className="h-full bg-[#8E8EA0]/45"
+                        style={{ width: `${(displayStages.lightMin / totalStageMin) * 100}%` }}
+                        title={`Light: ${displayStages.lightMin}m`}
+                      />
+                    )}
+                    {displayStages.awakeMin > 0 && (
+                      <div
+                        className="h-full bg-[#F59E0B]/70"
+                        style={{ width: `${(displayStages.awakeMin / totalStageMin) * 100}%` }}
+                        title={`Awake: ${displayStages.awakeMin}m`}
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums text-[#8E8EA0]">
+                    <span>
+                      Deep <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.deepMin)}</span>
+                    </span>
+                    <span>
+                      REM <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.remMin)}</span>
+                    </span>
+                    <span>
+                      Light <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.lightMin)}</span>
+                    </span>
+                    <span>
+                      Awake <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.awakeMin)}</span>
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs leading-relaxed text-[#8E8EA0]">
+                  {displaySleepMin > 0
+                    ? 'Total sleep logged. Sync a band reporting stages to view Deep, REM, Light, and Awake.'
+                    : 'No sleep logged for today yet. Sync Health Connect or enter it in the Body tab.'}
+                </p>
+              )}
+            </section>
+
+            {/* Streamlined Pre-Sleep Streak Audit (no duplicate full DailyTargetsCard) */}
+            <section
+              className={`rounded-2xl border bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-5 ${
+                missingTasks.length > 0 && isEveningAudit
+                  ? 'border-[#F59E0B]/50'
+                  : 'border-[#232332]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs text-[#8E8EA0]">
+                    {isEveningAudit ? 'Evening audit active' : `Scheduled after ${settings.auditHour}:00`}
+                  </p>
+                  <h3 className="mt-0.5 text-base font-semibold text-[#F4F4F6]">Pre-sleep audit</h3>
+                </div>
+                <ShieldCheck
+                  className={`h-5 w-5 shrink-0 ${
+                    missingTasks.length === 0 ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+                  }`}
+                />
+              </div>
+
+              {missingTasks.length === 0 ? (
+                <p className="mt-4 text-sm text-[#00E5A0]">
+                  All daily logs are closed. Your streak is protected for tonight.
+                </p>
+              ) : (
+                <div className="mt-3 divide-y divide-[#232332]">
+                  {missingTasks.map((task) => (
+                    <div
+                      key={task.key}
+                      className="flex min-h-[52px] items-center justify-between gap-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-[#F4F4F6] truncate">{task.label}</p>
+                        <p className="text-xs tabular-nums text-[#F59E0B] truncate">{task.hint}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={task.onAction}
+                        className="inline-flex min-h-[36px] shrink-0 items-center rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-semibold text-[#00E5A0] hover:border-[#00E5A0]/50 hover:bg-[#1B1B26] transition-colors cursor-pointer"
+                      >
+                        {task.actionLabel}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Body — Muscle Readiness + Suggested Focus + Hybrid Manual Backup */}
+      {activeTab === 'body' && (
+        <div className="space-y-5">
           <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-base font-semibold text-[#F4F4F6]">Muscle readiness</h3>
-              <span className="text-xs text-[#8E8EA0]">Scaled by recovery</span>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#F4F4F6]">Muscle readiness</h3>
+                <p className="mt-1 text-xs text-[#8E8EA0]">
+                  {readyMuscles.length > 0
+                    ? `Best to train today: ${readyMuscles.slice(0, 3).join(', ')}`
+                    : 'Most muscle groups are still recovering. Light mobility or rest recommended.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onJumpToTrain}
+                className="inline-flex min-h-[36px] items-center rounded-xl border border-[#00E5A0]/45 bg-[#00E5A0]/10 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer shrink-0"
+              >
+                Open Train
+              </button>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
+
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
               {muscleRecovery.map((m) => {
                 const barColor =
                   m.status === 'Ready'
@@ -759,21 +861,21 @@ export const AuditView: React.FC<Props> = ({
                 return (
                   <div
                     key={m.muscleGroup}
-                    className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3"
+                    className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#F4F4F6]">{m.muscleGroup}</span>
-                      <span className={`font-mono text-[10px] font-medium ${textColor}`}>
+                      <span className="text-sm font-semibold text-[#F4F4F6]">{m.muscleGroup}</span>
+                      <span className={`text-[11px] font-semibold ${textColor}`}>
                         {m.status}
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#14141C]">
+                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#14141C]">
                       <div
-                        className={`h-full rounded-full ${barColor} transition-[width] duration-300`}
+                        className={`h-full rounded-full ${barColor} transition-[width] duration-500 ease-out`}
                         style={{ width: `${m.readinessPct}%` }}
                       />
                     </div>
-                    <p className="mt-1.5 font-mono text-[10px] tabular-nums text-[#8E8EA0]">
+                    <p className="mt-2 text-[11px] tabular-nums text-[#8E8EA0]">
                       {m.hoursSince === null
                         ? 'Fresh · ready'
                         : `${m.hoursSince}h ago · ${m.readinessPct}%`}
@@ -783,10 +885,164 @@ export const AuditView: React.FC<Props> = ({
               })}
             </div>
           </section>
-        </div>
 
-        {/* Right: 7-Day Biometric Trend + Collapsible Manual Override Drawer */}
-        <div className="space-y-6 lg:col-span-7">
+          {/* Hybrid Manual Backup Drawer (synced fields locked; scores auto-calculated) */}
+          <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setManualOpen((o) => !o)}
+              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#1B1B26]/50 cursor-pointer"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#00E5A0]" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Manual backup (missing fields only)</h3>
+                  <p className="text-xs leading-snug text-[#8E8EA0]">
+                    Synced sensors stay locked · Recovery % &amp; Strain auto-calculate
+                  </p>
+                </div>
+              </div>
+              {manualOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
+              )}
+            </button>
+
+            {manualOpen && (
+              <form
+                onSubmit={handleSaveManualBackup}
+                className="border-t border-[#232332] p-5 space-y-5"
+              >
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <SliderField
+                    label="Sleep duration"
+                    value={form.sleepHours}
+                    min={0}
+                    max={12}
+                    step={0.1}
+                    unit="h"
+                    badge={isFieldLocked('sleepMinutes') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('sleepMinutes')}
+                    onChange={(v) => setForm({ ...form, sleepHours: v })}
+                  />
+                  <SliderField
+                    label="Sleep quality"
+                    value={form.sleepQuality}
+                    min={0}
+                    max={100}
+                    step={1}
+                    unit="%"
+                    badge={isFieldLocked('sleepQuality') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('sleepQuality')}
+                    onChange={(v) => setForm({ ...form, sleepQuality: v })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 border-t border-[#232332] pt-4">
+                  <NumField
+                    label="Steps"
+                    value={form.steps}
+                    step={100}
+                    min={0}
+                    max={100000}
+                    badge={isFieldLocked('steps') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('steps')}
+                    onChange={(v) => setForm({ ...form, steps: v })}
+                  />
+                  <NumField
+                    label="Active kcal"
+                    value={form.activeCalories}
+                    step={10}
+                    min={0}
+                    max={10000}
+                    badge={isFieldLocked('activeCalories') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('activeCalories')}
+                    onChange={(v) => setForm({ ...form, activeCalories: v })}
+                  />
+                  <NumField
+                    label="RHR (bpm)"
+                    value={form.restingHr}
+                    step={1}
+                    min={30}
+                    max={180}
+                    badge={isFieldLocked('restingHr') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('restingHr')}
+                    onChange={(v) => setForm({ ...form, restingHr: v })}
+                  />
+                  <NumField
+                    label="HRV (ms)"
+                    value={form.hrvMs}
+                    step={1}
+                    min={10}
+                    max={250}
+                    badge={isFieldLocked('hrvMs') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('hrvMs')}
+                    onChange={(v) => setForm({ ...form, hrvMs: v })}
+                  />
+                  <NumField
+                    label="SpO2 (%)"
+                    value={form.spo2Pct}
+                    step={0.1}
+                    min={70}
+                    max={100}
+                    badge={isFieldLocked('spo2Pct') ? 'Synced' : 'Manual'}
+                    disabled={isFieldLocked('spo2Pct')}
+                    onChange={(v) => setForm({ ...form, spo2Pct: v })}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[11px] text-[#8E8EA0]">
+                    Recovery % and Strain recalculate automatically on save.
+                  </p>
+                  <button
+                    type="submit"
+                    className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                  >
+                    Save manual entries
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Tab 3: Trends — 7-Day Averages + Spacious Chart */}
+      {activeTab === 'trends' && (
+        <div className="space-y-5">
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <p className="text-xs text-[#8E8EA0]">Avg recovery</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#00E5A0]">
+                {trendAverages.recovery !== null ? `${trendAverages.recovery}%` : '—'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <p className="text-xs text-[#8E8EA0]">Avg sleep</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+                {trendAverages.sleep !== null ? `${trendAverages.sleep}%` : '—'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <p className="text-xs text-[#8E8EA0]">Avg steps</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+                {trendAverages.steps !== null ? trendAverages.steps.toLocaleString() : '—'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
+              <p className="text-xs text-[#8E8EA0]">Avg HRV / RHR</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+                {trendAverages.hrv !== null ? `${trendAverages.hrv}ms` : '—'}
+                <span className="mx-1 text-xs font-normal text-[#8E8EA0]">/</span>
+                <span className="text-base font-semibold text-[#C8C8D4]">
+                  {trendAverages.rhr !== null ? `${trendAverages.rhr}` : '—'}
+                </span>
+              </p>
+            </div>
+          </section>
+
           <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-base font-semibold text-[#F4F4F6]">7-day biometric trend</h3>
@@ -819,7 +1075,7 @@ export const AuditView: React.FC<Props> = ({
                 Sync Health Connect or log two or more days of metrics to unlock your 7-day trend chart.
               </p>
             ) : (
-              <div className="mt-4 h-60 w-full">
+              <div className="mt-5 h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   {trendMode === 'recovery' ? (
                     <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
@@ -880,128 +1136,8 @@ export const AuditView: React.FC<Props> = ({
               </div>
             )}
           </section>
-
-          {/* Collapsible Manual Override Drawer */}
-          <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setManualOpen((o) => !o)}
-              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#1B1B26]/50 cursor-pointer"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#00E5A0]" />
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Manual override</h3>
-                  <p className="text-xs leading-snug text-[#8E8EA0]">
-                    Fine-tune recovery, HRV, steps, or sleep straight from your band app
-                  </p>
-                </div>
-              </div>
-              {manualOpen ? (
-                <ChevronUp className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
-              ) : (
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
-              )}
-            </button>
-
-            {manualOpen && (
-              <form
-                onSubmit={handleSaveManualOverride}
-                className="border-t border-[#232332] p-5 space-y-5"
-              >
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <SliderField
-                    label="Recovery score"
-                    value={form.recoveryScore}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    onChange={(v) => setForm({ ...form, recoveryScore: v })}
-                  />
-                  <SliderField
-                    label="Daily strain"
-                    value={form.strain}
-                    min={0}
-                    max={21}
-                    step={0.1}
-                    unit=""
-                    onChange={(v) => setForm({ ...form, strain: v })}
-                  />
-                  <SliderField
-                    label="Sleep duration"
-                    value={form.sleepHours}
-                    min={0}
-                    max={12}
-                    step={0.1}
-                    unit="h"
-                    onChange={(v) => setForm({ ...form, sleepHours: v })}
-                  />
-                  <SliderField
-                    label="Sleep quality"
-                    value={form.sleepQuality}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    onChange={(v) => setForm({ ...form, sleepQuality: v })}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 border-t border-[#232332] pt-4">
-                  <NumField
-                    label="Steps"
-                    value={form.steps}
-                    step={100}
-                    min={0}
-                    max={100000}
-                    onChange={(v) => setForm({ ...form, steps: v })}
-                  />
-                  <NumField
-                    label="Active kcal"
-                    value={form.activeCalories}
-                    step={10}
-                    min={0}
-                    max={10000}
-                    onChange={(v) => setForm({ ...form, activeCalories: v })}
-                  />
-                  <NumField
-                    label="RHR (bpm)"
-                    value={form.restingHr}
-                    step={1}
-                    min={30}
-                    max={180}
-                    onChange={(v) => setForm({ ...form, restingHr: v })}
-                  />
-                  <NumField
-                    label="HRV (ms)"
-                    value={form.hrvMs}
-                    step={1}
-                    min={10}
-                    max={250}
-                    onChange={(v) => setForm({ ...form, hrvMs: v })}
-                  />
-                  <NumField
-                    label="SpO2 (%)"
-                    value={form.spo2Pct}
-                    step={0.1}
-                    min={70}
-                    max={100}
-                    onChange={(v) => setForm({ ...form, spo2Pct: v })}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
-                >
-                  Save biometric override
-                </button>
-              </form>
-            )}
-          </section>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -1013,6 +1149,8 @@ interface SliderProps {
   max: number;
   step: number;
   unit: string;
+  badge?: 'Synced' | 'Manual';
+  disabled?: boolean;
   onChange: (value: number) => void;
 }
 
@@ -1023,12 +1161,25 @@ const SliderField: React.FC<SliderProps> = ({
   max,
   step,
   unit,
+  badge,
+  disabled,
   onChange,
 }) => (
-  <div>
-    <div className="mb-2 flex items-center justify-between text-xs">
-      <span className="text-[#8E8EA0]">{label}</span>
-      <span className="font-mono font-semibold tabular-nums text-[#F4F4F6]">
+  <div className={disabled ? 'opacity-65' : ''}>
+    <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[#8E8EA0]">{label}</span>
+        {badge && (
+          <span
+            className={`text-[10px] font-medium ${
+              badge === 'Synced' ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+            }`}
+          >
+            {badge === 'Synced' ? '· Verified' : '· Manual'}
+          </span>
+        )}
+      </div>
+      <span className="font-semibold tabular-nums text-[#F4F4F6]">
         {step < 1 ? Number(value).toFixed(1) : Math.round(value)}
         {unit}
       </span>
@@ -1039,8 +1190,9 @@ const SliderField: React.FC<SliderProps> = ({
       max={max}
       step={step}
       value={value}
+      disabled={disabled}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#232332] accent-[#00E5A0]"
+      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#232332] accent-[#00E5A0] disabled:cursor-not-allowed"
     />
   </div>
 );
@@ -1051,18 +1203,32 @@ const NumField: React.FC<{
   min: number;
   max: number;
   step: number;
+  badge?: 'Synced' | 'Manual';
+  disabled?: boolean;
   onChange: (value: number) => void;
-}> = ({ label, value, min, max, step, onChange }) => (
-  <div>
-    <label className="mb-1 block text-[11px] text-[#8E8EA0]">{label}</label>
+}> = ({ label, value, min, max, step, badge, disabled, onChange }) => (
+  <div className={disabled ? 'opacity-65' : ''}>
+    <label className="mb-1 flex items-center justify-between gap-1 text-[11px] text-[#8E8EA0]">
+      <span>{label}</span>
+      {badge && (
+        <span
+          className={`text-[9px] font-medium ${
+            badge === 'Synced' ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+          }`}
+        >
+          {badge === 'Synced' ? 'Synced' : 'Manual'}
+        </span>
+      )}
+    </label>
     <input
       type="number"
       min={min}
       max={max}
       step={step}
+      disabled={disabled}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="min-h-[40px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 font-mono text-xs tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+      className="min-h-[40px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none disabled:cursor-not-allowed"
     />
   </div>
 );

@@ -221,8 +221,16 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
   }
 
   // Derive estimated sleep quality from duration + restorative stages (Deep + REM)
+  // and record exactly which fields came from verified Health Connect sensors.
   for (const rec of byDay.values()) {
+    const sf: string[] = [];
+    if (rec.steps > 0) sf.push('steps');
+    if (rec.activeCalories > 0) sf.push('activeCalories');
+    if (rec.restingHr && rec.restingHr > 0) sf.push('restingHr');
+    if (rec.hrvMs && rec.hrvMs > 0) sf.push('hrvMs');
+    if (rec.spo2Pct && rec.spo2Pct > 0) sf.push('spo2Pct');
     if (rec.sleepMinutes > 0) {
+      sf.push('sleepMinutes');
       const durationScore = Math.min(100, Math.round((rec.sleepMinutes / 480) * 100));
       const restorativeMin =
         (rec.sleepStages?.deepMin ?? 0) + (rec.sleepStages?.remMin ?? 0);
@@ -234,7 +242,10 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
       } else {
         rec.sleepQuality = durationScore;
       }
+      sf.push('sleepQuality');
     }
+    rec.syncedFields = sf;
+    rec.manualFields = [];
   }
 
   const sorted = Array.from(byDay.values()).sort((a, b) => a.dateKey.localeCompare(b.dateKey));

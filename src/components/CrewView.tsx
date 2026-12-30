@@ -4,6 +4,7 @@ import {
   Copy,
   Flame,
   Hand,
+  Lock,
   LogIn,
   Share2,
   Trophy,
@@ -14,6 +15,7 @@ import type {
   CrewInfo,
   CrewMemberSummary,
   DailyLogRecord,
+  MealSlot,
   ReactionKind,
   ReactionRecord,
   UserSettings,
@@ -40,17 +42,18 @@ interface Props {
   workouts: WorkoutRecord[];
   dailyLogs: DailyLogRecord[];
   todayLog: DailyLogRecord;
-  onToggleDailyTask: (task: 'waterDone' | 'foodDone' | 'workoutDone') => void;
   reactions: ReactionRecord[];
   onReact: (targetId: string, kind: ReactionKind) => void;
   currentUid: string;
   onNotify: (text: string, tone?: 'success' | 'info' | 'warn') => void;
   todayIntake: DailyIntake;
   onChangeWater: (deltaMl: number) => void;
-  onChangeProtein: (deltaG: number) => void;
   caloriesLogged?: number;
+  mealCount?: number;
+  missingMainMeals?: MealSlot[];
   supplementsDoneCount?: number;
   onOpenNutrition?: (initialTab?: 'food' | 'supplements' | 'water') => void;
+  onJumpToTrain?: () => void;
 }
 
 export const CrewView: React.FC<Props> = ({
@@ -64,18 +67,20 @@ export const CrewView: React.FC<Props> = ({
   workouts,
   dailyLogs,
   todayLog,
-  onToggleDailyTask,
   reactions,
   onReact,
   currentUid,
   onNotify,
   todayIntake,
   onChangeWater,
-  onChangeProtein,
-  caloriesLogged,
+  caloriesLogged = 0,
+  mealCount = 0,
+  missingMainMeals = [],
   supplementsDoneCount,
   onOpenNutrition,
+  onJumpToTrain,
 }) => {
+  const [feedTab, setFeedTab] = useState<'leaderboard' | 'milestones'>('leaderboard');
   const [sortBy, setSortBy] = useState<'pr' | 'volume' | 'consistency'>('volume');
   const [crewNameInput, setCrewNameInput] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -212,8 +217,7 @@ export const CrewView: React.FC<Props> = ({
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs text-[#8E8EA0]">5-member squad · Free Firestore JSON sync</p>
-              <h2 className="mt-1 text-xl font-bold text-[#F4F4F6]">
+              <h2 className="text-xl font-bold tracking-tight text-[#F4F4F6]">
                 {crew ? crew.name : 'Crew Hub'}
               </h2>
             </div>
@@ -311,123 +315,151 @@ export const CrewView: React.FC<Props> = ({
               <span>
                 {crew.memberIds.length} of 5 member slots filled
               </span>
-              <span className="font-mono tabular-nums text-[#F4F4F6]">
+              <span className="font-medium tabular-nums text-[#F4F4F6]">
                 {5 - crew.memberIds.length} invites remaining
               </span>
             </div>
           )}
         </section>
 
-        {/* Live Leaderboard */}
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-[#00E5A0]" />
-              <h3 className="text-base font-semibold text-[#F4F4F6]">Leaderboard</h3>
-            </div>
-
-            <div className="inline-flex rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
-              {([
-                { id: 'volume', label: 'Volume' },
-                { id: 'pr', label: 'PRs' },
-                { id: 'consistency', label: 'Active' },
-              ] as const).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSortBy(tab.id)}
-                  className={`min-h-[34px] rounded-lg px-3 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                    sortBy === tab.id ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 divide-y divide-[#232332]">
-            {leaderboard.map((m, idx) => (
-              <div key={m.uid} className="flex min-h-[60px] items-center justify-between gap-3 py-2">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-5 font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">{idx + 1}</span>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#232332] bg-[#1B1B26] text-sm font-semibold text-[#00E5A0] shrink-0">
-                    {m.initial}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">
-                      {m.name} {m.isCurrentUser ? '· You' : ''}
-                    </p>
-                    <p className="text-xs leading-snug text-[#8E8EA0] font-mono tabular-nums">
-                      {m.prCount} PRs · {m.consistency}% active · {m.streak}d streak
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] shrink-0">
-                  {sortBy === 'pr'
-                    ? `${m.prCount} PR`
-                    : sortBy === 'consistency'
-                      ? `${m.consistency}%`
-                      : formatShortVolume(m.volume, settings.weightUnit)}
-                </span>
-              </div>
+        {/* Clean Leaderboard / Milestones Switcher */}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 rounded-xl border border-[#232332] bg-[#14141C] p-1 sm:inline-flex">
+            {(
+              [
+                { id: 'leaderboard', label: 'Leaderboard' },
+                { id: 'milestones', label: 'Milestones' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFeedTab(tab.id)}
+                className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  feedTab === tab.id
+                    ? 'bg-[#1B1B26] text-[#F4F4F6]'
+                    : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                }`}
+              >
+                {tab.label}
+              </button>
             ))}
           </div>
-        </section>
 
-        {/* PRs & Milestones Feed (Zero chat bloat to protect free Firestore quota) */}
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-[#F4F4F6]">PRs &amp; Milestones</h3>
-            <span className="text-[11px] text-[#8E8EA0]">Hype reactions only · zero chat bloat</span>
-          </div>
-          <div className="mt-4 divide-y divide-[#232332]">
-            {milestoneFeed.map((w) => {
-              const fbCount = countReactions(w.id, 'fistbump');
-              const fireCount = countReactions(w.id, 'fire');
-              const didFb = hasReacted(w.id, 'fistbump');
-              const didFire = hasReacted(w.id, 'fire');
-
-              return (
-                <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">{w.title}</p>
-                    <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0] font-mono tabular-nums">
-                      {w.authorName} · {w.dateKey} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
-                      {w.prCount > 0 ? ` · ${w.prCount} PR` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onReact(w.id, 'fistbump')}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 font-mono text-xs tabular-nums transition-colors cursor-pointer ${
-                        didFb
-                          ? 'border-[#00E5A0] bg-[#00E5A0]/15 text-[#00E5A0]'
-                          : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
-                      }`}
-                    >
-                      <Hand className="h-3.5 w-3.5" />
-                      <span>{fbCount}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onReact(w.id, 'fire')}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 font-mono text-xs tabular-nums transition-colors cursor-pointer ${
-                        didFire
-                          ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
-                          : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
-                      }`}
-                    >
-                      <Flame className="h-3.5 w-3.5" />
-                      <span>{fireCount}</span>
-                    </button>
-                  </div>
+          {feedTab === 'leaderboard' ? (
+            <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-4 w-4 text-[#00E5A0]" />
+                  <h3 className="text-base font-semibold text-[#F4F4F6]">Leaderboard</h3>
                 </div>
-              );
-            })}
-          </div>
-        </section>
+
+                <div className="inline-flex rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                  {([
+                    { id: 'volume', label: 'Volume' },
+                    { id: 'pr', label: 'PRs' },
+                    { id: 'consistency', label: 'Active' },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSortBy(tab.id)}
+                      className={`min-h-[34px] rounded-lg px-3 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                        sortBy === tab.id ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 divide-y divide-[#232332]">
+                {leaderboard.map((m, idx) => (
+                  <div key={m.uid} className="flex min-h-[60px] items-center justify-between gap-3 py-2">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="w-5 text-xs font-semibold tabular-nums text-[#8E8EA0] shrink-0">{idx + 1}</span>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#232332] bg-[#1B1B26] text-sm font-semibold text-[#00E5A0] shrink-0">
+                        {m.initial}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">
+                          {m.name} {m.isCurrentUser ? '· You' : ''}
+                        </p>
+                        <p className="text-xs leading-snug text-[#8E8EA0] tabular-nums">
+                          {m.prCount} PRs · {m.consistency}% active · {m.streak}d streak
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-[#F4F4F6] shrink-0">
+                      {sortBy === 'pr'
+                        ? `${m.prCount} PR`
+                        : sortBy === 'consistency'
+                          ? `${m.consistency}%`
+                          : formatShortVolume(m.volume, settings.weightUnit)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-[#F4F4F6]">PRs &amp; Milestones</h3>
+              </div>
+              {milestoneFeed.length === 0 ? (
+                <p className="mt-4 text-sm text-[#8E8EA0]">No milestones yet. Hit a PR or finish a session to show up here.</p>
+              ) : (
+                <div className="mt-4 divide-y divide-[#232332]">
+                  {milestoneFeed.map((w) => {
+                    const fbCount = countReactions(w.id, 'fistbump');
+                    const fireCount = countReactions(w.id, 'fire');
+                    const didFb = hasReacted(w.id, 'fistbump');
+                    const didFire = hasReacted(w.id, 'fire');
+
+                    return (
+                      <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">{w.title}</p>
+                          <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0] tabular-nums">
+                            {w.authorName} · {w.dateKey} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
+                            {w.prCount > 0 ? ` · ${w.prCount} PR` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onReact(w.id, 'fistbump')}
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                              didFb
+                                ? 'border-[#00E5A0] bg-[#00E5A0]/15 text-[#00E5A0]'
+                                : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                            }`}
+                          >
+                            <Hand className="h-3.5 w-3.5" />
+                            <span>{fbCount}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onReact(w.id, 'fire')}
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                              didFire
+                                ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
+                                : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                            }`}
+                          >
+                            <Flame className="h-3.5 w-3.5" />
+                            <span>{fireCount}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       </div>
 
       {/* Right Column: 6-Day Streak + Daily Checklist + 8-Day Poster */}
@@ -436,14 +468,14 @@ export const CrewView: React.FC<Props> = ({
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-4">
             <div>
-              <p className="text-xs text-[#8E8EA0]">6-day cycle · Sundays skipped</p>
-              <p className="mt-1 font-mono text-4xl font-bold tabular-nums text-[#00E5A0]">
+              <p className="text-xs text-[#8E8EA0]">6-day cycle</p>
+              <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums text-[#00E5A0]">
                 {streakData.currentStreak}d
               </p>
             </div>
             <div className="text-right">
               <p className="text-xs text-[#8E8EA0]">This month</p>
-              <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F4F4F6]">
+              <p className="mt-1 text-xl font-semibold tabular-nums text-[#F4F4F6]">
                 {streakData.monthlySessions} sessions
               </p>
             </div>
@@ -453,7 +485,7 @@ export const CrewView: React.FC<Props> = ({
             {streakData.weeklyDays.map((d) => (
               <div
                 key={d.dateKey}
-                className={`flex flex-col items-center justify-center rounded-xl border py-2.5 text-center ${
+                className={`flex flex-col items-center justify-center rounded-xl border py-2.5 text-center transition-colors ${
                   d.isSunday
                     ? 'border-[#232332]/60 bg-[#0A0A0F]/40 text-[#8E8EA0]/60'
                     : d.done
@@ -464,7 +496,7 @@ export const CrewView: React.FC<Props> = ({
                 }`}
               >
                 <span className="text-[10px] font-medium">{d.label}</span>
-                <span className="mt-1 font-mono text-xs font-semibold tabular-nums">
+                <span className="mt-1 text-xs font-semibold tabular-nums">
                   {d.isSunday ? 'Rest' : d.done ? '✓' : d.dateKey.slice(8)}
                 </span>
               </div>
@@ -472,93 +504,146 @@ export const CrewView: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* Daily Cycle Tasks & Auto-Expiring 8-Day Summary Poster */}
+        {/* Daily Summary Poster: Progress Bars Only + 3 Action Rows */}
         <section className="relative overflow-hidden rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card">
           <img
             src={posterTextureImg}
             alt="Minimalist obsidian gym barbell backdrop"
-            className="absolute inset-0 h-full w-full object-cover opacity-25"
+            className="absolute inset-0 h-full w-full object-cover opacity-22"
           />
-          <div className="relative bg-gradient-to-b from-[#14141C]/85 via-[#14141C]/80 to-[#0A0A0F]/95 p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs leading-snug text-[#8E8EA0]">Completion only · meals &amp; stack stay private</p>
-                <h3 className="mt-1 text-base font-semibold text-[#F4F4F6]">Daily summary poster</h3>
-              </div>
-              <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
-                {[todayLog.waterDone, todayLog.foodDone, todayLog.workoutDone].filter(Boolean).length}/3
+          <div className="relative bg-gradient-to-b from-[#14141C]/86 via-[#14141C]/84 to-[#0A0A0F]/96 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-base font-bold tracking-tight text-[#F4F4F6]">Daily summary poster</h3>
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  allDailyComplete ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'
+                }`}
+              >
+                {[todayLog.waterDone, todayLog.foodDone, todayLog.workoutDone].filter(Boolean).length}/3 done
               </span>
             </div>
 
-            <div className="mt-4 rounded-xl border border-[#232332] bg-[#0A0A0F]/55 p-3 sm:p-3.5">
+            <div className="mt-4 rounded-xl border border-[#232332] bg-[#0A0A0F]/65 p-3.5 sm:p-4">
               <DailyTargetsCard
                 intake={todayIntake}
                 waterTargetMl={settings.waterTargetMl ?? 3500}
                 proteinTargetG={settings.proteinTargetG ?? 150}
                 onChangeWater={onChangeWater}
-                onChangeProtein={onChangeProtein}
                 caloriesLogged={caloriesLogged}
                 calorieTarget={settings.calorieTarget ?? 2200}
+                mealCount={mealCount}
                 supplementsDoneCount={supplementsDoneCount}
-                onOpenNutrition={onOpenNutrition}
-                compact
+                progressOnly
               />
             </div>
 
             <div className="mt-3 divide-y divide-[#232332]">
-              {([
-                { key: 'waterDone', label: 'Hydration target logged' },
-                { key: 'foodDone', label: 'Meals & protein logged' },
-                { key: 'workoutDone', label: 'Training session completed' },
-              ] as const).map((item) => {
-                const checked = todayLog[item.key];
-                return (
-                  <button
+              {(() => {
+                const waterTarget = settings.waterTargetMl ?? 3500;
+                const waterLeft = Math.max(0, waterTarget - todayIntake.waterMl);
+                const mealLabels: Record<MealSlot, string> = {
+                  breakfast: 'Breakfast',
+                  lunch: 'Lunch',
+                  dinner: 'Dinner',
+                  snacks: 'Snacks',
+                };
+                const formatMissing = (missing: MealSlot[]) => {
+                  if (missing.length === 0) return 'Breakfast, Lunch & Dinner logged';
+                  const names = missing.map((m) => mealLabels[m]);
+                  if (names.length === 1) return `${names[0]} left`;
+                  if (names.length === 2) return `${names[0]} & ${names[1]} left`;
+                  return `${names[0]}, ${names[1]} & ${names[2]} left`;
+                };
+                const rows = [
+                  {
+                    key: 'waterDone',
+                    label: 'Hydration target logged',
+                    checked: todayLog.waterDone,
+                    hint: todayLog.waterDone ? 'Target reached' : `${waterLeft} ml left`,
+                    actionLabel: todayLog.waterDone ? 'Add more' : 'Add water',
+                    onAction: () => onOpenNutrition?.('water'),
+                  },
+                  {
+                    key: 'foodDone',
+                    label: 'Main meals logged',
+                    checked: todayLog.foodDone,
+                    hint: todayLog.foodDone
+                      ? 'Breakfast, Lunch & Dinner logged'
+                      : `${formatMissing(missingMainMeals)} · snacks optional`,
+                    actionLabel: todayLog.foodDone ? 'Add meal' : 'Log meal',
+                    onAction: () => onOpenNutrition?.('food'),
+                  },
+                  {
+                    key: 'workoutDone',
+                    label: 'Training session completed',
+                    checked: todayLog.workoutDone,
+                    hint: todayLog.workoutDone ? 'Workout saved' : 'Finish a workout session',
+                    actionLabel: 'Train',
+                    onAction: () => onJumpToTrain?.(),
+                  },
+                ];
+                return rows.map((item) => (
+                  <div
                     key={item.key}
-                    type="button"
-                    onClick={() => onToggleDailyTask(item.key)}
-                    className="flex min-h-[50px] w-full items-center justify-between gap-3 py-2 text-left cursor-pointer"
+                    className="flex min-h-[58px] w-full items-center justify-between gap-3 py-2.5"
                   >
-                    <span className={`text-sm ${checked ? 'text-[#F4F4F6] font-medium' : 'text-[#8E8EA0]'}`}>
-                      {item.label}
-                    </span>
-                    <span
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                        checked
-                          ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
-                          : 'border-[#232332] bg-[#0A0A0F] text-transparent'
-                      }`}
-                    >
-                      <Check className="h-4 w-4 stroke-[2.5]" />
-                    </span>
-                  </button>
-                );
-              })}
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm ${item.checked ? 'text-[#F4F4F6] font-semibold' : 'text-[#E0E0E8] font-medium'}`}>
+                        {item.label}
+                      </p>
+                      <p className={`mt-0.5 text-xs tabular-nums ${item.checked ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'}`}>
+                        {item.hint}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={item.onAction}
+                        className="inline-flex min-h-[34px] items-center rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-semibold text-[#00E5A0] hover:border-[#00E5A0]/50 hover:bg-[#1B1B26] transition-colors cursor-pointer"
+                      >
+                        {item.actionLabel}
+                      </button>
+                      {item.checked && (
+                        <span
+                          aria-label={`${item.label} completed`}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#00E5A0] text-[#0A0A0F] shadow-[0_0_12px_rgba(0,229,160,0.35)]"
+                        >
+                          <Check className="h-3.5 w-3.5 stroke-[2.8]" />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ));
+              })()}
             </div>
 
             <button
               type="button"
               disabled={!allDailyComplete || exportingPoster}
               onClick={() => handleExportPoster(todayLog)}
-              className="mt-5 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#00E5A0] text-sm font-semibold text-[#0A0A0F] transition-opacity disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              className={`mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all ${
+                allDailyComplete
+                  ? 'bg-[#00E5A0] text-[#0A0A0F] hover:bg-[#19f0b0] shadow-[0_8px_24px_rgba(0,229,160,0.22)] cursor-pointer'
+                  : 'border border-[#232332] bg-[#0A0A0F]/80 text-[#8E8EA0] cursor-not-allowed'
+              }`}
             >
-              <Share2 className="h-4 w-4" />
+              {allDailyComplete ? <Share2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
               <span>
                 {allDailyComplete
                   ? exportingPoster
                     ? 'Rendering poster...'
                     : 'Share summary poster'
-                  : 'Complete all 3 tasks to unlock poster'}
+                  : 'Complete all 3 to unlock poster'}
               </span>
             </button>
           </div>
         </section>
 
-        {/* Active 8-Day TTL Posters */}
+        {/* Recent Posters */}
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
-          <h3 className="text-base font-semibold text-[#F4F4F6]">Active posters (8-day TTL)</h3>
+          <h3 className="text-base font-semibold text-[#F4F4F6]">Recent posters</h3>
           {activePosters.length === 0 ? (
-            <p className="mt-3 text-sm text-[#8E8EA0]">No active daily posters yet. Expired records purge automatically after 8 days.</p>
+            <p className="mt-2.5 text-sm text-[#8E8EA0]">No posters yet. Shared posters clear automatically after 8 days.</p>
           ) : (
             <div className="mt-3 divide-y divide-[#232332]">
               {activePosters.map((p) => (
@@ -567,7 +652,7 @@ export const CrewView: React.FC<Props> = ({
                     <p className="text-sm font-medium leading-snug text-[#F4F4F6]">
                       {p.authorName} · {p.dateKey}
                     </p>
-                    <p className="font-mono text-xs leading-snug tabular-nums text-[#8E8EA0]">
+                    <p className="text-xs leading-snug tabular-nums text-[#8E8EA0]">
                       {formatShortVolume(p.totalVolume, settings.weightUnit)} · {p.streakDay}d · Expires in {getTtlDaysRemaining(p.expiresAtMs)}d
                     </p>
                   </div>

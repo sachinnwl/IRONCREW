@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.0)'
+        description: 'Release version (e.g. 1.2.0)'
         required: false
-        default: '1.0.0'
+        default: '1.2.0'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Production release with Health Connect biometrics and offline sync.'
+        default: 'Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock.'
 
 permissions:
   contents: write
@@ -82,15 +82,18 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.0.0}"
+          RAW_VER="${RAW_VER:-1.2.0}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.0.0}"
+          RAW_VER="${RAW_VER:-1.2.0}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-0}; PATCH=${PATCH:-0}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-0}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
-          NOTES="${INPUT_NOTES:-IronCrew Android APK with Health Connect biometrics and offline sync.}"
+          NOTES="${INPUT_NOTES}"
+          if [ -z "$NOTES" ]; then
+            NOTES="Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock."
+          fi
           {
             echo "version=$RAW_VER"
             echo "version_code=$VERSION_CODE"
@@ -120,11 +123,18 @@ jobs:
           bun run build
           node -e '
             const fs = require("fs");
+            let base = {};
+            try {
+              if (fs.existsSync("public/version.json")) {
+                base = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
+              }
+            } catch {}
             const info = {
               version: process.env.APP_VER,
               versionCode: Number(process.env.APP_VER_CODE),
               releaseUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest`,
-              notes: process.env.APP_NOTES || "Production release.",
+              notes: process.env.APP_NOTES || base.notes || "Production release.",
+              highlights: Array.isArray(base.highlights) ? base.highlights : [],
             };
             fs.writeFileSync("dist/version.json", JSON.stringify(info, null, 2) + "\n");
           '
@@ -216,13 +226,33 @@ jobs:
             ].join("\n");
             fs.appendFileSync(proguardPath, keepRules);
 
-            // Inject default_web_client_id from firebase-applet-config.json for native Google Sign-In
+            // Copy bundled google-services.json into Android app module for native Google Sign-In
+            const gsSource = "android-config/google-services.json";
+            const gsTarget = "android/app/google-services.json";
+            if (fs.existsSync(gsSource)) {
+              fs.copyFileSync(gsSource, gsTarget);
+              console.log("Injected bundled android-config/google-services.json into android/app/");
+            } else {
+              console.log("::warning::android-config/google-services.json not found — native Google Sign-In may fail.");
+            }
+
+            // Inject default_web_client_id from firebase-applet-config.json (fallback to google-services.json)
             const stringsPath = "android/app/src/main/res/values/strings.xml";
             const fbCfgPath = "firebase-applet-config.json";
-            if (fs.existsSync(stringsPath) && fs.existsSync(fbCfgPath)) {
-              const fbCfg = JSON.parse(fs.readFileSync(fbCfgPath, "utf8"));
-              const clientId = fbCfg.oAuthClientId;
-              if (clientId && typeof clientId === "string") {
+            if (fs.existsSync(stringsPath)) {
+              let clientId = "";
+              if (fs.existsSync(fbCfgPath)) {
+                const fbCfg = JSON.parse(fs.readFileSync(fbCfgPath, "utf8"));
+                if (typeof fbCfg.oAuthClientId === "string") clientId = fbCfg.oAuthClientId;
+              }
+              if (!clientId && fs.existsSync(gsTarget)) {
+                try {
+                  const gs = JSON.parse(fs.readFileSync(gsTarget, "utf8"));
+                  const webClient = (gs.client?.[0]?.oauth_client || []).find((c) => c.client_type === 3);
+                  if (webClient?.client_id) clientId = webClient.client_id;
+                } catch {}
+              }
+              if (clientId) {
                 let sxml = fs.readFileSync(stringsPath, "utf8");
                 if (sxml.includes("default_web_client_id")) {
                   sxml = sxml.replace(
@@ -238,6 +268,55 @@ jobs:
                 fs.writeFileSync(stringsPath, sxml);
                 console.log("Injected default_web_client_id into strings.xml");
               }
+            }
+
+            // Enforce obsidian dark windowBackground & bright white status/navigation bar icons from frame zero
+            const stylesPath = "android/app/src/main/res/values/styles.xml";
+            if (fs.existsSync(stylesPath)) {
+              const darkStyles = [
+                `<?xml version="1.0" encoding="utf-8"?>`,
+                `<resources xmlns:tools="http://schemas.android.com/tools">`,
+                `    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">`,
+                `        <item name="colorPrimary">#0A0A0F</item>`,
+                `        <item name="colorPrimaryDark">#0A0A0F</item>`,
+                `        <item name="colorAccent">#00E5A0</item>`,
+                `        <item name="android:windowBackground">#0A0A0F</item>`,
+                `        <item name="android:colorBackground">#0A0A0F</item>`,
+                `        <item name="android:statusBarColor">#0A0A0F</item>`,
+                `        <item name="android:navigationBarColor">#0A0A0F</item>`,
+                `        <item name="android:windowLightStatusBar">false</item>`,
+                `        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>`,
+                `        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>`,
+                `        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>`,
+                `    </style>`,
+                ``,
+                `    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">`,
+                `        <item name="windowActionBar">false</item>`,
+                `        <item name="windowNoTitle">true</item>`,
+                `        <item name="android:background">@null</item>`,
+                `        <item name="android:windowBackground">#0A0A0F</item>`,
+                `        <item name="android:colorBackground">#0A0A0F</item>`,
+                `        <item name="android:statusBarColor">#0A0A0F</item>`,
+                `        <item name="android:navigationBarColor">#0A0A0F</item>`,
+                `        <item name="android:windowLightStatusBar">false</item>`,
+                `        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>`,
+                `        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>`,
+                `        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>`,
+                `    </style>`,
+                ``,
+                `    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">`,
+                `        <item name="android:background">@drawable/splash</item>`,
+                `        <item name="android:windowBackground">#0A0A0F</item>`,
+                `        <item name="android:statusBarColor">#0A0A0F</item>`,
+                `        <item name="android:navigationBarColor">#0A0A0F</item>`,
+                `        <item name="android:windowLightStatusBar">false</item>`,
+                `        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>`,
+                `    </style>`,
+                `</resources>`,
+                ``,
+              ].join("\n");
+              fs.writeFileSync(stylesPath, darkStyles);
+              console.log("Applied obsidian dark styles.xml with light system bar icons");
             }
           '
           # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)

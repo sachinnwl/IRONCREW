@@ -274,5 +274,7 @@ export interface BiometricDayRecord {
   recoveryScore: number | null;
   strainScore: number | null;
   syncedAtMs: number;
+  syncedFields?: string[];
+  manualFields?: string[];
 }
 

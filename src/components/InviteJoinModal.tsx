@@ -24,7 +24,7 @@ export const InviteJoinModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
-      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
         <div className="flex items-start justify-between gap-3">
           <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#00E5A0]/15 text-[#00E5A0]">
@@ -42,7 +42,7 @@ export const InviteJoinModal: React.FC<Props> = ({
 
         <h2 className="mt-4 text-xl font-bold text-[#F4F4F6]">You’re invited to a crew</h2>
         <p className="mt-1 text-sm text-[#8E8EA0]">
-          Join your 5-member squad to sync PRs, leaderboards, routines, and hype reactions for free.
+          Join your 5-member squad to sync PRs, leaderboards, routines, and hype reactions.
         </p>
 
         <div className="mt-4 rounded-xl border border-[#232332] bg-[#0A0A0F] px-4 py-3 text-center">
