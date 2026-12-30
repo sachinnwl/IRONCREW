@@ -20,10 +20,13 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,50 +47,97 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK
+        run: |
+          echo "node=$(node -v) bun=$(bun -v)"
+          java -version 2>&1 | head -n 2
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "::error::Android SDK not found at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android SDK: $SDK_DIR"
+          ls -la "$SDK_DIR/platforms" 2>/dev/null || true
+          ls -la "$SDK_DIR/build-tools" 2>/dev/null || true
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$SDK_DIR/tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/tools/bin/sdkmanager"
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          else
+            mkdir -p "$SDK_DIR/licenses"
+            printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' > "$SDK_DIR/licenses/android-sdk-license"
+          fi
 
       - name: Resolve version & versionCode
         id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW_VER="${GITHUB_REF#refs/tags/v}"
           else
-            RAW_VER="${{ github.event.inputs.version }}"
+            RAW_VER="${INPUT_VERSION}"
           fi
+          RAW_VER="${RAW_VER:-1.0.0}"
+          RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
           RAW_VER="${RAW_VER:-1.0.0}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
           MAJOR=${MAJOR:-1}; MINOR=${MINOR:-0}; PATCH=${PATCH:-0}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
-          echo "version=$RAW_VER" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "notes=${{ github.event.inputs.notes || 'IronCrew Android APK with Health Connect biometrics and offline sync.' }}" >> "$GITHUB_OUTPUT"
+          NOTES="${INPUT_NOTES:-IronCrew Android APK with Health Connect biometrics and offline sync.}"
+          {
+            echo "version=$RAW_VER"
+            echo "version_code=$VERSION_CODE"
+            echo "notes<<__IRONCREW_NOTES_EOF__"
+            echo "$NOTES"
+            echo "__IRONCREW_NOTES_EOF__"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies (exact bun.lock match)
-        run: bun install --frozen-lockfile || bun install || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Install dependencies (Bun lockfile)
+        run: bun install --frozen-lockfile || bun install
 
       - name: Stamp version into native bridge & build production bundle
+        env:
+          APP_VER: ${{ steps.meta.outputs.version }}
+          APP_VER_CODE: ${{ steps.meta.outputs.version_code }}
+          APP_NOTES: ${{ steps.meta.outputs.notes }}
         run: |
-          sed -i "s/export const APP_VERSION = '[^']*'/export const APP_VERSION = '${{ steps.meta.outputs.version }}'/" src/lib/nativeBridge.ts
-          sed -i "s/export const APP_VERSION_CODE = [0-9]*/export const APP_VERSION_CODE = ${{ steps.meta.outputs.version_code }}/" src/lib/nativeBridge.ts
-          bun run build || npm run build
-          cat <<EOF > dist/version.json
-          {
-            "version": "${{ steps.meta.outputs.version }}",
-            "versionCode": ${{ steps.meta.outputs.version_code }},
-            "releaseUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/latest",
-            "notes": "${{ steps.meta.outputs.notes }}"
-          }
-          EOF
+          node -e '
+            const fs = require("fs");
+            const p = "src/lib/nativeBridge.ts";
+            let src = fs.readFileSync(p, "utf8");
+            src = src.replace(/export const APP_VERSION = \x27[^\x27]*\x27/, `export const APP_VERSION = \x27${process.env.APP_VER}\x27`);
+            src = src.replace(/export const APP_VERSION_CODE = \d+/, `export const APP_VERSION_CODE = ${process.env.APP_VER_CODE}`);
+            fs.writeFileSync(p, src);
+          '
+          bun run build
+          node -e '
+            const fs = require("fs");
+            const info = {
+              version: process.env.APP_VER,
+              versionCode: Number(process.env.APP_VER_CODE),
+              releaseUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest`,
+              notes: process.env.APP_NOTES || "Production release.",
+            };
+            fs.writeFileSync("dist/version.json", JSON.stringify(info, null, 2) + "\n");
+          '
 
       - name: Install Capacitor CLI & Android platform
         run: |
           CAP_VER=$(node -p "require('./node_modules/@capacitor/core/package.json').version.split('.')[0]")
-          npm install --no-save --legacy-peer-deps --no-audit --no-fund "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}"
+          echo "Installing @capacitor/cli@${CAP_VER} and @capacitor/android@${CAP_VER}"
+          bun add -d "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}" || npm install --no-save --legacy-peer-deps --no-audit --no-fund "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}"
 
-      - name: Generate Android project (if absent) & sync
+      - name: Generate Android project & sync Capacitor
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
@@ -95,6 +145,9 @@ jobs:
           npx cap sync android
 
       - name: Inject Health Connect permissions, obsidian theme & launcher icons
+        env:
+          APP_VER: ${{ steps.meta.outputs.version }}
+          APP_VER_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           node -e '
             const fs = require("fs");
@@ -128,8 +181,8 @@ jobs:
 
             const gradlePath = "android/app/build.gradle";
             let gradle = fs.readFileSync(gradlePath, "utf8");
-            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${{ steps.meta.outputs.version_code }}`);
-            gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${{ steps.meta.outputs.version }}"`);
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${process.env.APP_VER_CODE}`);
+            gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${process.env.APP_VER}"`);
             fs.writeFileSync(gradlePath, gradle);
           '
           # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)
@@ -142,9 +195,39 @@ jobs:
               cp -f public/pwa-512x512.png "$d/ic_launcher_round.png" || true
             done
           fi
+          # Ensure notification small icon exists so release resource linking never fails
+          mkdir -p android/app/src/main/res/drawable
+          if [ -f "public/pwa-192x192.png" ]; then
+            cp -f public/pwa-192x192.png android/app/src/main/res/drawable/ic_stat_ironcrew.png || true
+          elif [ -f "public/pwa-512x512.png" ]; then
+            cp -f public/pwa-512x512.png android/app/src/main/res/drawable/ic_stat_ironcrew.png || true
+          fi
           # Ensure minSdkVersion >= 26 for Health Connect
           if [ -f "android/variables.gradle" ]; then
             sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+            cat android/variables.gradle
+          fi
+          # Write local.properties so Gradle always finds the preinstalled Android SDK
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: Ensure required Android SDK platform is installed
+        run: |
+          if [ -f "android/variables.gradle" ]; then
+            COMPILE_SDK=$(grep -Eo "compileSdkVersion\s*=\s*[0-9]+" android/variables.gradle | grep -Eo "[0-9]+" | head -n1)
+            COMPILE_SDK=${COMPILE_SDK:-35}
+            echo "Project compileSdkVersion: $COMPILE_SDK"
+            if [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ]; then
+              SDKMANAGER=""
+              if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+                SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+              elif [ -x "$ANDROID_HOME/tools/bin/sdkmanager" ]; then
+                SDKMANAGER="$ANDROID_HOME/tools/bin/sdkmanager"
+              fi
+              if [ -n "$SDKMANAGER" ]; then
+                echo "Installing missing platforms;android-$COMPILE_SDK"
+                yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-$COMPILE_SDK" || true
+              fi
+            fi
           fi
 
       - name: Configure persistent release signing keystore
@@ -156,7 +239,11 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/app/ironcrew-release.jks
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > android/app/ironcrew-release.jks
+            if [ ! -s android/app/ironcrew-release.jks ]; then
+              echo "::error::Decoded ANDROID_KEYSTORE_BASE64 is empty. Re-encode your .jks file without extra text."
+              exit 1
+            fi
             cat <<EOF > android/keystore.properties
           storeFile=ironcrew-release.jks
           storePassword=$KEYSTORE_PASS
@@ -186,10 +273,10 @@ jobs:
         run: |
           chmod +x gradlew
           if [ "${{ steps.sign.outputs.signed }}" == "true" ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon --stacktrace
             cp app/build/outputs/apk/release/app-release.apk ../IronCrew-v${{ steps.meta.outputs.version }}.apk
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk ../IronCrew-v${{ steps.meta.outputs.version }}-debug.apk
           fi
 
@@ -223,6 +310,6 @@ jobs:
             echo "FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 not set — skipping Hosting deploy."
             exit 0
           fi
-          echo "$FIREBASE_SA" > /tmp/firebase-sa.json
+          printf '%s' "$FIREBASE_SA" > /tmp/firebase-sa.json
           GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx firebase-tools deploy --only hosting --project arcane-reality-b3zd3
           rm -f /tmp/firebase-sa.json

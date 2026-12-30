@@ -95,7 +95,7 @@ export const SettingsModal: React.FC<Props> = ({
       <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
         <div className="flex items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
             <p className="text-[11px] font-mono text-[#8E8EA0]">
               IronCrew v{APP_VERSION} {native ? '· Android APK' : '· Web'}
@@ -104,7 +104,7 @@ export const SettingsModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
             aria-label="Close preferences"
           >
             <X className="h-5 w-5" />
@@ -543,9 +543,9 @@ export const SettingsModal: React.FC<Props> = ({
           {/* Account & Install */}
           <div className="space-y-3 pt-4 border-t border-[#232332]">
             <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-[#F4F4F6]">Cloud sync account</p>
-                <p className="truncate text-xs text-[#8E8EA0]">
+                <p className="text-xs leading-snug text-[#8E8EA0] break-words">
                   {userSignedIn ? userEmail || 'Signed in with Google' : 'Local preview · Sign in to sync with your 5-member crew'}
                 </p>
               </div>

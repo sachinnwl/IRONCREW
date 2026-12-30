@@ -366,7 +366,7 @@ export const AuditView: React.FC<Props> = ({
               </span>
             </div>
             {hcHint && !hcAvailable && (
-              <p className="mt-0.5 truncate text-[11px] text-[#8E8EA0]">{hcHint}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[#8E8EA0]">{hcHint}</p>
             )}
           </div>
         </div>
@@ -397,8 +397,8 @@ export const AuditView: React.FC<Props> = ({
       {/* Hero Dual-Metric Deck: Recovery Readiness Ring + Daily Effort / Strain */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-6">
-          <div className="flex items-center gap-5 sm:gap-7">
-            <div className="relative h-32 w-32 sm:h-36 sm:w-36 shrink-0">
+          <div className="flex items-center gap-4 sm:gap-7">
+            <div className="relative h-28 w-28 sm:h-36 sm:w-36 shrink-0">
               <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
                 <circle
                   cx="60"
@@ -547,7 +547,7 @@ export const AuditView: React.FC<Props> = ({
             <span>RHR &amp; HRV</span>
             <HeartPulse className="h-3.5 w-3.5 text-[#00E5A0]" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-[#F4F4F6]">
               {displayRhr !== null ? `${displayRhr}` : '—'}
             </span>
@@ -790,7 +790,7 @@ export const AuditView: React.FC<Props> = ({
           <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-base font-semibold text-[#F4F4F6]">7-day biometric trend</h3>
-              <div className="inline-flex rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+              <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
                 {(
                   [
                     { id: 'recovery', label: 'Recovery · Sleep' },
@@ -888,19 +888,19 @@ export const AuditView: React.FC<Props> = ({
               onClick={() => setManualOpen((o) => !o)}
               className="flex min-h-[58px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#1B1B26]/50 cursor-pointer"
             >
-              <div className="flex items-center gap-2.5">
-                <SlidersHorizontal className="h-4 w-4 text-[#00E5A0]" />
-                <div>
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#00E5A0]" />
+                <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-[#F4F4F6]">Manual override</h3>
-                  <p className="text-xs text-[#8E8EA0]">
+                  <p className="text-xs leading-snug text-[#8E8EA0]">
                     Fine-tune recovery, HRV, steps, or sleep straight from your band app
                   </p>
                 </div>
               </div>
               {manualOpen ? (
-                <ChevronUp className="h-4 w-4 text-[#8E8EA0]" />
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#8E8EA0]" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
               )}
             </button>
 

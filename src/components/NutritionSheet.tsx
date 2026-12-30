@@ -311,15 +311,15 @@ export const NutritionSheet: React.FC<Props> = ({
         <div className="shrink-0 border-b border-[#232332] px-5 pt-3 pb-3.5 sm:pt-4">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold tracking-tight text-[#F4F4F6]">Nutrition &amp; Stack</h2>
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#232332] bg-[#0A0A0F] px-1.5 py-0.5 text-[10px] font-medium text-[#8E8EA0]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#232332] bg-[#0A0A0F] px-1.5 py-0.5 text-[10px] font-medium text-[#8E8EA0] shrink-0">
                   <Lock className="h-2.5 w-2.5 text-[#00E5A0]" />
                   <span>Private</span>
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[#8E8EA0]">
+              <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0]">
                 On-device only · Meals and supplements never appear on social posters
               </p>
             </div>
@@ -327,7 +327,7 @@ export const NutritionSheet: React.FC<Props> = ({
               type="button"
               onClick={onClose}
               aria-label="Close nutrition sheet"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -388,8 +388,8 @@ export const NutritionSheet: React.FC<Props> = ({
                     { label: 'Carbs', val: totals.carbs, tgt: cTarget, pct: cPct },
                     { label: 'Fat', val: totals.fat, tgt: fTarget, pct: fPct },
                   ].map((m) => (
-                    <div key={m.label}>
-                      <div className="flex items-baseline justify-between gap-1 text-[11px]">
+                    <div key={m.label} className="min-w-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-[10px] sm:text-[11px]">
                         <span className="text-[#8E8EA0]">{m.label}</span>
                         <span className="font-mono font-medium tabular-nums text-[#F4F4F6]">
                           {m.val}/{m.tgt}g
@@ -407,14 +407,14 @@ export const NutritionSheet: React.FC<Props> = ({
               </div>
 
               {/* Meal slot tabs + quick actions */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
                   {MEAL_SLOTS.map((m) => (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => setActiveMeal(m.id)}
-                      className={`min-h-[34px] rounded-lg px-2.5 text-xs font-medium cursor-pointer ${
+                      className={`min-h-[34px] rounded-lg px-2 sm:px-2.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
                         activeMeal === m.id ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
                       }`}
                     >
@@ -494,8 +494,8 @@ export const NutritionSheet: React.FC<Props> = ({
                   <div className="divide-y divide-[#232332]">
                     {mealEntries.map((entry) => (
                       <div key={entry.id} className="flex items-center justify-between gap-2 py-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-[#F4F4F6]">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium leading-snug text-[#F4F4F6]">
                             {entry.name}
                             {entry.multiplier !== 1 ? (
                               <span className="ml-1.5 font-mono text-xs text-[#00E5A0]">
@@ -503,7 +503,7 @@ export const NutritionSheet: React.FC<Props> = ({
                               </span>
                             ) : null}
                           </p>
-                          <p className="font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                          <p className="font-mono text-[11px] leading-snug tabular-nums text-[#8E8EA0]">
                             {entry.calories} kcal · P {entry.protein}g · C {entry.carbs}g · F {entry.fat}g
                           </p>
                         </div>
@@ -674,7 +674,7 @@ export const NutritionSheet: React.FC<Props> = ({
                       className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] pl-9 pr-3 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
                     />
                   </div>
-                  <div className="inline-flex items-center rounded-xl border border-[#232332] bg-[#0A0A0F] p-1 shrink-0">
+                  <div className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto items-center rounded-xl border border-[#232332] bg-[#0A0A0F] p-1 shrink-0">
                     {MULTIPLIERS.map((m) => (
                       <button
                         key={m}
@@ -724,10 +724,10 @@ export const NutritionSheet: React.FC<Props> = ({
                           className="flex min-h-[54px] items-center justify-between gap-2 px-3 py-2"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-[#F4F4F6]">
+                            <p className="text-sm font-medium leading-snug text-[#F4F4F6]">
                               {item.name}
                             </p>
-                            <p className="truncate font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                            <p className="mt-0.5 font-mono text-[11px] leading-snug tabular-nums text-[#8E8EA0]">
                               {item.category} · {multiplier !== 1 ? `${multiplier}× ` : ''}
                               {item.servingLabel} · {scaledCal} kcal · {scaledP}g P
                             </p>
@@ -765,7 +765,7 @@ export const NutritionSheet: React.FC<Props> = ({
             <div className="space-y-5">
               {/* Creatine Streak slim card */}
               <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-[11px] text-[#8E8EA0]">Creatine consistency · Private</p>
                     <p className="mt-1 flex items-center gap-2 font-mono text-2xl font-bold tabular-nums text-[#00E5A0]">
@@ -821,11 +821,11 @@ export const NutritionSheet: React.FC<Props> = ({
                           >
                             <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                           </span>
-                          <div className="min-w-0">
-                            <p className={`truncate text-sm font-medium ${checked ? 'text-[#F4F4F6]' : 'text-[#F4F4F6]/85'}`}>
+                          <div className="min-w-0 flex-1">
+                            <p className={`text-sm font-medium leading-snug ${checked ? 'text-[#F4F4F6]' : 'text-[#F4F4F6]/85'}`}>
                               {s.name}
                             </p>
-                            <p className="truncate text-[11px] text-[#8E8EA0]">{s.note}</p>
+                            <p className="text-[11px] leading-snug text-[#8E8EA0]">{s.note}</p>
                           </div>
                         </button>
                         <button
@@ -870,11 +870,11 @@ export const NutritionSheet: React.FC<Props> = ({
                           >
                             <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                           </span>
-                          <div className="min-w-0">
-                            <p className={`truncate text-sm font-medium ${checked ? 'text-[#F4F4F6]' : 'text-[#F4F4F6]/85'}`}>
+                          <div className="min-w-0 flex-1">
+                            <p className={`text-sm font-medium leading-snug ${checked ? 'text-[#F4F4F6]' : 'text-[#F4F4F6]/85'}`}>
                               {s.name}
                             </p>
-                            <p className="truncate text-[11px] text-[#8E8EA0]">{s.note}</p>
+                            <p className="text-[11px] leading-snug text-[#8E8EA0]">{s.note}</p>
                           </div>
                         </button>
                         <button

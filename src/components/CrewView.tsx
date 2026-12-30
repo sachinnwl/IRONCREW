@@ -349,16 +349,16 @@ export const CrewView: React.FC<Props> = ({
           <div className="mt-4 divide-y divide-[#232332]">
             {leaderboard.map((m, idx) => (
               <div key={m.uid} className="flex min-h-[60px] items-center justify-between gap-3 py-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-5 font-mono text-xs tabular-nums text-[#8E8EA0]">{idx + 1}</span>
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span className="w-5 font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">{idx + 1}</span>
                   <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#232332] bg-[#1B1B26] text-sm font-semibold text-[#00E5A0] shrink-0">
                     {m.initial}
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#F4F4F6]">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">
                       {m.name} {m.isCurrentUser ? '· You' : ''}
                     </p>
-                    <p className="text-xs text-[#8E8EA0] font-mono tabular-nums">
+                    <p className="text-xs leading-snug text-[#8E8EA0] font-mono tabular-nums">
                       {m.prCount} PRs · {m.consistency}% active · {m.streak}d streak
                     </p>
                   </div>
@@ -390,9 +390,9 @@ export const CrewView: React.FC<Props> = ({
 
               return (
                 <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#F4F4F6]">{w.title}</p>
-                    <p className="mt-0.5 text-xs text-[#8E8EA0] font-mono tabular-nums">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">{w.title}</p>
+                    <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0] font-mono tabular-nums">
                       {w.authorName} · {w.dateKey} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
                       {w.prCount > 0 ? ` · ${w.prCount} PR` : ''}
                     </p>
@@ -480,17 +480,17 @@ export const CrewView: React.FC<Props> = ({
             className="absolute inset-0 h-full w-full object-cover opacity-25"
           />
           <div className="relative bg-gradient-to-b from-[#14141C]/85 via-[#14141C]/80 to-[#0A0A0F]/95 p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs text-[#8E8EA0]">Completion only · meals &amp; stack stay private</p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs leading-snug text-[#8E8EA0]">Completion only · meals &amp; stack stay private</p>
                 <h3 className="mt-1 text-base font-semibold text-[#F4F4F6]">Daily summary poster</h3>
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#8E8EA0]">
+              <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
                 {[todayLog.waterDone, todayLog.foodDone, todayLog.workoutDone].filter(Boolean).length}/3
               </span>
             </div>
 
-            <div className="mt-4 rounded-xl border border-[#232332] bg-[#0A0A0F]/55 p-3.5">
+            <div className="mt-4 rounded-xl border border-[#232332] bg-[#0A0A0F]/55 p-3 sm:p-3.5">
               <DailyTargetsCard
                 intake={todayIntake}
                 waterTargetMl={settings.waterTargetMl ?? 3500}
@@ -563,11 +563,11 @@ export const CrewView: React.FC<Props> = ({
             <div className="mt-3 divide-y divide-[#232332]">
               {activePosters.map((p) => (
                 <div key={p.id} className="flex min-h-[54px] items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[#F4F4F6]">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-snug text-[#F4F4F6]">
                       {p.authorName} · {p.dateKey}
                     </p>
-                    <p className="font-mono text-xs tabular-nums text-[#8E8EA0]">
+                    <p className="font-mono text-xs leading-snug tabular-nums text-[#8E8EA0]">
                       {formatShortVolume(p.totalVolume, settings.weightUnit)} · {p.streakDay}d · Expires in {getTtlDaysRemaining(p.expiresAtMs)}d
                     </p>
                   </div>

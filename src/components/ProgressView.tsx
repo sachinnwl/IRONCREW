@@ -216,7 +216,7 @@ export const ProgressView: React.FC<Props> = ({
                 aria-label="Select exercise for progression chart"
                 value={selectedExId}
                 onChange={(e) => setSelectedExId(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                className="min-h-[40px] max-w-full truncate rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
               >
                 {uniqueExercises.map((ex) => (
                   <option key={ex.exerciseId} value={ex.exerciseId}>
@@ -288,7 +288,7 @@ export const ProgressView: React.FC<Props> = ({
                     style={{ width: `${(item.bestE1rm / maxMuscle1RM) * 100}%` }}
                   />
                 </div>
-                <p className="mt-1 text-xs text-[#8E8EA0] truncate">
+                <p className="mt-1 text-xs leading-snug text-[#8E8EA0]">
                   {item.topExercise} · {item.workingSets} working sets
                 </p>
               </div>
@@ -340,9 +340,9 @@ export const ProgressView: React.FC<Props> = ({
                 const confirming = confirmDeleteId === w.id;
                 return (
                   <div key={w.id} className="flex min-h-[60px] items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#F4F4F6]">{w.title}</p>
-                      <p className="mt-0.5 text-xs text-[#8E8EA0] font-mono tabular-nums">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold leading-snug text-[#F4F4F6]">{w.title}</p>
+                      <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0] font-mono tabular-nums">
                         {w.dateKey} · {formatTimer(w.durationSec)} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
                         {w.backfilled ? ' · Backfilled' : ''}
                       </p>

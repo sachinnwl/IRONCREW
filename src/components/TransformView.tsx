@@ -312,12 +312,12 @@ export const TransformView: React.FC<Props> = ({
           ) : (
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block text-[11px] text-[#8E8EA0]">Before</label>
                   <select
                     value={beforeId}
                     onChange={(e) => setBeforeId(e.target.value)}
-                    className="min-h-[40px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs text-[#F4F4F6]"
+                    className="min-h-[40px] w-full truncate rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6]"
                   >
                     {photos.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -326,12 +326,12 @@ export const TransformView: React.FC<Props> = ({
                     ))}
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block text-[11px] text-[#8E8EA0]">After</label>
                   <select
                     value={afterId}
                     onChange={(e) => setAfterId(e.target.value)}
-                    className="min-h-[40px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs text-[#F4F4F6]"
+                    className="min-h-[40px] w-full truncate rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6]"
                   >
                     {photos.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -402,7 +402,7 @@ export const TransformView: React.FC<Props> = ({
 
               {/* Delta Strip */}
               {beforePhoto && afterPhoto && (
-                <div className="grid grid-cols-5 gap-2 border-t border-[#232332] pt-4 text-center">
+                <div className="grid grid-cols-5 gap-1.5 sm:gap-2 border-t border-[#232332] pt-4 text-center">
                   {([
                     { key: 'bicep', label: 'Bicep' },
                     { key: 'chest', label: 'Chest' },
@@ -412,9 +412,9 @@ export const TransformView: React.FC<Props> = ({
                   ] as const).map((m) => {
                     const delta = metricDelta(m.key);
                     return (
-                      <div key={m.key}>
-                        <p className="text-[11px] text-[#8E8EA0]">{m.label}</p>
-                        <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                      <div key={m.key} className="min-w-0">
+                        <p className="text-[10px] sm:text-[11px] text-[#8E8EA0]">{m.label}</p>
+                        <p className="mt-0.5 font-mono text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F6]">
                           {afterPhoto.metrics[m.key]}
                         </p>
                         {delta !== null && (
@@ -491,15 +491,15 @@ export const TransformView: React.FC<Props> = ({
                 <img src={p.dataUrl} alt={`${p.milestone} ${p.dateKey}`} className="aspect-[3/4] w-full object-cover" />
                 <div className="p-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="font-mono text-xs font-semibold tabular-nums text-[#F4F4F6]">{p.dateKey}</p>
-                      <p className="text-[11px] text-[#8E8EA0]">{p.milestone} · {p.pose}</p>
+                      <p className="text-[11px] leading-snug text-[#8E8EA0]">{p.milestone} · {p.pose}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => onDeletePhoto(p.id)}
                       aria-label={`Delete ${p.dateKey} frame`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:text-[#F59E0B] cursor-pointer"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8E8EA0] hover:text-[#F59E0B] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

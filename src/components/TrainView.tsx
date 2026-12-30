@@ -433,26 +433,25 @@ export const TrainView: React.FC<Props> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0F] via-[#0A0A0F]/75 to-[#0A0A0F]/45" />
 
         <div className="relative p-5 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#8E8EA0]">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[#8E8EA0]">
             <span>
               {settings.trainingWindow === 'morning' ? 'Morning window' : 'Evening window'}{' '}
               {settings.windowStart}–{settings.windowEnd}
             </span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
             <span className={liveTimersEnabled ? 'text-[#00E5A0] font-medium' : 'text-[#F59E0B] font-medium'}>
               {liveTimersEnabled ? 'Live rest timers on' : backfillMode ? 'Backfill mode · Timers paused' : 'Off-hours · Timers paused'}
             </span>
           </div>
 
           <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <input
                 type="text"
                 aria-label="Workout title"
                 value={activeTitle}
                 onChange={(e) => onChangeTitle(e.target.value)}
                 maxLength={64}
-                className="w-full max-w-md bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6] focus:outline-none border-b border-transparent focus:border-[#00E5A0]"
+                className="w-full bg-transparent text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#F4F4F6] focus:outline-none border-b border-transparent focus:border-[#00E5A0]"
               />
               <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
                 <span className="font-mono text-3xl sm:text-4xl font-semibold tabular-nums tracking-tight text-[#F4F4F6]">
@@ -605,92 +604,127 @@ export const TrainView: React.FC<Props> = ({
                 const workingDone = ex.workingSets.filter((s) => s.completed).length;
                 const ssLabel = supersetLabel(ex.supersetGroup);
 
+                const progressPct =
+                  ex.workingSets.length > 0
+                    ? Math.round((workingDone / ex.workingSets.length) * 100)
+                    : 0;
+
                 return (
                   <article
                     key={ex.id}
-                    className={`rounded-2xl border bg-[#14141C] obsidian-card transition-colors ${
+                    className={`overflow-hidden rounded-2xl border bg-[#14141C] obsidian-card transition-colors ${
                       ex.supersetGroup ? 'border-[#00E5A0]/45' : 'border-[#232332]'
                     }`}
                   >
-                    {/* Card Header */}
-                    <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#8E8EA0]">
-                          <span>{ex.muscleGroup}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {workingDone}/{ex.workingSets.length} working
+                    {/* Whisper-thin top completion progress line */}
+                    <div className="h-[2px] w-full bg-[#232332]/60">
+                      <div
+                        className="h-full bg-[#00E5A0] transition-[width] duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+
+                    {/* Full-width Card Header — zero truncation */}
+                    <div className="px-4 pt-4 pb-3.5 sm:px-5 sm:pt-5 sm:pb-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#8E8EA0]">
+                          <span className="font-mono text-[#00E5A0]/90 tabular-nums">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span aria-hidden="true" className="text-[#232332]">/</span>
+                          <span className="uppercase tracking-wider text-[10px] text-[#8E8EA0]">
+                            {ex.muscleGroup}
                           </span>
                           {ssLabel && (
                             <>
-                              <span aria-hidden="true">·</span>
+                              <span aria-hidden="true" className="text-[#232332]">·</span>
                               <span className="font-semibold text-[#00E5A0]">{ssLabel}</span>
                             </>
                           )}
                         </div>
-                        <h3 className="mt-1 truncate text-lg font-semibold text-[#F4F4F6]">{ex.name}</h3>
-                      </div>
-
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setGuideExercise(ex)}
-                          title="Form cue & history"
-                          aria-label={`Guide for ${ex.name}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] cursor-pointer"
-                        >
-                          <Info className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const targetSet =
-                              ex.workingSets.find((s) => !s.completed) ?? ex.workingSets[0];
-                            setPlateTarget({
-                              exId: ex.id,
-                              exerciseName: ex.name,
-                              initialWeight: targetSet?.weight ?? (settings.weightUnit === 'lb' ? 135 : 60),
-                              setId: targetSet?.id ?? null,
-                            });
-                          }}
-                          title="Barbell plate calculator"
-                          aria-label={`Open plate calculator for ${ex.name}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] cursor-pointer"
-                        >
-                          <Calculator className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleSuperset(idx)}
-                          title="Link superset with next exercise"
-                          aria-label={`Toggle superset for ${ex.name}`}
-                          className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                            ex.supersetGroup
-                              ? 'bg-[#00E5A0]/15 text-[#00E5A0]'
-                              : 'text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6]'
+                        <span
+                          className={`font-mono text-xs tabular-nums shrink-0 ${
+                            workingDone === ex.workingSets.length && ex.workingSets.length > 0
+                              ? 'text-[#00E5A0] font-semibold'
+                              : 'text-[#8E8EA0]'
                           }`}
                         >
-                          <Link2 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSwapTargetId(ex.id)}
-                          title="Swap exercise for occupied equipment"
-                          aria-label={`Swap ${ex.name}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
-                        >
-                          <ArrowLeftRight className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveExercise(ex.id)}
-                          title="Remove exercise"
-                          aria-label={`Remove ${ex.name}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F59E0B] cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          {workingDone}/{ex.workingSets.length} sets
+                        </span>
                       </div>
+
+                      <h3 className="mt-1.5 text-[17px] sm:text-lg font-semibold leading-snug tracking-tight text-[#F4F4F6] text-balance break-words">
+                        {ex.name}
+                      </h3>
+                    </div>
+
+                    {/* Tactile 5-action hairline toolbar */}
+                    <div className="grid grid-cols-5 divide-x divide-[#232332]/70 border-t border-[#232332]/80 bg-[#0A0A0F]/45">
+                      <button
+                        type="button"
+                        onClick={() => setGuideExercise(ex)}
+                        title="Form cue & history"
+                        aria-label={`Guide for ${ex.name}`}
+                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] transition-colors cursor-pointer"
+                      >
+                        <Info className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[10px] font-medium tracking-tight">Guide</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetSet =
+                            ex.workingSets.find((s) => !s.completed) ?? ex.workingSets[0];
+                          setPlateTarget({
+                            exId: ex.id,
+                            exerciseName: ex.name,
+                            initialWeight: targetSet?.weight ?? (settings.weightUnit === 'lb' ? 135 : 60),
+                            setId: targetSet?.id ?? null,
+                          });
+                        }}
+                        title="Barbell plate calculator"
+                        aria-label={`Open plate calculator for ${ex.name}`}
+                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#00E5A0] transition-colors cursor-pointer"
+                      >
+                        <Calculator className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[10px] font-medium tracking-tight">Plates</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleSuperset(idx)}
+                        title="Link superset with next exercise"
+                        aria-label={`Toggle superset for ${ex.name}`}
+                        className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                          ex.supersetGroup
+                            ? 'bg-[#00E5A0]/12 text-[#00E5A0]'
+                            : 'text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6]'
+                        }`}
+                      >
+                        <Link2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[10px] font-medium tracking-tight">
+                          {ex.supersetGroup ? 'Linked' : 'Superset'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSwapTargetId(ex.id)}
+                        title="Swap exercise for occupied equipment"
+                        aria-label={`Swap ${ex.name}`}
+                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] transition-colors cursor-pointer"
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[10px] font-medium tracking-tight">Swap</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExercise(ex.id)}
+                        title="Remove exercise"
+                        aria-label={`Remove ${ex.name}`}
+                        className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F59E0B] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[10px] font-medium tracking-tight">Remove</span>
+                      </button>
                     </div>
 
                     {/* Separated Warm-up / Cool-down Sub-tracker */}
@@ -700,14 +734,20 @@ export const TrainView: React.FC<Props> = ({
                         onClick={() =>
                           setExpandedPrep((prev) => ({ ...prev, [ex.id]: !prev[ex.id] }))
                         }
-                        className="flex min-h-[44px] w-full items-center justify-between text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                        className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
                       >
-                        <span>Warm-up &amp; cool-down ({prepCount}) · Excluded from volume</span>
-                        {prepOpen ? (
-                          <ChevronUp className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 shrink-0" />
-                        )}
+                        <span className="min-w-0 leading-snug">
+                          Warm-up &amp; cool-down ({prepCount})
+                          <span className="ml-1.5 hidden sm:inline text-[#8E8EA0]/70">· Excluded from volume</span>
+                        </span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] text-[#8E8EA0]/70 sm:hidden">Excluded</span>
+                          {prepOpen ? (
+                            <ChevronUp className="h-4 w-4 shrink-0" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 shrink-0" />
+                          )}
+                        </span>
                       </button>
 
                       {prepOpen && (
@@ -838,15 +878,15 @@ export const TrainView: React.FC<Props> = ({
                 className="flex flex-col justify-between rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
-                    <span className="truncate">{rt.focus}</span>
+                  <div className="flex items-start justify-between gap-2 text-xs text-[#8E8EA0]">
+                    <span className="min-w-0 leading-snug">{rt.focus}</span>
                     <span className="font-mono tabular-nums shrink-0">{rt.cloneCount} clones</span>
                   </div>
-                  <h3 className="mt-1.5 text-lg font-semibold text-[#F4F4F6]">{rt.name}</h3>
+                  <h3 className="mt-1.5 text-lg font-semibold leading-snug text-[#F4F4F6]">{rt.name}</h3>
                   <ul className="mt-4 divide-y divide-[#232332] border-t border-[#232332]">
                     {rt.exercises.map((ex, i) => (
-                      <li key={`${rt.id}-${i}`} className="flex items-center justify-between gap-2 py-2.5 text-sm">
-                        <span className="truncate text-[#F4F4F6]">{ex.name}</span>
+                      <li key={`${rt.id}-${i}`} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
+                        <span className="min-w-0 leading-snug text-[#F4F4F6]">{ex.name}</span>
                         <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
                           {ex.workingCount}×{ex.defaultReps}
                         </span>
@@ -942,17 +982,20 @@ export const TrainView: React.FC<Props> = ({
       {/* Exercise Swap Sheet */}
       {swapExercise && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+          <div className="w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
-            <div className="flex items-center justify-between gap-3">
-              <div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <h3 className="text-base font-semibold text-[#F4F4F6]">Swap exercise</h3>
-                <p className="text-xs text-[#8E8EA0]">Equipment busy? Replace {swapExercise.name}</p>
+                <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0]">
+                  Equipment busy? Replace {swapExercise.name}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSwapTargetId(null)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                aria-label="Close swap dialog"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -963,11 +1006,11 @@ export const TrainView: React.FC<Props> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => handleSwapExercise(opt.id)}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-2 text-left hover:bg-[#1B1B26] rounded-xl px-2 transition-colors cursor-pointer"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-2.5 text-left hover:bg-[#1B1B26] rounded-xl px-2 transition-colors cursor-pointer"
                 >
-                  <div>
-                    <p className="text-sm font-medium text-[#F4F4F6]">{opt.name}</p>
-                    <p className="text-xs text-[#8E8EA0]">{opt.muscleGroup} · {opt.equipment}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-snug text-[#F4F4F6]">{opt.name}</p>
+                    <p className="mt-0.5 text-xs text-[#8E8EA0]">{opt.muscleGroup} · {opt.equipment}</p>
                   </div>
                   <ArrowLeftRight className="h-4 w-4 shrink-0 text-[#00E5A0]" />
                 </button>
@@ -984,19 +1027,20 @@ export const TrainView: React.FC<Props> = ({
         const smartSec = getSmartRestSeconds(meta, settings.restSeconds, settings.smartRestEnabled !== false);
         return (
           <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in space-y-4">
+            <div className="w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in space-y-4">
               <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs text-[#00E5A0]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs leading-snug text-[#00E5A0]">
                     {meta?.muscleGroup ?? guideExercise.muscleGroup} · {meta?.equipment ?? 'Gym'} · {meta?.mechanics ?? 'compound'}
                   </p>
-                  <h3 className="mt-1 text-lg font-bold text-[#F4F4F6]">{guideExercise.name}</h3>
+                  <h3 className="mt-1 text-lg font-bold leading-snug text-[#F4F4F6]">{guideExercise.name}</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setGuideExercise(null)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                  aria-label="Close exercise guide"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1043,13 +1087,13 @@ export const TrainView: React.FC<Props> = ({
           <div className="w-full max-w-xl max-h-[86dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 animate-sheet-in">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3 className="text-base font-semibold text-[#F4F4F6]">Exercise Library</h3>
                 <p className="text-xs text-[#8E8EA0] font-mono tabular-nums">
                   {fullCatalog.length} movements · Gym &amp; bodyweight offline
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowCustomExForm((v) => !v)}
@@ -1061,7 +1105,8 @@ export const TrainView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddExercise(false)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                  aria-label="Close exercise library"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1180,11 +1225,10 @@ export const TrainView: React.FC<Props> = ({
                     onClick={() => handleAddExercise(item.id)}
                     className="flex min-h-[58px] w-full items-center justify-between gap-3 px-2 py-2 text-left hover:bg-[#1B1B26] rounded-xl transition-colors cursor-pointer"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-[#F4F4F6]">{item.name}</p>
-                      <p className="truncate text-xs text-[#8E8EA0]">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium leading-snug text-[#F4F4F6]">{item.name}</p>
+                      <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0]">
                         {item.muscleGroup} · {item.equipment}
-                        {item.cue ? ` — ${item.cue}` : ''}
                       </p>
                     </div>
                     <Plus className="h-4 w-4 shrink-0 text-[#00E5A0]" />
@@ -1299,18 +1343,18 @@ const SetRow: React.FC<SetRowProps> = ({
         set.completed ? 'bg-[#00E5A0]/8' : subtle ? 'bg-[#0A0A0F]/60' : 'bg-[#0A0A0F]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="w-7 text-center font-mono text-xs font-medium tabular-nums text-[#8E8EA0] shrink-0">
+      <div className="flex items-center justify-between gap-1 sm:gap-2">
+        <span className="w-6 text-center font-mono text-xs font-medium tabular-nums text-[#8E8EA0] shrink-0">
           {indexLabel}
         </span>
 
         {/* Weight Stepper */}
-        <div className="flex items-center gap-0.5 min-w-0">
+        <div className="flex items-center min-w-0">
           <button
             type="button"
             onClick={() => onChange({ weight: Math.max(0, Math.round((set.weight - stepWeight) * 10) / 10) })}
             aria-label="Decrease weight"
-            className="inline-flex h-10 w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -1321,25 +1365,25 @@ const SetRow: React.FC<SetRowProps> = ({
             aria-label="Weight"
             value={set.weight}
             onChange={(e) => onChange({ weight: Math.max(0, Number(e.target.value) || 0) })}
-            className="w-12 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
+            className="w-11 sm:w-12 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => onChange({ weight: Math.round((set.weight + stepWeight) * 10) / 10 })}
             aria-label="Increase weight"
-            className="inline-flex h-10 w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-8 sm:w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
         </div>
 
         {/* Reps Stepper */}
-        <div className="flex items-center gap-0.5 min-w-0">
+        <div className="flex items-center min-w-0">
           <button
             type="button"
             onClick={() => onChange({ reps: Math.max(0, set.reps - 1) })}
             aria-label="Decrease reps"
-            className="inline-flex h-10 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-7 sm:w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -1349,13 +1393,13 @@ const SetRow: React.FC<SetRowProps> = ({
             aria-label="Reps"
             value={set.reps}
             onChange={(e) => onChange({ reps: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-            className="w-9 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
+            className="w-8 sm:w-9 bg-transparent text-center font-mono text-sm font-semibold tabular-nums text-[#F4F4F6] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => onChange({ reps: set.reps + 1 })}
             aria-label="Increase reps"
-            className="inline-flex h-10 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-7 sm:w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>

@@ -43,21 +43,21 @@ export const PlateCalculatorModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#2B2B3D] sm:hidden" />
 
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold text-[#F4F4F6]">Plate calculator</h2>
             {exerciseName && (
-              <p className="mt-0.5 text-xs text-[#8E8EA0] truncate">{exerciseName}</p>
+              <p className="mt-0.5 text-xs leading-snug text-[#8E8EA0]">{exerciseName}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close plate calculator"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
