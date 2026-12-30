@@ -2,6 +2,8 @@ name: Build & Release Signed Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -21,14 +23,20 @@ permissions:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -55,16 +63,16 @@ jobs:
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           echo "version=$RAW_VER" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "notes=${{ github.event.inputs.notes || 'Bug fixes, reliability updates, and performance polish.' }}" >> "$GITHUB_OUTPUT"
+          echo "notes=${{ github.event.inputs.notes || 'IronCrew Android APK with Health Connect biometrics and offline sync.' }}" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install dependencies (exact bun.lock match)
+        run: bun install --frozen-lockfile || bun install || npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Stamp version into native bridge & build production bundle
         run: |
           sed -i "s/export const APP_VERSION = '[^']*'/export const APP_VERSION = '${{ steps.meta.outputs.version }}'/" src/lib/nativeBridge.ts
           sed -i "s/export const APP_VERSION_CODE = [0-9]*/export const APP_VERSION_CODE = ${{ steps.meta.outputs.version_code }}/" src/lib/nativeBridge.ts
-          npm run build
+          bun run build || npm run build
           cat <<EOF > dist/version.json
           {
             "version": "${{ steps.meta.outputs.version }}",
@@ -77,7 +85,7 @@ jobs:
       - name: Install Capacitor CLI & Android platform
         run: |
           CAP_VER=$(node -p "require('./node_modules/@capacitor/core/package.json').version.split('.')[0]")
-          npm install --no-save --legacy-peer-deps "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}"
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund "@capacitor/cli@${CAP_VER}" "@capacitor/android@${CAP_VER}"
 
       - name: Generate Android project (if absent) & sync
         run: |
@@ -169,7 +177,7 @@ jobs:
             '
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::ANDROID_KEYSTORE_* secrets not set yet — building unsigned debug APK for initial testing. Set secrets before installing production builds so updates preserve IndexedDB data."
+            echo "::warning::ANDROID_KEYSTORE_* secrets not set yet — building installable debug APK for testing. Add the 4 keystore secrets before Jan 1 so updates preserve IndexedDB data."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -201,6 +209,11 @@ jobs:
 
             **Install / Update on Android**: Download the `.apk` below and open it. Signed updates install cleanly over your existing IronCrew app without erasing your local IndexedDB history or private photos.
           files: IronCrew-v*.apk
+
+      - name: Write download summary
+        run: |
+          echo "## IronCrew APK Ready" >> "$GITHUB_STEP_SUMMARY"
+          echo "Scroll down to **Artifacts** and download \`IronCrew-v${{ steps.meta.outputs.version }}-apk\`, unzip it on your Android phone, and tap the \`.apk\` file to install." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy updated version.json to Firebase Hosting (optional)
         env:

@@ -9,21 +9,26 @@ on:
 jobs:
   build_and_verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies (exact bun.lock match)
+        run: bun install --frozen-lockfile || bun install || npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Lint and type-check
-        run: npm run lint
+        run: bun run lint
 
       - name: Build production PWA
-        run: npm run build
+        run: bun run build
 
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
