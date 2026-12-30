@@ -1,14 +1,12 @@
 {
-  "version": "1.2.0",
-  "versionCode": 10200,
+  "version": "1.2.1",
+  "versionCode": 10201,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock.",
+  "notes": "Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header.",
   "highlights": [
-    "Expanded database to 350+ offline exercises with 102 Arms variations including Single-Arm Tricep Pushdown",
-    "Smoked obsidian-glass workout swipe deck with Deck / List toggle, completion stamp & auto-advance",
-    "Reworked interactive app introduction tutorial matching the latest deck, Recovery & daily rings",
-    "Redesigned Recovery hub with hero readiness score and Overview, Body & Trends tabs",
-    "Streamlined Progress (Overview, Strength, History with search) and Crew (Leaderboard, Milestones)",
-    "Honest 3-main-meal requirement (Breakfast, Lunch, Dinner) with automatic midnight past-day lock"
+    "Fixed native Android Google Sign-In by registering the Firebase Authentication plugin and Credential Manager config",
+    "Full obsidian-glass Routine Editor: rename, edit focus, adjust sets, reps & target weights, reorder, and add/remove from 350+ lifts",
+    "Safe routine deletion with a dedicated obsidian-glass confirmation prompt",
+    "Simplified Preferences header displaying just IronCrew and the current version"
   ]
 }

@@ -111,7 +111,7 @@ export const SettingsModal: React.FC<Props> = ({
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
             <p className="text-[11px] font-mono text-[#8E8EA0]">
-              IronCrew v{APP_VERSION} {native ? '· Android APK' : '· Web'}
+              IronCrew v{APP_VERSION}
             </p>
           </div>
           <button

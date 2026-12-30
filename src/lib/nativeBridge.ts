@@ -9,15 +9,13 @@ const AUDIT_NOTIFICATION_ID = 1002;
 const REST_CHANNEL_ID = 'ironcrew-rest-alerts';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit';
 
-export const APP_VERSION = '1.2.0';
-export const APP_VERSION_CODE = 10200;
+export const APP_VERSION = '1.2.1';
+export const APP_VERSION_CODE = 10201;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Expanded database to 350+ offline exercises with 102 Arms variations including Single-Arm Tricep Pushdown',
-  'Smoked obsidian-glass workout swipe deck with Deck / List toggle, completion stamp & auto-advance',
-  'Reworked interactive app introduction tutorial matching the latest deck, Recovery & daily rings',
-  'Redesigned Recovery hub with hero readiness score and Overview, Body & Trends tabs',
-  'Streamlined Progress (Overview, Strength, History with search) and Crew (Leaderboard, Milestones)',
-  'Honest 3-main-meal requirement (Breakfast, Lunch, Dinner) with automatic midnight past-day lock',
+  'Fixed native Android Google Sign-In by registering the Firebase Authentication plugin and Credential Manager config',
+  'Full obsidian-glass Routine Editor: rename, edit focus, adjust sets, reps & target weights, reorder, and add/remove from 350+ lifts',
+  'Safe routine deletion with a dedicated obsidian-glass confirmation prompt',
+  'Simplified Preferences header displaying just IronCrew and the current version',
 ];
 
 export function isNativeAndroid(): boolean {

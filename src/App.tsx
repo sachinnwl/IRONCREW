@@ -47,6 +47,7 @@ import {
 } from './lib/analytics';
 import {
   createCrewInCloud,
+  deleteRoutineFromCloud,
   deleteWorkoutFromCloud,
   fetchMyCrew,
   fetchUserProfile,
@@ -59,6 +60,7 @@ import {
   saveWorkoutToCloud,
   subscribeCrewData,
   toggleReactionInCloud,
+  updateRoutineInCloud,
   upsertUserProfile,
 } from './lib/crewService';
 import { auth, testFirestoreConnection } from './lib/firebase';
@@ -1308,6 +1310,51 @@ export default function App() {
     notify(`Loaded ${routine.name}`, 'info');
   };
 
+  const handleUpdateRoutine = async (updated: RoutineTemplate, saveAsCopy: boolean) => {
+    if (saveAsCopy) {
+      const copy: RoutineTemplate = {
+        ...updated,
+        id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        authorId: currentUid,
+        authorName: settings.displayName,
+        cloneCount: 0,
+        updatedAtMs: Date.now(),
+      };
+      setRoutines((prev) => [copy, ...prev]);
+      if (fbUser && crew) {
+        try {
+          await saveRoutineToCloud(crew.id, copy);
+        } catch {
+          // Keep local copy
+        }
+      }
+      notify(`Saved editable copy "${copy.name}"`, 'success');
+      return;
+    }
+
+    setRoutines((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    if (fbUser && crew && updated.authorId === currentUid) {
+      try {
+        await updateRoutineInCloud(crew.id, updated);
+      } catch {
+        // Keep local update if offline or starter template not yet in cloud
+      }
+    }
+    notify(`Updated "${updated.name}"`, 'success');
+  };
+
+  const handleDeleteRoutine = async (routine: RoutineTemplate) => {
+    setRoutines((prev) => prev.filter((r) => r.id !== routine.id));
+    if (fbUser && crew && (routine.authorId === currentUid || crew.ownerId === fbUser.uid)) {
+      try {
+        await deleteRoutineFromCloud(crew.id, routine.id);
+      } catch {
+        // Keep local removal if offline or local-only starter template
+      }
+    }
+    notify(`Deleted "${routine.name}"`, 'info');
+  };
+
   const handleReact = async (targetId: string, kind: ReactionKind) => {
     const deterministicId = makeReactionId(targetId, currentUid, kind);
     const alreadyReacted = reactions.some(
@@ -1760,6 +1807,10 @@ export default function App() {
             onStartRoutine={handleStartRoutine}
             onSaveAsRoutine={handleSaveAsRoutine}
             onCloneRoutine={handleCloneRoutine}
+            onUpdateRoutine={handleUpdateRoutine}
+            onDeleteRoutine={handleDeleteRoutine}
+            inCrew={Boolean(fbUser && crew)}
+            isCrewOwner={Boolean(fbUser && crew && crew.ownerId === fbUser.uid)}
             restRemainingSec={restRemainingSec}
             restTotalSec={restTotalSec}
             onAdjustRest={(delta) =>

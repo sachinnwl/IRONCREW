@@ -4,4 +4,5 @@
     <string name="title_activity_main">IronCrew</string>
     <string name="package_name">app.ironcrew.tracker</string>
     <string name="custom_url_scheme">app.ironcrew.tracker</string>
+    <string name="default_web_client_id" translatable="false">248347150239-s7mm4l5h4qra7hg9snh14hsslksoauce.apps.googleusercontent.com</string>
 </resources>

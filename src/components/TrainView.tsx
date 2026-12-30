@@ -16,6 +16,7 @@ import {
   Link2,
   Minus,
   Pause,
+  Pencil,
   Play,
   Plus,
   SkipForward,
@@ -51,6 +52,7 @@ import {
 import { triggerHaptic } from '../lib/feedback';
 import { decodeRoutineConfig, encodeRoutineConfig } from '../lib/routineShare';
 import { PlateCalculatorModal } from './PlateCalculatorModal';
+import { RoutineEditorModal } from './RoutineEditorModal';
 import heroPlatesImg from '../assets/images/ironcrew_hero_plates_1798554705232.jpg';
 
 interface Props {
@@ -70,6 +72,10 @@ interface Props {
   onStartRoutine: (routine: RoutineTemplate) => void;
   onSaveAsRoutine: (name: string, focus: string) => void;
   onCloneRoutine: (routine: RoutineTemplate) => void;
+  onUpdateRoutine: (updated: RoutineTemplate, saveAsCopy: boolean) => Promise<void> | void;
+  onDeleteRoutine: (routine: RoutineTemplate) => Promise<void> | void;
+  inCrew: boolean;
+  isCrewOwner: boolean;
   restRemainingSec: number | null;
   restTotalSec: number;
   onAdjustRest: (deltaSec: number) => void;
@@ -109,6 +115,10 @@ export const TrainView: React.FC<Props> = ({
   onStartRoutine,
   onSaveAsRoutine,
   onCloneRoutine,
+  onUpdateRoutine,
+  onDeleteRoutine,
+  inCrew,
+  isCrewOwner,
   restRemainingSec,
   restTotalSec,
   onAdjustRest,
@@ -154,6 +164,9 @@ export const TrainView: React.FC<Props> = ({
   const [newRoutineFocus, setNewRoutineFocus] = useState('');
   const [importCode, setImportCode] = useState('');
   const [showImport, setShowImport] = useState(false);
+  const [editingRoutine, setEditingRoutine] = useState<RoutineTemplate | null>(null);
+  const [deleteRoutineTarget, setDeleteRoutineTarget] = useState<RoutineTemplate | null>(null);
+  const [deletingRoutine, setDeletingRoutine] = useState(false);
 
   const [viewMode, setViewMode] = useState<'deck' | 'list'>(() => {
     try {
@@ -260,7 +273,15 @@ export const TrainView: React.FC<Props> = ({
     const handleKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (swapTargetId || guideExercise || plateTarget || showAddExercise || showSaveRoutine) return;
+      if (
+        swapTargetId ||
+        guideExercise ||
+        plateTarget ||
+        showAddExercise ||
+        showSaveRoutine ||
+        editingRoutine ||
+        deleteRoutineTarget
+      ) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         jumpToCard(activeIndex + 1);
@@ -271,7 +292,20 @@ export const TrainView: React.FC<Props> = ({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [viewMode, subTab, sessionExercises.length, activeIndex, jumpToCard, swapTargetId, guideExercise, plateTarget, showAddExercise, showSaveRoutine]);
+  }, [
+    viewMode,
+    subTab,
+    sessionExercises.length,
+    activeIndex,
+    jumpToCard,
+    swapTargetId,
+    guideExercise,
+    plateTarget,
+    showAddExercise,
+    showSaveRoutine,
+    editingRoutine,
+    deleteRoutineTarget,
+  ]);
 
   const handleDeckScroll = () => {
     if (programmaticScrollRef.current) return;
@@ -1330,7 +1364,7 @@ export const TrainView: React.FC<Props> = ({
                       onStartRoutine(rt);
                       setSubTab('session');
                     }}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00E5A0] px-4 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Load</span>
@@ -1338,10 +1372,35 @@ export const TrainView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleCopyRoutineCode(rt)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#232332] px-3.5 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+                    aria-label={`Share ${rt.name}`}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#232332] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Copy className="h-3.5 w-3.5" />
                     <span>Share</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setEditingRoutine(rt);
+                    }}
+                    aria-label={`Edit ${rt.name}`}
+                    title="Edit routine"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#C4C4D2] hover:border-[#00E5A0]/50 hover:text-[#00E5A0] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setDeleteRoutineTarget(rt);
+                    }}
+                    aria-label={`Delete ${rt.name}`}
+                    title="Delete routine"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#8E8EA0] hover:border-[#F43F5E]/50 hover:text-[#FB7185] hover:bg-[#F43F5E]/10 shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               </article>
@@ -1712,6 +1771,84 @@ export const TrainView: React.FC<Props> = ({
                 className="min-h-[44px] flex-1 rounded-xl bg-[#00E5A0] text-sm font-semibold text-[#0A0A0F] cursor-pointer"
               >
                 Save routine
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Routine Editor Modal */}
+      <RoutineEditorModal
+        open={Boolean(editingRoutine)}
+        routine={editingRoutine}
+        weightUnit={settings.weightUnit}
+        isCopyFallback={Boolean(
+          editingRoutine && inCrew && editingRoutine.authorId !== currentUid,
+        )}
+        onClose={() => setEditingRoutine(null)}
+        onSave={async (updated, saveAsCopy) => {
+          setEditingRoutine(null);
+          await onUpdateRoutine(updated, saveAsCopy);
+        }}
+      />
+
+      {/* Delete Routine Confirmation Modal */}
+      {deleteRoutineTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete routine confirmation"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#232332] bg-[#14141C] obsidian-glass-card p-6 pb-safe sm:pb-6 space-y-5 animate-sheet-in">
+            <div className="mx-auto h-1 w-10 rounded-full bg-[#2A2A3B] sm:hidden" />
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#F43F5E]/35 bg-[#F43F5E]/12 text-[#FB7185]">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-lg font-semibold tracking-tight text-[#F4F4F6]">
+                  Delete routine?
+                </h3>
+                <p className="mt-1 text-sm leading-relaxed text-[#C4C4D2]">
+                  Remove <span className="font-semibold text-[#F4F4F6]">{deleteRoutineTarget.name}</span> ({deleteRoutineTarget.exercises.length}{' '}
+                  {deleteRoutineTarget.exercises.length === 1 ? 'exercise' : 'exercises'}) from your routines.
+                </p>
+                {inCrew &&
+                  (deleteRoutineTarget.authorId === currentUid || isCrewOwner) && (
+                    <p className="mt-1.5 text-xs text-[#8E8EA0]">
+                      This also removes the routine from your synced crew library.
+                    </p>
+                  )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={deletingRoutine}
+                onClick={() => setDeleteRoutineTarget(null)}
+                className="min-h-[46px] flex-1 rounded-xl border border-[#232332] bg-[#0A0A0F] text-sm font-medium text-[#C4C4D2] hover:text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingRoutine}
+                onClick={async () => {
+                  const target = deleteRoutineTarget;
+                  setDeletingRoutine(true);
+                  triggerHaptic(18);
+                  try {
+                    await onDeleteRoutine(target);
+                  } finally {
+                    setDeletingRoutine(false);
+                    setDeleteRoutineTarget(null);
+                  }
+                }}
+                className="min-h-[46px] flex-1 rounded-xl bg-[#E11D48] text-sm font-semibold text-white hover:bg-[#F43F5E] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {deletingRoutine ? 'Deleting...' : 'Delete routine'}
               </button>
             </div>
           </div>

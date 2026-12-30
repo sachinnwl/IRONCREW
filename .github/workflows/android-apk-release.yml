@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.2.0)'
+        description: 'Release version (e.g. 1.2.1)'
         required: false
-        default: '1.2.0'
+        default: '1.2.1'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock.'
+        default: 'Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.2.0}"
+          RAW_VER="${RAW_VER:-1.2.1}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.2.0}"
+          RAW_VER="${RAW_VER:-1.2.1}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-0}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-1}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Expanded to 350+ offline exercises (102 Arms incl. Single-Arm Tricep Pushdown), smoked obsidian-glass swipe deck with auto-advance, reworked interactive tutorial, Recovery Overview/Body/Trends, streamlined Progress & Crew tabs, and 3-main-meal rings with midnight lock."
+            NOTES="Fixed native Android Google Sign-In, added full obsidian-glass Routine Editor with delete confirmation, and simplified the Preferences header."
           fi
           {
             echo "version=$RAW_VER"
@@ -149,9 +149,9 @@ jobs:
         run: |
           run_cap() {
             if [ -x "./node_modules/.bin/cap" ]; then
-              ./node_modules/.bin/cap "$@" || bun run --bun ./node_modules/.bin/cap "$@"
+              ./node_modules/.bin/cap "$@"
             else
-              bunx --bun cap "$@"
+              node ./node_modules/@capacitor/cli/bin/capacitor "$@"
             fi
           }
           if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
@@ -162,6 +162,39 @@ jobs:
             run_cap add android
           fi
           run_cap sync android
+          node -e '
+            const fs = require("fs");
+            const pluginsPath = "android/app/src/main/assets/capacitor.plugins.json";
+            const plugins = JSON.parse(fs.readFileSync(pluginsPath, "utf8"));
+            const hasAuth = plugins.some((p) => p.pkg === "@capacitor-firebase/authentication" && String(p.classpath).includes("FirebaseAuthenticationPlugin"));
+            if (!hasAuth) {
+              plugins.push({
+                pkg: "@capacitor-firebase/authentication",
+                classpath: "io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin"
+              });
+              fs.writeFileSync(pluginsPath, JSON.stringify(plugins, null, 2) + "\n");
+              console.log("::notice::Added missing FirebaseAuthenticationPlugin to capacitor.plugins.json");
+            }
+            console.log("Registered Capacitor plugins:", plugins.map((p) => p.pkg).join(", "));
+
+            const settingsPath = "android/capacitor.settings.gradle";
+            let settings = fs.readFileSync(settingsPath, "utf8");
+            if (!settings.includes("capacitor-firebase-authentication")) {
+              settings += "\ninclude \x27:capacitor-firebase-authentication\x27\nproject(\x27:capacitor-firebase-authentication\x27).projectDir = new File(\x27../node_modules/@capacitor-firebase/authentication/android\x27)\n";
+              fs.writeFileSync(settingsPath, settings);
+            }
+
+            const capBuildPath = "android/app/capacitor.build.gradle";
+            let capBuild = fs.readFileSync(capBuildPath, "utf8");
+            if (!capBuild.includes("capacitor-firebase-authentication")) {
+              capBuild = capBuild.replace(/dependencies\s*\{/, "dependencies {\n    implementation project(\x27:capacitor-firebase-authentication\x27)");
+              fs.writeFileSync(capBuildPath, capBuild);
+            }
+
+            const capCfgAssetPath = "android/app/src/main/assets/capacitor.config.json";
+            const rootCapCfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            fs.writeFileSync(capCfgAssetPath, JSON.stringify(rootCapCfg, null, 2) + "\n");
+          '
 
       - name: Inject Health Connect permissions, ProGuard rules & launcher icons
         env:
@@ -337,13 +370,57 @@ jobs:
             cp -f public/pwa-512x512.png android/app/src/main/res/drawable/ic_stat_ironcrew.png || true
           fi
           # Ensure minSdkVersion >= 26 for Health Connect and enable Google Sign-In dependencies
-          if [ -f "android/variables.gradle" ]; then
-            sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
-            if ! grep -q "rgcfaIncludeGoogle" android/variables.gradle; then
-              sed -i 's/^}/    rgcfaIncludeGoogle = true\n}/' android/variables.gradle
-            fi
-            cat android/variables.gradle
-          fi
+          node -e '
+            const fs = require("fs");
+            const varsPath = "android/variables.gradle";
+            if (!fs.existsSync(varsPath)) {
+              console.error("::error::Missing android/variables.gradle");
+              process.exit(1);
+            }
+            let vars = fs.readFileSync(varsPath, "utf8");
+            vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
+            if (/rgcfaIncludeGoogle\s*=/.test(vars)) {
+              vars = vars.replace(/rgcfaIncludeGoogle\s*=\s*(true|false)/, "rgcfaIncludeGoogle = true");
+            } else {
+              vars = vars.replace(/\}\s*$/, "    rgcfaIncludeGoogle = true\n}\n");
+            }
+            fs.writeFileSync(varsPath, vars);
+            console.log(vars);
+
+            // Hard verification: fail immediately if native Google Sign-In wiring is incomplete
+            const plugins = JSON.parse(fs.readFileSync("android/app/src/main/assets/capacitor.plugins.json", "utf8"));
+            if (!plugins.some((p) => String(p.classpath).includes("FirebaseAuthenticationPlugin"))) {
+              console.error("::error::FirebaseAuthenticationPlugin missing from capacitor.plugins.json");
+              process.exit(1);
+            }
+            const settings = fs.readFileSync("android/capacitor.settings.gradle", "utf8");
+            if (!settings.includes("capacitor-firebase-authentication")) {
+              console.error("::error::capacitor-firebase-authentication missing from capacitor.settings.gradle");
+              process.exit(1);
+            }
+            const capBuild = fs.readFileSync("android/app/capacitor.build.gradle", "utf8");
+            if (!capBuild.includes("capacitor-firebase-authentication")) {
+              console.error("::error::capacitor-firebase-authentication missing from app/capacitor.build.gradle");
+              process.exit(1);
+            }
+            const capCfgAsset = fs.readFileSync("android/app/src/main/assets/capacitor.config.json", "utf8");
+            if (!capCfgAsset.includes("FirebaseAuthentication")) {
+              console.error("::error::FirebaseAuthentication section missing from assets/capacitor.config.json");
+              process.exit(1);
+            }
+            const gsPath = "android/app/google-services.json";
+            if (!fs.existsSync(gsPath)) {
+              console.error("::error::android/app/google-services.json missing");
+              process.exit(1);
+            }
+            JSON.parse(fs.readFileSync(gsPath, "utf8"));
+            const stringsXml = fs.readFileSync("android/app/src/main/res/values/strings.xml", "utf8");
+            if (!stringsXml.includes("default_web_client_id")) {
+              console.error("::error::default_web_client_id missing from strings.xml");
+              process.exit(1);
+            }
+            console.log("Verified native Google Sign-In plugin, Google Services JSON, client ID, and rgcfaIncludeGoogle=true.");
+          '
           # Write local.properties so Gradle always finds the preinstalled Android SDK
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 

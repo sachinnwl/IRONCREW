@@ -316,6 +316,35 @@ export async function incrementRoutineClone(crewId: string, routineId: string): 
   }
 }
 
+export async function updateRoutineInCloud(
+  crewId: string,
+  routine: RoutineTemplate,
+): Promise<void> {
+  const path = `crews/${crewId}/routines/${routine.id}`;
+  try {
+    await updateDoc(doc(db, 'crews', crewId, 'routines', routine.id), {
+      name: routine.name.slice(0, 64),
+      focus: routine.focus.slice(0, 48),
+      exercises: routine.exercises.slice(0, 20),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRoutineFromCloud(
+  crewId: string,
+  routineId: string,
+): Promise<void> {
+  const path = `crews/${crewId}/routines/${routineId}`;
+  try {
+    await deleteDoc(doc(db, 'crews', crewId, 'routines', routineId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export async function fetchCrewRoutines(crewId: string): Promise<RoutineTemplate[]> {
   const path = `crews/${crewId}/routines`;
   try {
