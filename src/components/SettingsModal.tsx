@@ -606,6 +606,8 @@ export const SettingsModal: React.FC<Props> = ({
                         setUpdateFeedback('Up to date');
                       } else if (res.status === 'offline') {
                         setUpdateFeedback('Offline');
+                      } else if (res.status === 'unconfigured') {
+                        setUpdateFeedback('Update feed not published yet');
                       } else {
                         setUpdateFeedback('Check failed');
                       }

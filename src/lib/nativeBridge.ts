@@ -246,47 +246,120 @@ export type UpdateCheckResult =
   | { status: 'update'; update: RemoteVersionInfo }
   | { status: 'up-to-date' }
   | { status: 'offline' }
+  | { status: 'unconfigured' }
   | { status: 'error' };
 
-const REMOTE_VERSION_URL = 'https://arcane-reality-b3zd3.web.app/version.json';
+const GITHUB_RAW_VERSION_URL =
+  'https://raw.githubusercontent.com/sachinnwl/IRONCREW/main/public/version.json';
+const GITHUB_RELEASES_LATEST_URL =
+  'https://api.github.com/repos/sachinnwl/IRONCREW/releases/latest';
+const GITHUB_RELEASES_PAGE_URL =
+  'https://github.com/sachinnwl/IRONCREW/releases/latest';
+
+function parseVersionCode(version: string): number {
+  const parts = version
+    .replace(/^v/i, '')
+    .split('.')
+    .map((p) => Number.parseInt(p, 10));
+  if (parts.length === 0 || Number.isNaN(parts[0])) return 0;
+  const [major = 0, minor = 0, patch = 0] = parts;
+  return major * 10000 + minor * 100 + patch;
+}
 
 /**
- * Fetches Firebase-hosted version.json (safe even when the GitHub repository is private).
- * Returns structured status so both automatic launch checks and manual Preferences checks
- * give clear feedback.
+ * Checks the public GitHub Releases API (prefers direct APK download link + exact published
+ * release tag) and raw `public/version.json` on `main` (zero API rate limits, zero keys,
+ * 100% free forever).
  */
 export async function checkForApkUpdateDetailed(): Promise<UpdateCheckResult> {
   if (!navigator.onLine) return { status: 'offline' };
+  let sawNotFound = false;
+
+  // 1. Check published GitHub Release first so the user only sees an update once the APK is actually built & attached.
   try {
-    const res = await fetch(`${REMOTE_VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return { status: 'error' };
-    const data = (await res.json()) as Partial<RemoteVersionInfo>;
-    if (
-      typeof data.versionCode === 'number' &&
-      data.versionCode > APP_VERSION_CODE &&
-      typeof data.version === 'string' &&
-      typeof data.releaseUrl === 'string'
-    ) {
-      return {
-        status: 'update',
-        update: {
-          version: data.version,
-          versionCode: data.versionCode,
-          releaseUrl: data.releaseUrl,
-          notes:
-            typeof data.notes === 'string'
-              ? data.notes
-              : 'Performance & reliability improvements.',
-          highlights: Array.isArray(data.highlights)
-            ? data.highlights.filter((h): h is string => typeof h === 'string')
-            : undefined,
-        },
+    const res = await fetch(`${GITHUB_RELEASES_LATEST_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (res.status === 404) {
+      sawNotFound = true;
+    } else if (res.ok) {
+      const rel = (await res.json()) as {
+        tag_name?: string;
+        html_url?: string;
+        body?: string;
+        assets?: Array<{ name?: string; browser_download_url?: string }>;
       };
+      if (typeof rel.tag_name === 'string') {
+        const cleanVer = rel.tag_name.replace(/^v/i, '');
+        const code = parseVersionCode(cleanVer);
+        if (code > APP_VERSION_CODE) {
+          const apkAsset = (rel.assets ?? []).find(
+            (a) =>
+              typeof a.name === 'string' &&
+              a.name.toLowerCase().endsWith('.apk') &&
+              typeof a.browser_download_url === 'string',
+          );
+          const cleanBody =
+            typeof rel.body === 'string' && rel.body.trim()
+              ? rel.body.split('\n\n**Install / Update')[0].trim().slice(0, 320)
+              : 'Latest IronCrew Android APK release.';
+          return {
+            status: 'update',
+            update: {
+              version: cleanVer,
+              versionCode: code,
+              releaseUrl: apkAsset?.browser_download_url || rel.html_url || GITHUB_RELEASES_PAGE_URL,
+              notes: cleanBody,
+            },
+          };
+        }
+        return { status: 'up-to-date' };
+      }
     }
-    return { status: 'up-to-date' };
   } catch {
-    return { status: 'error' };
+    // Fall through to raw version.json if GitHub API is rate-limited
   }
+
+  // 2. Fallback: raw version.json from the public repo (no API rate limit)
+  try {
+    const res = await fetch(`${GITHUB_RAW_VERSION_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (res.status === 404) {
+      sawNotFound = true;
+    } else if (res.ok) {
+      const data = (await res.json()) as Partial<RemoteVersionInfo>;
+      if (typeof data.versionCode === 'number' && typeof data.version === 'string') {
+        if (data.versionCode > APP_VERSION_CODE) {
+          return {
+            status: 'update',
+            update: {
+              version: data.version,
+              versionCode: data.versionCode,
+              releaseUrl:
+                typeof data.releaseUrl === 'string' && data.releaseUrl
+                  ? data.releaseUrl
+                  : GITHUB_RELEASES_PAGE_URL,
+              notes:
+                typeof data.notes === 'string'
+                  ? data.notes
+                  : 'Performance & reliability improvements.',
+              highlights: Array.isArray(data.highlights)
+                ? data.highlights.filter((h): h is string => typeof h === 'string')
+                : undefined,
+            },
+          };
+        }
+        return { status: 'up-to-date' };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  if (sawNotFound) return { status: 'unconfigured' };
+  return { status: 'error' };
 }
 
 /**
