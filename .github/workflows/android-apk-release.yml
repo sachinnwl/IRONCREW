@@ -260,13 +260,29 @@ jobs:
             fs.appendFileSync(proguardPath, keepRules);
 
             // Copy bundled google-services.json into Android app module for native Google Sign-In
-            const gsSource = "android-config/google-services.json";
             const gsTarget = "android/app/google-services.json";
-            if (fs.existsSync(gsSource)) {
-              fs.copyFileSync(gsSource, gsTarget);
-              console.log("Injected bundled android-config/google-services.json into android/app/");
+            const gsCandidates = [
+              "android-config/google-services.json",
+              "public/assets/aistudio/google-services_8595b942.json",
+              gsTarget,
+            ];
+            if (fs.existsSync("public/assets/aistudio")) {
+              for (const f of fs.readdirSync("public/assets/aistudio")) {
+                if (f.startsWith("google-services") && f.endsWith(".json")) {
+                  gsCandidates.push(`public/assets/aistudio/${f}`);
+                }
+              }
+            }
+            const gsSource = gsCandidates.find((p) => fs.existsSync(p));
+            if (gsSource) {
+              if (gsSource !== gsTarget) {
+                fs.copyFileSync(gsSource, gsTarget);
+              }
+              JSON.parse(fs.readFileSync(gsTarget, "utf8"));
+              console.log(`Injected ${gsSource} into ${gsTarget}`);
             } else {
-              console.log("::warning::android-config/google-services.json not found — native Google Sign-In may fail.");
+              console.error("::error::No google-services.json found in android-config/, public/assets/aistudio/, or android/app/.");
+              process.exit(1);
             }
 
             // Inject default_web_client_id from firebase-applet-config.json (fallback to google-services.json)
