@@ -1,8 +1,9 @@
 import type { TransformationPhoto } from '../types';
 
 const DB_NAME = 'ironcrew_local_vault';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PHOTO_STORE = 'transformation_photos';
+const KV_STORE = 'app_kv_store';
 
 function openVault(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -12,12 +13,45 @@ function openVault(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(PHOTO_STORE)) {
         db.createObjectStore(PHOTO_STORE, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(KV_STORE)) {
+        db.createObjectStore(KV_STORE);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
+// ── Generic Unlimited Key-Value Store (multi-year history, zero 5 MB localStorage cap) ──
+export async function kvGet<T>(key: string): Promise<T | undefined> {
+  try {
+    const db = await openVault();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(KV_STORE, 'readonly');
+      const req = tx.objectStore(KV_STORE).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export async function kvSet<T>(key: string, value: T): Promise<void> {
+  try {
+    const db = await openVault();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(KV_STORE, 'readwrite');
+      tx.objectStore(KV_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+// ── Transformation Photos (strictly on-device) ──
 export async function getAllLocalPhotos(): Promise<TransformationPhoto[]> {
   try {
     const db = await openVault();
@@ -43,6 +77,19 @@ export async function saveLocalPhoto(photo: TransformationPhoto): Promise<void> 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PHOTO_STORE, 'readwrite');
     tx.objectStore(PHOTO_STORE).put(photo);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function replaceAllLocalPhotos(photos: TransformationPhoto[]): Promise<void> {
+  const db = await openVault();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readwrite');
+    const store = tx.objectStore(PHOTO_STORE);
+    for (const p of photos) {
+      if (p && p.id && p.dataUrl) store.put(p);
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

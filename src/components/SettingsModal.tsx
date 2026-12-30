@@ -1,6 +1,24 @@
-import React, { useRef, useState } from 'react';
-import { Clock, Download, Droplets, LogIn, LogOut, RotateCcw, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Bell,
+  Clock,
+  Download,
+  Droplets,
+  LogIn,
+  LogOut,
+  RotateCcw,
+  Upload,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import type { UserSettings } from '../types';
+import {
+  APP_VERSION,
+  getNotificationPermissionStatus,
+  isNativePlatform,
+  requestNotificationPermission,
+} from '../lib/nativeBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface Props {
@@ -13,7 +31,7 @@ interface Props {
   onSignIn: () => void;
   onSignOut: () => void;
   onResetSampleData: () => void;
-  onExportBackup: () => void;
+  onExportBackup: (includePhotos: boolean) => Promise<void> | void;
   onImportBackup: (file: File) => Promise<void>;
 }
 
@@ -32,10 +50,17 @@ export const SettingsModal: React.FC<Props> = ({
 }) => {
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [includePhotos, setIncludePhotos] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'web'>('web');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const native = isNativePlatform();
 
-  React.useEffect(() => {
-    if (open) setDraft(settings);
+  useEffect(() => {
+    if (open) {
+      setDraft(settings);
+      getNotificationPermissionStatus().then(setNotifPerm).catch(() => {});
+    }
   }, [open, settings]);
 
   if (!open) return null;
@@ -47,6 +72,11 @@ export const SettingsModal: React.FC<Props> = ({
       windowStart: windowType === 'morning' ? '06:00' : '17:30',
       windowEnd: windowType === 'morning' ? '09:30' : '21:30',
     }));
+  };
+
+  const handleEnableNotifications = async () => {
+    const granted = await requestNotificationPermission();
+    setNotifPerm(granted ? 'granted' : 'denied');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -65,7 +95,12 @@ export const SettingsModal: React.FC<Props> = ({
       <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
+          <div>
+            <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
+            <p className="text-[11px] font-mono text-[#8E8EA0]">
+              IronCrew v{APP_VERSION} {native ? '· Android APK' : '· Web'}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -224,10 +259,10 @@ export const SettingsModal: React.FC<Props> = ({
               <span>Daily targets &amp; rest chime</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="water-goal">
-                  Water goal (L)
+                  Water (L)
                 </label>
                 <input
                   id="water-goal"
@@ -245,7 +280,7 @@ export const SettingsModal: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="protein-goal">
-                  Protein goal (g)
+                  Protein (g)
                 </label>
                 <input
                   id="protein-goal"
@@ -257,6 +292,24 @@ export const SettingsModal: React.FC<Props> = ({
                   onChange={(e) => {
                     const grams = Math.max(30, Math.min(400, Math.round(Number(e.target.value) || 150)));
                     setDraft({ ...draft, proteinTargetG: grams });
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="step-goal">
+                  Steps goal
+                </label>
+                <input
+                  id="step-goal"
+                  type="number"
+                  min={1000}
+                  max={50000}
+                  step={500}
+                  value={draft.stepTarget ?? 10000}
+                  onChange={(e) => {
+                    const steps = Math.max(1000, Math.min(50000, Math.round(Number(e.target.value) || 10000)));
+                    setDraft({ ...draft, stepTarget: steps });
                   }}
                   className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
                 />
@@ -358,22 +411,104 @@ export const SettingsModal: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Local JSON backup & restore */}
+          {/* Native Android Alerts */}
+          <div className="space-y-3 pt-4 border-t border-[#232332]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
+                <Bell className="h-4 w-4 text-[#00E5A0]" />
+                <span>Android alerts</span>
+              </div>
+              {native && notifPerm !== 'granted' && (
+                <button
+                  type="button"
+                  onClick={handleEnableNotifications}
+                  className="min-h-[34px] rounded-lg bg-[#00E5A0]/15 border border-[#00E5A0]/40 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/25 cursor-pointer"
+                >
+                  Enable
+                </button>
+              )}
+              {native && notifPerm === 'granted' && (
+                <span className="font-mono text-[11px] text-[#00E5A0]">Allowed</span>
+              )}
+              {!native && (
+                <span className="font-mono text-[11px] text-[#8E8EA0]">APK only</span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({ ...draft, restAlertEnabled: draft.restAlertEnabled === false ? true : false })
+                }
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+              >
+                <span className="text-sm text-[#F4F4F6]">Background rest-timer alert</span>
+                <span
+                  className={`font-mono text-xs font-medium ${
+                    draft.restAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                  }`}
+                >
+                  {draft.restAlertEnabled === false ? 'Off' : 'On'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({ ...draft, auditAlertEnabled: draft.auditAlertEnabled === false ? true : false })
+                }
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+              >
+                <span className="text-sm text-[#F4F4F6]">Evening streak audit (skips Sunday)</span>
+                <span
+                  className={`font-mono text-xs font-medium ${
+                    draft.auditAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                  }`}
+                >
+                  {draft.auditAlertEnabled === false ? 'Off' : `${draft.auditHour}:00`}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Local JSON backup & restore (v3) */}
           <div className="space-y-3 pt-4 border-t border-[#232332]">
             <div>
-              <p className="text-sm font-semibold text-[#F4F4F6]">Local JSON backup (v2)</p>
+              <p className="text-sm font-semibold text-[#F4F4F6]">Local JSON backup (v3)</p>
               <p className="mt-0.5 text-xs text-[#8E8EA0]">
-                Saves workouts, routines, daily logs, food diary, custom foods &amp; exercises, meal combos, and supplements. Progress photos stay on-device in IndexedDB.
+                Saves full multi-year workout history, routines, daily logs, biometrics, meals, custom libraries, and supplements strictly on-device.
               </p>
             </div>
+
+            <label className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includePhotos}
+                onChange={(e) => setIncludePhotos(e.target.checked)}
+                className="h-4 w-4 accent-[#00E5A0] rounded"
+              />
+              <span className="text-xs text-[#F4F4F6]">
+                Include progress photos in backup <span className="text-[#8E8EA0]">(stays local for phone switches)</span>
+              </span>
+            </label>
+
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={onExportBackup}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+                disabled={exporting}
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    await onExportBackup(includePhotos);
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-50 cursor-pointer"
               >
                 <Download className="h-4 w-4 text-[#00E5A0]" />
-                <span>Export JSON</span>
+                <span>{exporting ? 'Exporting...' : 'Export JSON'}</span>
               </button>
               <button
                 type="button"
@@ -434,7 +569,7 @@ export const SettingsModal: React.FC<Props> = ({
                 </button>
               )}
             </div>
-            <PWAInstallButton />
+            {!native && <PWAInstallButton />}
           </div>
 
           <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#232332]">
@@ -447,7 +582,7 @@ export const SettingsModal: React.FC<Props> = ({
               className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Restore starter logs</span>
+              <span>Load sample demo logs</span>
             </button>
             <button
               type="submit"

@@ -134,6 +134,9 @@ export interface UserSettings {
   fatTargetG?: number;
   restSoundMuted?: boolean;
   smartRestEnabled?: boolean;
+  stepTarget?: number;
+  restAlertEnabled?: boolean;
+  auditAlertEnabled?: boolean;
 }
 
 export type PhotoMilestone = 'Weekly' | 'Monthly' | 'Semi-Annual' | 'Annual';
@@ -244,3 +247,32 @@ export interface NutritionDayState {
   entries: FoodLogEntry[];
   supplementsDone: string[];
 }
+
+export interface SleepStagesBreakdown {
+  deepMin: number;
+  remMin: number;
+  lightMin: number;
+  awakeMin: number;
+}
+
+/**
+ * Strictly on-device wearable biometrics record synced from Android Health Connect
+ * (or entered manually). Never uploaded to Firestore or shown on social posters.
+ */
+export interface BiometricDayRecord {
+  dateKey: string;
+  source: 'health-connect' | 'manual';
+  steps: number;
+  distanceMeters: number;
+  activeCalories: number;
+  restingHr: number | null;
+  hrvMs: number | null;
+  spo2Pct: number | null;
+  sleepMinutes: number;
+  sleepQuality: number | null;
+  sleepStages?: SleepStagesBreakdown;
+  recoveryScore: number | null;
+  strainScore: number | null;
+  syncedAtMs: number;
+}
+

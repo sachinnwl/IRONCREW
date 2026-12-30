@@ -54,6 +54,7 @@ export const ProgressView: React.FC<Props> = ({
   const [selectedExId, setSelectedExId] = useState<string>(
     uniqueExercises[0]?.exerciseId || 'barbell-bench',
   );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (
@@ -323,28 +324,64 @@ export const ProgressView: React.FC<Props> = ({
         </section>
 
         <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-7">
-          <h3 className="text-base font-semibold text-[#F4F4F6]">Workout history</h3>
-          <div className="mt-4 divide-y divide-[#232332]">
-            {myWorkouts.slice(0, 10).map((w) => (
-              <div key={w.id} className="flex min-h-[60px] items-center justify-between gap-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#F4F4F6]">{w.title}</p>
-                  <p className="mt-0.5 text-xs text-[#8E8EA0] font-mono tabular-nums">
-                    {w.dateKey} · {formatTimer(w.durationSec)} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
-                    {w.backfilled ? ' · Backfilled' : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteWorkout(w.id)}
-                  aria-label={`Delete ${w.title}`}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F59E0B] shrink-0 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-base font-semibold text-[#F4F4F6]">Workout history</h3>
+            {myWorkouts.length > 0 && (
+              <span className="font-mono text-xs text-[#8E8EA0]">{myWorkouts.length} total</span>
+            )}
           </div>
+          {myWorkouts.length === 0 ? (
+            <p className="mt-5 text-sm text-[#8E8EA0]">
+              Clean slate ready. Finish your first session in the Train tab to build unlimited multi-year history here.
+            </p>
+          ) : (
+            <div className="mt-4 divide-y divide-[#232332]">
+              {myWorkouts.slice(0, 15).map((w) => {
+                const confirming = confirmDeleteId === w.id;
+                return (
+                  <div key={w.id} className="flex min-h-[60px] items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#F4F4F6]">{w.title}</p>
+                      <p className="mt-0.5 text-xs text-[#8E8EA0] font-mono tabular-nums">
+                        {w.dateKey} · {formatTimer(w.durationSec)} · {formatShortVolume(w.totalVolume, settings.weightUnit)}
+                        {w.backfilled ? ' · Backfilled' : ''}
+                      </p>
+                    </div>
+                    {confirming ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[36px] rounded-xl border border-[#232332] px-2.5 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            onDeleteWorkout(w.id);
+                          }}
+                          className="min-h-[36px] rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/50 px-3 text-xs font-semibold text-[#EF4444] hover:bg-[#EF4444]/25 cursor-pointer"
+                        >
+                          Delete?
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(w.id)}
+                        aria-label={`Delete ${w.title}`}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F59E0B] shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
     </div>

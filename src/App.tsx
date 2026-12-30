@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type {
   AppTab,
+  BiometricDayRecord,
   CrewInfo,
   DailyLogRecord,
   ExerciseCatalogItem,
@@ -45,25 +46,46 @@ import {
   isWithinTrainingWindow,
 } from './lib/analytics';
 import {
-  addReactionToCloud,
   createCrewInCloud,
-  fetchAndPurgeExpiredDailyLogs,
-  fetchCrewReactions,
-  fetchCrewRoutines,
-  fetchCrewWorkouts,
+  deleteWorkoutFromCloud,
   fetchMyCrew,
   fetchUserProfile,
   incrementRoutineClone,
   joinCrewByCode,
   leaveCrewInCloud,
+  makeReactionId,
   saveDailyLogToCloud,
   saveRoutineToCloud,
   saveWorkoutToCloud,
+  subscribeCrewData,
+  toggleReactionInCloud,
   upsertUserProfile,
 } from './lib/crewService';
 import { auth, googleProvider, testFirestoreConnection } from './lib/firebase';
 import { playRestCompleteChime, triggerHaptic, useWakeLock } from './lib/feedback';
-import { deleteLocalPhoto, getAllLocalPhotos, saveLocalPhoto } from './lib/indexedDb';
+import {
+  deleteLocalPhoto,
+  getAllLocalPhotos,
+  kvGet,
+  kvSet,
+  replaceAllLocalPhotos,
+  saveLocalPhoto,
+} from './lib/indexedDb';
+import {
+  computeEstimatedRecovery,
+  computeEstimatedStrain,
+  syncHealthConnectRange,
+} from './lib/healthConnect';
+import {
+  cancelRestNotification,
+  checkForApkUpdate,
+  initNativeShell,
+  registerAppResumeListener,
+  registerHardwareBackButton,
+  scheduleEveningAuditReminder,
+  scheduleRestNotification,
+  type RemoteVersionInfo,
+} from './lib/nativeBridge';
 import { AuditView } from './components/AuditView';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
@@ -77,6 +99,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { Toast, type ToastMessage } from './components/Toast';
 import { TrainView } from './components/TrainView';
 import { TransformView } from './components/TransformView';
+import { UpdateBanner } from './components/UpdateBanner';
 
 const STORAGE_KEYS = {
   settings: 'ironcrew_settings_v1',
@@ -93,6 +116,24 @@ const STORAGE_KEYS = {
   customExercises: 'ironcrew_custom_exercises_v1',
   customSupplements: 'ironcrew_custom_supplements_v1',
   hiddenSupplements: 'ironcrew_hidden_supplements_v1',
+  dismissedUpdate: 'ironcrew_dismissed_update_v1',
+};
+
+const VAULT_KEYS = {
+  migrated: 'vault_migrated_v2',
+  workouts: 'workouts',
+  routines: 'routines',
+  dailyLogs: 'dailyLogs',
+  reactions: 'reactions',
+  dailyIntakeMap: 'dailyIntakeMap',
+  nutritionDays: 'nutritionDays',
+  customFoods: 'customFoods',
+  favoriteFoodIds: 'favoriteFoodIds',
+  mealCombos: 'mealCombos',
+  customExercises: 'customExercises',
+  customSupplements: 'customSupplements',
+  hiddenSupplementIds: 'hiddenSupplementIds',
+  biometricsMap: 'biometricsMap',
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -158,61 +199,34 @@ export default function App() {
 
   const currentUid = fbUser?.uid ?? 'local-user';
 
-  const [settings, setSettings] = useState<UserSettings>(() =>
-    loadJson<UserSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
-  );
+  // Reactive dateKey that rolls over cleanly across midnight & app resume
+  const [todayKey, setTodayKey] = useState<string>(() => formatDateKey());
+  const [vaultReady, setVaultReady] = useState(false);
+  const [remoteUpdate, setRemoteUpdate] = useState<RemoteVersionInfo | null>(null);
+  const [syncingHealth, setSyncingHealth] = useState(false);
 
-  const [workouts, setWorkouts] = useState<WorkoutRecord[]>(() =>
-    loadJson<WorkoutRecord[]>(
-      STORAGE_KEYS.workouts,
-      getSeededWorkouts('local-user', DEFAULT_SETTINGS.displayName),
-    ),
-  );
+  const [settings, setSettings] = useState<UserSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    ...loadJson<UserSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+  }));
 
-  const [routines, setRoutines] = useState<RoutineTemplate[]>(() =>
-    loadJson<RoutineTemplate[]>(STORAGE_KEYS.routines, STARTER_ROUTINES),
-  );
-
-  const [dailyLogs, setDailyLogs] = useState<DailyLogRecord[]>(() => {
-    const raw = loadJson<DailyLogRecord[]>(
-      STORAGE_KEYS.dailyLogs,
-      getSeededDailyLogs('local-user', DEFAULT_SETTINGS.displayName),
-    );
-    return filterExpiredPosters(raw);
-  });
-
-  const [reactions, setReactions] = useState<ReactionRecord[]>(() =>
-    loadJson<ReactionRecord[]>(STORAGE_KEYS.reactions, []),
-  );
-
+  // Clean Jan 1 start: zero fake/seeded demo workouts or daily logs on fresh installs
+  const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
+  const [routines, setRoutines] = useState<RoutineTemplate[]>(STARTER_ROUTINES);
+  const [dailyLogs, setDailyLogs] = useState<DailyLogRecord[]>([]);
+  const [reactions, setReactions] = useState<ReactionRecord[]>([]);
   const [photos, setPhotos] = useState<TransformationPhoto[]>([]);
+  const [dailyIntakeMap, setDailyIntakeMap] = useState<Record<string, DailyIntake>>({});
 
-  const [dailyIntakeMap, setDailyIntakeMap] = useState<Record<string, DailyIntake>>(() =>
-    loadJson<Record<string, DailyIntake>>(STORAGE_KEYS.dailyIntake, {}),
-  );
-
-  // Local-only private nutrition, supplements, and custom exercise libraries (NEVER synced to Firestore)
-  const [nutritionDays, setNutritionDays] = useState<Record<string, NutritionDayState>>(() =>
-    loadJson<Record<string, NutritionDayState>>(STORAGE_KEYS.nutritionDays, {}),
-  );
-  const [customFoods, setCustomFoods] = useState<FoodItem[]>(() =>
-    loadJson<FoodItem[]>(STORAGE_KEYS.customFoods, []),
-  );
-  const [favoriteFoodIds, setFavoriteFoodIds] = useState<string[]>(() =>
-    loadJson<string[]>(STORAGE_KEYS.favFoods, []),
-  );
-  const [mealCombos, setMealCombos] = useState<SavedMealCombo[]>(() =>
-    loadJson<SavedMealCombo[]>(STORAGE_KEYS.mealCombos, []),
-  );
-  const [customExercises, setCustomExercises] = useState<ExerciseCatalogItem[]>(() =>
-    loadJson<ExerciseCatalogItem[]>(STORAGE_KEYS.customExercises, []),
-  );
-  const [customSupplements, setCustomSupplements] = useState<SupplementItem[]>(() =>
-    loadJson<SupplementItem[]>(STORAGE_KEYS.customSupplements, []),
-  );
-  const [hiddenSupplementIds, setHiddenSupplementIds] = useState<string[]>(() =>
-    loadJson<string[]>(STORAGE_KEYS.hiddenSupplements, []),
-  );
+  // Strictly on-device private wearable biometrics, nutrition, supplements, and custom libraries
+  const [biometricsMap, setBiometricsMap] = useState<Record<string, BiometricDayRecord>>({});
+  const [nutritionDays, setNutritionDays] = useState<Record<string, NutritionDayState>>({});
+  const [customFoods, setCustomFoods] = useState<FoodItem[]>([]);
+  const [favoriteFoodIds, setFavoriteFoodIds] = useState<string[]>([]);
+  const [mealCombos, setMealCombos] = useState<SavedMealCombo[]>([]);
+  const [customExercises, setCustomExercises] = useState<ExerciseCatalogItem[]>([]);
+  const [customSupplements, setCustomSupplements] = useState<SupplementItem[]>([]);
+  const [hiddenSupplementIds, setHiddenSupplementIds] = useState<string[]>([]);
 
   const [nutritionSheetOpen, setNutritionSheetOpen] = useState(false);
   const [nutritionSheetTab, setNutritionSheetTab] = useState<NutritionSheetTab>('food');
@@ -278,61 +292,186 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
-  // Persist local snapshots
+  // One-time IndexedDB vault hydration & legacy localStorage migration (zero 5 MB cap!)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+    let cancelled = false;
+    (async () => {
+      try {
+        const migrated = await kvGet<boolean>(VAULT_KEYS.migrated);
+        if (!migrated) {
+          const legacyWorkouts = loadJson<WorkoutRecord[] | null>(STORAGE_KEYS.workouts, null);
+          const legacyRoutines = loadJson<RoutineTemplate[] | null>(STORAGE_KEYS.routines, null);
+          const legacyDailyLogs = loadJson<DailyLogRecord[] | null>(STORAGE_KEYS.dailyLogs, null);
+          const legacyReactions = loadJson<ReactionRecord[] | null>(STORAGE_KEYS.reactions, null);
+          const legacyIntake = loadJson<Record<string, DailyIntake> | null>(STORAGE_KEYS.dailyIntake, null);
+          const legacyNutrition = loadJson<Record<string, NutritionDayState> | null>(STORAGE_KEYS.nutritionDays, null);
+          const legacyCustomFoods = loadJson<FoodItem[] | null>(STORAGE_KEYS.customFoods, null);
+          const legacyFavs = loadJson<string[] | null>(STORAGE_KEYS.favFoods, null);
+          const legacyCombos = loadJson<SavedMealCombo[] | null>(STORAGE_KEYS.mealCombos, null);
+          const legacyCustomEx = loadJson<ExerciseCatalogItem[] | null>(STORAGE_KEYS.customExercises, null);
+          const legacyCustomSupp = loadJson<SupplementItem[] | null>(STORAGE_KEYS.customSupplements, null);
+          const legacyHiddenSupp = loadJson<string[] | null>(STORAGE_KEYS.hiddenSupplements, null);
+
+          if (!cancelled) {
+            if (legacyWorkouts) setWorkouts(legacyWorkouts);
+            if (legacyRoutines && legacyRoutines.length > 0) setRoutines(legacyRoutines);
+            if (legacyDailyLogs) setDailyLogs(filterExpiredPosters(legacyDailyLogs));
+            if (legacyReactions) setReactions(legacyReactions);
+            if (legacyIntake) setDailyIntakeMap(legacyIntake);
+            if (legacyNutrition) setNutritionDays(legacyNutrition);
+            if (legacyCustomFoods) setCustomFoods(legacyCustomFoods);
+            if (legacyFavs) setFavoriteFoodIds(legacyFavs);
+            if (legacyCombos) setMealCombos(legacyCombos);
+            if (legacyCustomEx) setCustomExercises(legacyCustomEx);
+            if (legacyCustomSupp) setCustomSupplements(legacyCustomSupp);
+            if (legacyHiddenSupp) setHiddenSupplementIds(legacyHiddenSupp);
+          }
+
+          await Promise.all([
+            kvSet(VAULT_KEYS.workouts, legacyWorkouts ?? []),
+            kvSet(VAULT_KEYS.routines, legacyRoutines && legacyRoutines.length > 0 ? legacyRoutines : STARTER_ROUTINES),
+            kvSet(VAULT_KEYS.dailyLogs, legacyDailyLogs ? filterExpiredPosters(legacyDailyLogs) : []),
+            kvSet(VAULT_KEYS.reactions, legacyReactions ?? []),
+            kvSet(VAULT_KEYS.dailyIntakeMap, legacyIntake ?? {}),
+            kvSet(VAULT_KEYS.nutritionDays, legacyNutrition ?? {}),
+            kvSet(VAULT_KEYS.customFoods, legacyCustomFoods ?? []),
+            kvSet(VAULT_KEYS.favoriteFoodIds, legacyFavs ?? []),
+            kvSet(VAULT_KEYS.mealCombos, legacyCombos ?? []),
+            kvSet(VAULT_KEYS.customExercises, legacyCustomEx ?? []),
+            kvSet(VAULT_KEYS.customSupplements, legacyCustomSupp ?? []),
+            kvSet(VAULT_KEYS.hiddenSupplementIds, legacyHiddenSupp ?? []),
+            kvSet(VAULT_KEYS.biometricsMap, {}),
+            kvSet(VAULT_KEYS.migrated, true),
+          ]);
+        } else {
+          const [
+            vWorkouts,
+            vRoutines,
+            vDailyLogs,
+            vReactions,
+            vIntake,
+            vNutrition,
+            vCustomFoods,
+            vFavs,
+            vCombos,
+            vCustomEx,
+            vCustomSupp,
+            vHiddenSupp,
+            vBio,
+          ] = await Promise.all([
+            kvGet<WorkoutRecord[]>(VAULT_KEYS.workouts),
+            kvGet<RoutineTemplate[]>(VAULT_KEYS.routines),
+            kvGet<DailyLogRecord[]>(VAULT_KEYS.dailyLogs),
+            kvGet<ReactionRecord[]>(VAULT_KEYS.reactions),
+            kvGet<Record<string, DailyIntake>>(VAULT_KEYS.dailyIntakeMap),
+            kvGet<Record<string, NutritionDayState>>(VAULT_KEYS.nutritionDays),
+            kvGet<FoodItem[]>(VAULT_KEYS.customFoods),
+            kvGet<string[]>(VAULT_KEYS.favoriteFoodIds),
+            kvGet<SavedMealCombo[]>(VAULT_KEYS.mealCombos),
+            kvGet<ExerciseCatalogItem[]>(VAULT_KEYS.customExercises),
+            kvGet<SupplementItem[]>(VAULT_KEYS.customSupplements),
+            kvGet<string[]>(VAULT_KEYS.hiddenSupplementIds),
+            kvGet<Record<string, BiometricDayRecord>>(VAULT_KEYS.biometricsMap),
+          ]);
+          if (!cancelled) {
+            if (Array.isArray(vWorkouts)) setWorkouts(vWorkouts);
+            if (Array.isArray(vRoutines) && vRoutines.length > 0) setRoutines(vRoutines);
+            if (Array.isArray(vDailyLogs)) setDailyLogs(filterExpiredPosters(vDailyLogs));
+            if (Array.isArray(vReactions)) setReactions(vReactions);
+            if (vIntake && typeof vIntake === 'object') setDailyIntakeMap(vIntake);
+            if (vNutrition && typeof vNutrition === 'object') setNutritionDays(vNutrition);
+            if (Array.isArray(vCustomFoods)) setCustomFoods(vCustomFoods);
+            if (Array.isArray(vFavs)) setFavoriteFoodIds(vFavs);
+            if (Array.isArray(vCombos)) setMealCombos(vCombos);
+            if (Array.isArray(vCustomEx)) setCustomExercises(vCustomEx);
+            if (Array.isArray(vCustomSupp)) setCustomSupplements(vCustomSupp);
+            if (Array.isArray(vHiddenSupp)) setHiddenSupplementIds(vHiddenSupp);
+            if (vBio && typeof vBio === 'object') setBiometricsMap(vBio);
+          }
+        }
+      } finally {
+        if (!cancelled) setVaultReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Lightweight localStorage settings only
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+    } catch {
+      // ignore storage errors
+    }
   }, [settings]);
 
+  // Persist unbounded history & private libraries strictly to IndexedDB (never truncates!)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.workouts, JSON.stringify(workouts.slice(0, 80)));
-  }, [workouts]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.workouts, workouts);
+  }, [vaultReady, workouts]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.routines, JSON.stringify(routines.slice(0, 30)));
-  }, [routines]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.routines, routines);
+  }, [vaultReady, routines]);
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.dailyLogs,
-      JSON.stringify(filterExpiredPosters(dailyLogs).slice(0, 40)),
-    );
-  }, [dailyLogs]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.dailyLogs, filterExpiredPosters(dailyLogs));
+  }, [vaultReady, dailyLogs]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.reactions, JSON.stringify(reactions.slice(0, 120)));
-  }, [reactions]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.reactions, reactions);
+  }, [vaultReady, reactions]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.dailyIntake, JSON.stringify(dailyIntakeMap));
-  }, [dailyIntakeMap]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.dailyIntakeMap, dailyIntakeMap);
+  }, [vaultReady, dailyIntakeMap]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.nutritionDays, JSON.stringify(nutritionDays));
-  }, [nutritionDays]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.nutritionDays, nutritionDays);
+  }, [vaultReady, nutritionDays]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.customFoods, JSON.stringify(customFoods));
-  }, [customFoods]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.customFoods, customFoods);
+  }, [vaultReady, customFoods]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.favFoods, JSON.stringify(favoriteFoodIds));
-  }, [favoriteFoodIds]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.favoriteFoodIds, favoriteFoodIds);
+  }, [vaultReady, favoriteFoodIds]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.mealCombos, JSON.stringify(mealCombos));
-  }, [mealCombos]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.mealCombos, mealCombos);
+  }, [vaultReady, mealCombos]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.customExercises, JSON.stringify(customExercises));
-  }, [customExercises]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.customExercises, customExercises);
+  }, [vaultReady, customExercises]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.customSupplements, JSON.stringify(customSupplements));
-  }, [customSupplements]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.customSupplements, customSupplements);
+  }, [vaultReady, customSupplements]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.hiddenSupplements, JSON.stringify(hiddenSupplementIds));
-  }, [hiddenSupplementIds]);
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.hiddenSupplementIds, hiddenSupplementIds);
+  }, [vaultReady, hiddenSupplementIds]);
+
+  useEffect(() => {
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.biometricsMap, biometricsMap);
+  }, [vaultReady, biometricsMap]);
 
   // Debounce draft saves (never spam storage on ticks)
   useEffect(() => {
@@ -365,6 +504,38 @@ export default function App() {
     return unsub;
   }, []);
 
+  // Native shell init, APK update check, and midnight/resume todayKey rollover
+  useEffect(() => {
+    initNativeShell().catch(() => {});
+    checkForApkUpdate()
+      .then((info) => {
+        if (!info) return;
+        const dismissed = localStorage.getItem(STORAGE_KEYS.dismissedUpdate);
+        if (dismissed !== info.version) {
+          setRemoteUpdate(info);
+        }
+      })
+      .catch(() => {});
+
+    const refreshToday = () => {
+      const next = formatDateKey();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshToday();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const unsubResume = registerAppResumeListener(refreshToday);
+    const tick = window.setInterval(refreshToday, 60_000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsubResume();
+      window.clearInterval(tick);
+    };
+  }, []);
+
   // Load cloud profile & crew when authenticated
   useEffect(() => {
     if (!authReady || !fbUser) {
@@ -392,22 +563,8 @@ export default function App() {
         const foundCrew = await fetchMyCrew(fbUser.uid, mergedSettings.crewId);
         if (cancelled) return;
         setCrew(foundCrew);
-
-        if (foundCrew) {
-          const [cw, cr, cd, crx] = await Promise.all([
-            fetchCrewWorkouts(foundCrew.id),
-            fetchCrewRoutines(foundCrew.id),
-            fetchAndPurgeExpiredDailyLogs(foundCrew.id),
-            fetchCrewReactions(foundCrew.id),
-          ]);
-          if (cancelled) return;
-          if (cw.length > 0) setWorkouts(cw);
-          if (cr.length > 0) setRoutines(cr);
-          if (cd.length > 0) setDailyLogs(cd);
-          if (crx.length > 0) setReactions(crx);
-        }
       } catch {
-        // Keep local-first state smoothly if offline or unverified
+        // Keep local-first state smoothly if offline
       }
     })();
 
@@ -416,6 +573,45 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, fbUser?.uid]);
+
+  // Live Crew real-time Firestore listeners (powered by persistent offline cache)
+  useEffect(() => {
+    if (!fbUser || !crew) return;
+    const unsub = subscribeCrewData(crew.id, fbUser.uid, crew.ownerId, {
+      onWorkouts: (cloudWorkouts) => {
+        setWorkouts((prev) => {
+          const map = new Map<string, WorkoutRecord>();
+          for (const w of cloudWorkouts) map.set(w.id, w);
+          // Preserve any strictly local queued workouts created while offline by this user
+          for (const w of prev) {
+            if (w.authorId === fbUser.uid && !map.has(w.id)) {
+              map.set(w.id, w);
+            }
+          }
+          return Array.from(map.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+        });
+      },
+      onRoutines: (cloudRoutines) => {
+        if (cloudRoutines.length > 0) setRoutines(cloudRoutines);
+      },
+      onDailyLogs: (cloudLogs) => {
+        setDailyLogs((prev) => {
+          const map = new Map<string, DailyLogRecord>();
+          for (const l of cloudLogs) map.set(l.id, l);
+          for (const l of prev) {
+            if (l.authorId === fbUser.uid && !map.has(l.id)) {
+              map.set(l.id, l);
+            }
+          }
+          return filterExpiredPosters(Array.from(map.values()));
+        });
+      },
+      onReactions: (cloudReactions) => {
+        setReactions(cloudReactions);
+      },
+    });
+    return unsub;
+  }, [fbUser, crew]);
 
   // Session stopwatch ticker (local state only)
   useEffect(() => {
@@ -431,6 +627,7 @@ export default function App() {
     if (restRemainingSec === null) return;
     if (restRemainingSec <= 0) {
       setRestRemainingSec(null);
+      cancelRestNotification().catch(() => {});
       playRestCompleteChime(Boolean(settings.restSoundMuted));
       triggerHaptic([110, 55, 110]);
       notify('Rest complete — next set ready', 'info');
@@ -442,7 +639,33 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [restRemainingSec, settings.restSoundMuted, notify]);
 
-  const todayKey = formatDateKey();
+  // Hardware Android back button stack (closes overlays top-down before exiting)
+  useEffect(() => {
+    return registerHardwareBackButton(() => {
+      if (nutritionSheetOpen) {
+        setNutritionSheetOpen(false);
+        return true;
+      }
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (sessionSummary) {
+        setSessionSummary(null);
+        return true;
+      }
+      if (pendingInviteCode) {
+        setPendingInviteCode(null);
+        return true;
+      }
+      if (activeTab !== 'train') {
+        setActiveTab('train');
+        return true;
+      }
+      return false;
+    });
+  }, [nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, activeTab]);
+
   const yesterdayKey = useMemo(() => {
     const d = new Date(`${todayKey}T12:00:00`);
     d.setDate(d.getDate() - 1);
@@ -490,6 +713,23 @@ export default function App() {
       updatedAtMs: Date.now(),
     };
   }, [dailyLogs, todayKey, currentUid, settings.displayName, workouts]);
+
+  // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays & completed days)
+  useEffect(() => {
+    const allDone = todayLog.waterDone && todayLog.foodDone && todayLog.workoutDone;
+    scheduleEveningAuditReminder(
+      settings.auditHour,
+      settings.auditAlertEnabled !== false,
+      allDone,
+    ).catch(() => {});
+  }, [
+    settings.auditHour,
+    settings.auditAlertEnabled,
+    todayLog.waterDone,
+    todayLog.foodDone,
+    todayLog.workoutDone,
+    todayKey,
+  ]);
 
   const persistDailyLog = async (next: DailyLogRecord) => {
     setDailyLogs((prev) => {
@@ -742,6 +982,90 @@ export default function App() {
     await persistDailyLog(updated);
   };
 
+  // Strictly on-device Health Connect & manual biometrics (HRV, steps, SpO2, sleep stages NEVER upload!)
+  const handleUpdateTodayBiometrics = (patch: Partial<BiometricDayRecord>) => {
+    setBiometricsMap((prev) => {
+      const existing: BiometricDayRecord = prev[todayKey] ?? {
+        dateKey: todayKey,
+        source: 'manual',
+        steps: 0,
+        distanceMeters: 0,
+        activeCalories: 0,
+        restingHr: null,
+        hrvMs: null,
+        spo2Pct: null,
+        sleepMinutes: 0,
+        sleepQuality: null,
+        recoveryScore: null,
+        strainScore: null,
+        syncedAtMs: Date.now(),
+      };
+      return {
+        ...prev,
+        [todayKey]: {
+          ...existing,
+          ...patch,
+          dateKey: todayKey,
+          syncedAtMs: Date.now(),
+        },
+      };
+    });
+  };
+
+  const handleSyncHealthConnect = async () => {
+    setSyncingHealth(true);
+    try {
+      const { records, grantedTypes } = await syncHealthConnectRange(7);
+      if (records.length === 0) {
+        notify('Connected, no wearable records found yet', 'info');
+        return;
+      }
+
+      // Compute rolling 7-day baseline excluding today
+      const past = records.filter((r) => r.dateKey !== todayKey);
+      const rhrs = past.map((r) => r.restingHr).filter((v): v is number => typeof v === 'number' && v > 0);
+      const hrvs = past.map((r) => r.hrvMs).filter((v): v is number => typeof v === 'number' && v > 0);
+      const baselineRhr = rhrs.length > 0 ? Math.round(rhrs.reduce((a, b) => a + b, 0) / rhrs.length) : null;
+      const baselineHrv = hrvs.length > 0 ? Math.round(hrvs.reduce((a, b) => a + b, 0) / hrvs.length) : null;
+
+      const enriched: Record<string, BiometricDayRecord> = {};
+      for (const r of records) {
+        const dayVol = workouts
+          .filter((w) => w.authorId === currentUid && w.dateKey === r.dateKey)
+          .reduce((acc, w) => acc + w.totalVolume, 0);
+        const recScore = computeEstimatedRecovery(r, baselineRhr, baselineHrv);
+        const strainScore = computeEstimatedStrain(dayVol, r.activeCalories, r.steps);
+        enriched[r.dateKey] = {
+          ...r,
+          recoveryScore: recScore > 0 ? recScore : null,
+          strainScore,
+        };
+      }
+
+      setBiometricsMap((prev) => ({ ...prev, ...enriched }));
+
+      const todaySynced = enriched[todayKey];
+      if (todaySynced) {
+        // Sync only summary recovery/sleep/strain into today's daily log — HRV/steps/SpO2 stay strictly local
+        await handleUpdateTodayMetrics({
+          recoveryScore: todaySynced.recoveryScore ?? todayLog.recoveryScore,
+          restingHr: todaySynced.restingHr ?? todayLog.restingHr,
+          strain: todaySynced.strainScore ?? todayLog.strain,
+          sleepHours:
+            todaySynced.sleepMinutes > 0
+              ? Math.round((todaySynced.sleepMinutes / 60) * 10) / 10
+              : todayLog.sleepHours,
+          sleepQuality: todaySynced.sleepQuality ?? todayLog.sleepQuality,
+        });
+      }
+      notify(`Synced ${grantedTypes.length} Health Connect metrics privately`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Health Connect sync unavailable', 'warn');
+    } finally {
+      setSyncingHealth(false);
+    }
+  };
+
   const handleFinishSession = async () => {
     const { totalVolume, workingSetsCount, bestE1rm } = computeWorkoutMetrics(sessionExercises);
     if (workingSetsCount === 0) {
@@ -877,21 +1201,46 @@ export default function App() {
   };
 
   const handleReact = async (targetId: string, kind: ReactionKind) => {
-    const optimistic: ReactionRecord = {
-      id: `rx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      authorId: currentUid,
-      targetId,
-      kind,
-      createdAtMs: Date.now(),
-    };
-    setReactions((prev) => [optimistic, ...prev]);
+    const deterministicId = makeReactionId(targetId, currentUid, kind);
+    const alreadyReacted = reactions.some(
+      (r) =>
+        r.id === deterministicId ||
+        (r.targetId === targetId && r.authorId === currentUid && r.kind === kind),
+    );
+
+    if (alreadyReacted) {
+      setReactions((prev) =>
+        prev.filter(
+          (r) =>
+            !(
+              r.id === deterministicId ||
+              (r.targetId === targetId && r.authorId === currentUid && r.kind === kind)
+            ),
+        ),
+      );
+    } else {
+      const optimistic: ReactionRecord = {
+        id: deterministicId,
+        authorId: currentUid,
+        targetId,
+        kind,
+        createdAtMs: Date.now(),
+      };
+      setReactions((prev) => [optimistic, ...prev]);
+    }
+
     if (fbUser && crew) {
       try {
-        await addReactionToCloud(crew.id, fbUser.uid, targetId, kind);
+        await toggleReactionInCloud(crew.id, fbUser.uid, targetId, kind, alreadyReacted);
       } catch {
-        // Keep local reaction feedback
+        // Keep local optimistic state; offline queue will reconcile on reconnect
       }
     }
+  };
+
+  const purgeLocalSeedRows = () => {
+    setWorkouts((prev) => prev.filter((w) => w.authorId !== 'local-user' && w.authorId !== 'local-seed'));
+    setDailyLogs((prev) => prev.filter((d) => d.authorId !== 'local-user' && d.authorId !== 'local-seed'));
   };
 
   const handleSignIn = async () => {
@@ -913,10 +1262,11 @@ export default function App() {
     if (!fbUser) return;
     try {
       const created = await createCrewInCloud(fbUser.uid, name);
+      purgeLocalSeedRows();
       setCrew(created);
       const nextSettings = { ...settings, crewId: created.id };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Created ${created.name} · Code ${created.inviteCode}`, 'success');
     } catch (err) {
@@ -928,10 +1278,11 @@ export default function App() {
     if (!fbUser) return;
     try {
       const joined = await joinCrewByCode(fbUser.uid, code);
+      purgeLocalSeedRows();
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Joined ${joined.name}`, 'success');
     } catch (err) {
@@ -987,10 +1338,11 @@ export default function App() {
     setInviteError(null);
     try {
       const joined = await joinCrewByCode(fbUser.uid, pendingInviteCode);
+      purgeLocalSeedRows();
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Joined ${joined.name}`, 'success');
       setPendingInviteCode(null);
@@ -1003,10 +1355,11 @@ export default function App() {
     }
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async (includePhotos: boolean) => {
     try {
+      const exportedPhotos = includePhotos ? await getAllLocalPhotos() : undefined;
       const payload = {
-        version: 2,
+        version: 3,
         exportedAt: new Date().toISOString(),
         settings,
         workouts,
@@ -1020,17 +1373,22 @@ export default function App() {
         customExercises,
         customSupplements,
         hiddenSupplementIds,
+        biometricsMap,
+        ...(includePhotos ? { photos: exportedPhotos } : {}),
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ironcrew-backup-${todayKey}.json`;
+      a.download = `ironcrew-backup-${todayKey}${includePhotos ? '-with-photos' : ''}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      notify(`Exported backup v2 (${workouts.length} sessions)`, 'success');
+      notify(
+        `Exported backup v3 (${workouts.length} sessions${includePhotos ? `, ${exportedPhotos?.length ?? 0} photos` : ''})`,
+        'success',
+      );
     } catch {
       notify('Could not export JSON backup', 'warn');
     }
@@ -1053,6 +1411,8 @@ export default function App() {
         customExercises: ExerciseCatalogItem[];
         customSupplements: SupplementItem[];
         hiddenSupplementIds: string[];
+        biometricsMap: Record<string, BiometricDayRecord>;
+        photos: TransformationPhoto[];
       }>;
       if (
         !parsed ||
@@ -1072,7 +1432,6 @@ export default function App() {
       if (parsed.dailyIntakeMap && typeof parsed.dailyIntakeMap === 'object') {
         setDailyIntakeMap(parsed.dailyIntakeMap);
       }
-      // v2 fields (backward-compatible with v1 backups)
       if (parsed.nutritionDays && typeof parsed.nutritionDays === 'object') {
         setNutritionDays(parsed.nutritionDays);
       }
@@ -1082,8 +1441,18 @@ export default function App() {
       if (Array.isArray(parsed.customExercises)) setCustomExercises(parsed.customExercises);
       if (Array.isArray(parsed.customSupplements)) setCustomSupplements(parsed.customSupplements);
       if (Array.isArray(parsed.hiddenSupplementIds)) setHiddenSupplementIds(parsed.hiddenSupplementIds);
+      if (parsed.biometricsMap && typeof parsed.biometricsMap === 'object') {
+        setBiometricsMap(parsed.biometricsMap);
+      }
+      let photoMsg = '';
+      if (Array.isArray(parsed.photos) && parsed.photos.length > 0) {
+        await replaceAllLocalPhotos(parsed.photos);
+        const refreshed = await getAllLocalPhotos();
+        setPhotos(refreshed);
+        photoMsg = ` · ${parsed.photos.length} photos`;
+      }
       notify(
-        `Restored ${parsed.workouts.length} sessions · ${parsed.routines.length} routines`,
+        `Restored ${parsed.workouts.length} sessions · ${parsed.routines.length} routines${photoMsg}`,
         'success',
       );
     } catch {
@@ -1095,7 +1464,7 @@ export default function App() {
     setWorkouts(getSeededWorkouts(currentUid, settings.displayName));
     setRoutines(STARTER_ROUTINES);
     setDailyLogs(getSeededDailyLogs(currentUid, settings.displayName));
-    notify('Starter workout logs restored', 'info');
+    notify('Sample demo logs loaded (for testing only)', 'info');
   };
 
   const handleAddPhoto = async (photo: TransformationPhoto) => {
@@ -1109,8 +1478,18 @@ export default function App() {
     notify('Photo removed from this device', 'info');
   };
 
-  const handleDeleteWorkout = (id: string) => {
+  const handleDeleteWorkout = async (id: string) => {
     setWorkouts((prev) => prev.filter((w) => w.id !== id));
+    if (fbUser && crew) {
+      try {
+        await deleteWorkoutFromCloud(crew.id, id);
+        notify('Session deleted locally & from crew', 'info');
+        return;
+      } catch {
+        notify('Removed locally · Cloud delete will retry online', 'warn');
+        return;
+      }
+    }
     notify('Session removed from local history', 'info');
   };
 
@@ -1167,6 +1546,16 @@ export default function App() {
         </div>
       </header>
 
+      <UpdateBanner
+        update={remoteUpdate}
+        onDismiss={() => {
+          if (remoteUpdate) {
+            localStorage.setItem(STORAGE_KEYS.dismissedUpdate, remoteUpdate.version);
+          }
+          setRemoteUpdate(null);
+        }}
+      />
+
       {/* Main Content Area */}
       <main id="top" className="mx-auto max-w-7xl px-4 py-6 pb-28 sm:px-6 md:pb-12 lg:px-8">
         {activeTab === 'train' && (
@@ -1183,7 +1572,10 @@ export default function App() {
             onToggleBackfill={() => {
               setBackfillMode((v) => {
                 const next = !v;
-                if (next) setRestRemainingSec(null);
+                if (next) {
+                  setRestRemainingSec(null);
+                  cancelRestNotification().catch(() => {});
+                }
                 notify(next ? 'Backfill mode on · Rest timers paused' : 'Live session mode restored', 'info');
                 return next;
               });
@@ -1197,9 +1589,21 @@ export default function App() {
             restRemainingSec={restRemainingSec}
             restTotalSec={restTotalSec}
             onAdjustRest={(delta) =>
-              setRestRemainingSec((prev) => (prev === null ? null : Math.max(5, prev + delta)))
+              setRestRemainingSec((prev) => {
+                if (prev === null) return null;
+                const next = Math.max(5, prev + delta);
+                scheduleRestNotification(
+                  next,
+                  settings.restAlertEnabled !== false,
+                  Boolean(settings.restSoundMuted),
+                ).catch(() => {});
+                return next;
+              })
             }
-            onDismissRest={() => setRestRemainingSec(null)}
+            onDismissRest={() => {
+              setRestRemainingSec(null);
+              cancelRestNotification().catch(() => {});
+            }}
             onCompleteWorkingSetTriggerRest={(exerciseId) => {
               const catalogItem = [...customExercises, ...EXERCISE_CATALOG].find(
                 (c) => c.id === exerciseId,
@@ -1211,6 +1615,11 @@ export default function App() {
               );
               setRestTotalSec(smartSec);
               setRestRemainingSec(smartSec);
+              scheduleRestNotification(
+                smartSec,
+                settings.restAlertEnabled !== false,
+                Boolean(settings.restSoundMuted),
+              ).catch(() => {});
             }}
             onNotify={notify}
             currentUid={currentUid}
@@ -1272,6 +1681,10 @@ export default function App() {
             dailyLogs={dailyLogs}
             workouts={workouts}
             currentUid={currentUid}
+            biometricsMap={biometricsMap}
+            syncingHealth={syncingHealth}
+            onSyncHealthConnect={handleSyncHealthConnect}
+            onUpdateTodayBiometrics={handleUpdateTodayBiometrics}
             onUpdateTodayMetrics={handleUpdateTodayMetrics}
             onToggleDailyTask={handleToggleDailyTask}
             onJumpToTrain={() => setActiveTab('train')}

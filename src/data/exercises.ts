@@ -26,6 +26,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   fatTargetG: 70,
   restSoundMuted: false,
   smartRestEnabled: true,
+  stepTarget: 10000,
+  restAlertEnabled: true,
+  auditAlertEnabled: true,
 };
 
 export const STARTER_ROUTINES: RoutineTemplate[] = [

@@ -8,6 +8,7 @@ import {
   getDocs,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -248,10 +249,19 @@ export async function saveWorkoutToCloud(crewId: string, workout: WorkoutRecord)
   }
 }
 
+export async function deleteWorkoutFromCloud(crewId: string, workoutId: string): Promise<void> {
+  const path = `crews/${crewId}/workouts/${workoutId}`;
+  try {
+    await deleteDoc(doc(db, 'crews', crewId, 'workouts', workoutId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export async function fetchCrewWorkouts(crewId: string): Promise<WorkoutRecord[]> {
   const path = `crews/${crewId}/workouts`;
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(250));
     const snaps = await getDocs(q);
     return snaps.docs.map((s) => {
       const d = s.data();
@@ -362,11 +372,15 @@ export async function saveDailyLogToCloud(crewId: string, log: DailyLogRecord): 
   }
 }
 
-export async function fetchAndPurgeExpiredDailyLogs(crewId: string): Promise<DailyLogRecord[]> {
+export async function fetchAndPurgeExpiredDailyLogs(
+  crewId: string,
+  currentUid?: string,
+  crewOwnerId?: string,
+): Promise<DailyLogRecord[]> {
   const path = `crews/${crewId}/dailyLogs`;
   const now = Date.now();
   try {
-    const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(40));
+    const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(60));
     const snaps = await getDocs(q);
     const active: DailyLogRecord[] = [];
     for (const s of snaps.docs) {
@@ -391,8 +405,10 @@ export async function fetchAndPurgeExpiredDailyLogs(crewId: string): Promise<Dai
         updatedAtMs: toMs(d.updatedAt),
       };
       if (rec.expiresAtMs > 0 && rec.expiresAtMs <= now) {
-        // Opportunistic zero-cost 8-day TTL auto-purge
-        deleteDoc(doc(db, path, s.id)).catch(() => {});
+        // Strictly delete only if allowed by firestore.rules (author or crew owner)
+        if (currentUid && (rec.authorId === currentUid || crewOwnerId === currentUid)) {
+          deleteDoc(doc(db, path, s.id)).catch(() => {});
+        }
       } else {
         active.push(rec);
       }
@@ -403,13 +419,45 @@ export async function fetchAndPurgeExpiredDailyLogs(crewId: string): Promise<Dai
   }
 }
 
+export function makeReactionId(targetId: string, authorId: string, kind: ReactionKind): string {
+  const clean = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  return `rx-${clean(targetId)}-${clean(authorId)}-${kind}`;
+}
+
+export async function toggleReactionInCloud(
+  crewId: string,
+  authorId: string,
+  targetId: string,
+  kind: ReactionKind,
+  currentlyReacted: boolean,
+): Promise<'added' | 'removed'> {
+  const id = makeReactionId(targetId, authorId, kind);
+  const path = `crews/${crewId}/reactions/${id}`;
+  const ref = doc(db, 'crews', crewId, 'reactions', id);
+  try {
+    if (currentlyReacted) {
+      await deleteDoc(ref);
+      return 'removed';
+    }
+    await setDoc(ref, {
+      authorId,
+      targetId,
+      kind,
+      createdAt: serverTimestamp(),
+    });
+    return 'added';
+  } catch (err) {
+    handleFirestoreError(err, currentlyReacted ? OperationType.DELETE : OperationType.CREATE, path);
+  }
+}
+
 export async function addReactionToCloud(
   crewId: string,
   authorId: string,
   targetId: string,
   kind: ReactionKind,
 ): Promise<ReactionRecord> {
-  const id = makeSafeId('rx');
+  const id = makeReactionId(targetId, authorId, kind);
   const path = `crews/${crewId}/reactions/${id}`;
   try {
     await setDoc(doc(db, 'crews', crewId, 'reactions', id), {
@@ -427,7 +475,7 @@ export async function addReactionToCloud(
 export async function fetchCrewReactions(crewId: string): Promise<ReactionRecord[]> {
   const path = `crews/${crewId}/reactions`;
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(120));
     const snaps = await getDocs(q);
     return snaps.docs.map((s) => {
       const d = s.data();
@@ -443,3 +491,134 @@ export async function fetchCrewReactions(crewId: string): Promise<ReactionRecord
     handleFirestoreError(err, OperationType.LIST, path);
   }
 }
+
+/**
+ * Live real-time Crew subscriptions powered by persistent offline cache.
+ * Zero extra polling — automatically cleans up on unmount or sign-out.
+ */
+export function subscribeCrewData(
+  crewId: string,
+  currentUid: string,
+  crewOwnerId: string,
+  callbacks: {
+    onWorkouts: (rows: WorkoutRecord[]) => void;
+    onRoutines: (rows: RoutineTemplate[]) => void;
+    onDailyLogs: (rows: DailyLogRecord[]) => void;
+    onReactions: (rows: ReactionRecord[]) => void;
+  },
+): () => void {
+  const unsubWorkouts = onSnapshot(
+    query(collection(db, `crews/${crewId}/workouts`), orderBy('createdAt', 'desc'), limit(250)),
+    (snaps) => {
+      callbacks.onWorkouts(
+        snaps.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            authorId: d.authorId,
+            authorName: d.authorName,
+            title: d.title,
+            dateKey: d.dateKey,
+            exercises: d.exercises || [],
+            totalVolume: Number(d.totalVolume || 0),
+            workingSetsCount: Number(d.workingSetsCount || 0),
+            prCount: Number(d.prCount || 0),
+            bestE1rm: Number(d.bestE1rm || 0),
+            durationSec: Number(d.durationSec || 0),
+            backfilled: Boolean(d.backfilled),
+            createdAtMs: toMs(d.createdAt),
+          };
+        }),
+      );
+    },
+    () => {},
+  );
+
+  const unsubRoutines = onSnapshot(
+    query(collection(db, `crews/${crewId}/routines`), orderBy('updatedAt', 'desc'), limit(30)),
+    (snaps) => {
+      callbacks.onRoutines(
+        snaps.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            authorId: d.authorId,
+            authorName: d.authorName,
+            name: d.name,
+            focus: d.focus,
+            exercises: d.exercises || [],
+            cloneCount: Number(d.cloneCount || 0),
+            updatedAtMs: toMs(d.updatedAt),
+          };
+        }),
+      );
+    },
+    () => {},
+  );
+
+  const unsubLogs = onSnapshot(
+    query(collection(db, `crews/${crewId}/dailyLogs`), orderBy('updatedAt', 'desc'), limit(60)),
+    (snaps) => {
+      const now = Date.now();
+      const active: DailyLogRecord[] = [];
+      for (const s of snaps.docs) {
+        const d = s.data();
+        const rec: DailyLogRecord = {
+          id: s.id,
+          authorId: d.authorId,
+          authorName: d.authorName,
+          dateKey: d.dateKey,
+          waterDone: Boolean(d.waterDone),
+          foodDone: Boolean(d.foodDone),
+          workoutDone: Boolean(d.workoutDone),
+          recoveryScore: Number(d.recoveryScore || 0),
+          restingHr: Number(d.restingHr || 0),
+          strain: Number(d.strain || 0),
+          sleepHours: Number(d.sleepHours || 0),
+          sleepQuality: Number(d.sleepQuality || 0),
+          totalVolume: Number(d.totalVolume || 0),
+          streakDay: Number(d.streakDay || 0),
+          posterReady: Boolean(d.posterReady),
+          expiresAtMs: Number(d.expiresAtMs || 0),
+          updatedAtMs: toMs(d.updatedAt),
+        };
+        if (rec.expiresAtMs > 0 && rec.expiresAtMs <= now) {
+          if (rec.authorId === currentUid || crewOwnerId === currentUid) {
+            deleteDoc(doc(db, `crews/${crewId}/dailyLogs`, s.id)).catch(() => {});
+          }
+        } else {
+          active.push(rec);
+        }
+      }
+      callbacks.onDailyLogs(active);
+    },
+    () => {},
+  );
+
+  const unsubReactions = onSnapshot(
+    query(collection(db, `crews/${crewId}/reactions`), orderBy('createdAt', 'desc'), limit(120)),
+    (snaps) => {
+      callbacks.onReactions(
+        snaps.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            authorId: d.authorId,
+            targetId: d.targetId,
+            kind: d.kind,
+            createdAtMs: toMs(d.createdAt),
+          };
+        }),
+      );
+    },
+    () => {},
+  );
+
+  return () => {
+    unsubWorkouts();
+    unsubRoutines();
+    unsubLogs();
+    unsubReactions();
+  };
+}
+

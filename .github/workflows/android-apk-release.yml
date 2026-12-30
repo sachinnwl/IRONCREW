@@ -1,0 +1,214 @@
+name: Build & Release Signed Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+      notes:
+        description: 'Short release notes shown in the in-app Update Banner'
+        required: false
+        default: 'Production release with Health Connect biometrics and offline sync.'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve version & versionCode
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_VER="${GITHUB_REF#refs/tags/v}"
+          else
+            RAW_VER="${{ github.event.inputs.version }}"
+          fi
+          RAW_VER="${RAW_VER:-1.0.0}"
+          MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
+          MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
+          PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-0}; PATCH=${PATCH:-0}
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          echo "version=$RAW_VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "notes=${{ github.event.inputs.notes || 'Bug fixes, reliability updates, and performance polish.' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Stamp version into native bridge & version.json
+        run: |
+          sed -i "s/export const APP_VERSION = '[^']*'/export const APP_VERSION = '${{ steps.meta.outputs.version }}'/" src/lib/nativeBridge.ts
+          sed -i "s/export const APP_VERSION_CODE = [0-9]*/export const APP_VERSION_CODE = ${{ steps.meta.outputs.version_code }}/" src/lib/nativeBridge.ts
+          npm run build
+          cat <<EOF > dist/version.json
+          {
+            "version": "${{ steps.meta.outputs.version }}",
+            "versionCode": ${{ steps.meta.outputs.version_code }},
+            "releaseUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/latest",
+            "notes": "${{ steps.meta.outputs.notes }}"
+          }
+          EOF
+
+      - name: Install Capacitor CLI & Android platform
+        run: npm install --no-save @capacitor/cli @capacitor/android
+
+      - name: Generate Android project (if absent) & sync
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Inject Health Connect permissions, obsidian theme & launcher icons
+        run: |
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            const perms = [
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.SCHEDULE_EXACT_ALARM",
+              "android.permission.health.READ_STEPS",
+              "android.permission.health.READ_DISTANCE",
+              "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+              "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+              "android.permission.health.READ_SLEEP",
+              "android.permission.health.READ_RESTING_HEART_RATE",
+              "android.permission.health.READ_HEART_RATE_VARIABILITY",
+              "android.permission.health.READ_OXYGEN_SATURATION"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p)) {
+                xml = xml.replace("<application", `    <uses-permission android:name="${p}" />\n    <application`);
+              }
+            }
+            if (!xml.includes("com.google.android.apps.healthdata")) {
+              xml = xml.replace("</manifest>", `    <queries>\n        <package android:name="com.google.android.apps.healthdata" />\n    </queries>\n</manifest>`);
+            }
+            if (!xml.includes("SHOW_PERMISSIONS_RATIONALE")) {
+              const rationaleFilter = `            <intent-filter>\n                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />\n            </intent-filter>\n`;
+              xml = xml.replace("</activity>", `${rationaleFilter}        </activity>`);
+            }
+            fs.writeFileSync(manifestPath, xml);
+
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${{ steps.meta.outputs.version_code }}`);
+            gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${{ steps.meta.outputs.version }}"`);
+            fs.writeFileSync(gradlePath, gradle);
+          '
+          # Copy PWA icon into launcher mipmaps if present
+          if [ -f "public/pwa-512x512.png" ]; then
+            for d in android/app/src/main/res/mipmap-*; do
+              cp -f public/pwa-512x512.png "$d/ic_launcher.png" || true
+              cp -f public/pwa-512x512.png "$d/ic_launcher_round.png" || true
+            done
+          fi
+          # Ensure minSdkVersion >= 26 for Health Connect
+          if [ -f "android/variables.gradle" ]; then
+            sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+          fi
+
+      - name: Configure persistent release signing keystore
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/ironcrew-release.jks
+            cat <<EOF > android/keystore.properties
+          storeFile=ironcrew-release.jks
+          storePassword=$KEYSTORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/build.gradle";
+              let g = fs.readFileSync(p, "utf8");
+              if (!g.includes("keystore.properties")) {
+                const header = `def keystoreProperties = new Properties()\ndef keystorePropertiesFile = rootProject.file("keystore.properties")\nif (keystorePropertiesFile.exists()) {\n    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n}\n\n`;
+                g = header + g;
+                g = g.replace(/buildTypes\s*\{/, `signingConfigs {\n        release {\n            storeFile file(keystoreProperties["storeFile"])\n            storePassword keystoreProperties["storePassword"]\n            keyAlias keystoreProperties["keyAlias"]\n            keyPassword keystoreProperties["keyPassword"]\n        }\n    }\n    buildTypes {`);
+                g = g.replace(/minifyEnabled\s+(true|false)/, `signingConfig signingConfigs.release\n            minifyEnabled $1`);
+                fs.writeFileSync(p, g);
+              }
+            '
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_* secrets not set yet — building unsigned debug APK for initial testing. Set secrets before installing production builds so updates preserve IndexedDB data."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.sign.outputs.signed }}" == "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../IronCrew-v${{ steps.meta.outputs.version }}.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../IronCrew-v${{ steps.meta.outputs.version }}-debug.apk
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronCrew-v${{ steps.meta.outputs.version }}-apk
+          path: IronCrew-v*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: IronCrew v${{ steps.meta.outputs.version }}
+          body: |
+            ${{ steps.meta.outputs.notes }}
+
+            **Install / Update on Android**: Download the `.apk` below and open it. Signed updates install cleanly over your existing IronCrew app without erasing your local IndexedDB history or private photos.
+          files: IronCrew-v*.apk
+
+      - name: Deploy updated version.json to Firebase Hosting (optional)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 }}
+        run: |
+          if [ -z "$FIREBASE_SA" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 not set — skipping Hosting deploy."
+            exit 0
+          fi
+          echo "$FIREBASE_SA" > /tmp/firebase-sa.json
+          GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx firebase-tools deploy --only hosting --project arcane-reality-b3zd3
+          rm -f /tmp/firebase-sa.json
