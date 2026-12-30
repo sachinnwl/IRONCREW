@@ -139,10 +139,14 @@ jobs:
 
       - name: Generate Android project & sync Capacitor
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
+          CAP_BIN="./node_modules/.bin/cap"
+          if [ ! -x "$CAP_BIN" ]; then
+            CAP_BIN="npx cap"
           fi
-          npx cap sync android
+          if [ ! -d "android" ]; then
+            $CAP_BIN add android
+          fi
+          $CAP_BIN sync android
 
       - name: Inject Health Connect permissions, obsidian theme & launcher icons
         env:
@@ -180,10 +184,12 @@ jobs:
             fs.writeFileSync(manifestPath, xml);
 
             const gradlePath = "android/app/build.gradle";
-            let gradle = fs.readFileSync(gradlePath, "utf8");
-            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${process.env.APP_VER_CODE}`);
-            gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${process.env.APP_VER}"`);
-            fs.writeFileSync(gradlePath, gradle);
+            if (fs.existsSync(gradlePath)) {
+              let gradle = fs.readFileSync(gradlePath, "utf8");
+              gradle = gradle.replace(/versionCode\s*=?\s*\d+/, `versionCode ${process.env.APP_VER_CODE}`);
+              gradle = gradle.replace(/versionName\s*=?\s*"[^"]+"/, `versionName "${process.env.APP_VER}"`);
+              fs.writeFileSync(gradlePath, gradle);
+            }
           '
           # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)
           if [ -f "public/pwa-512x512.png" ]; then
@@ -241,30 +247,47 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > android/app/ironcrew-release.jks
             if [ ! -s android/app/ironcrew-release.jks ]; then
-              echo "::error::Decoded ANDROID_KEYSTORE_BASE64 is empty. Re-encode your .jks file without extra text."
+              echo "::error::Decoded ANDROID_KEYSTORE_BASE64 is empty. Re-encode your .jks file cleanly and update the secret."
               exit 1
             fi
-            cat <<EOF > android/keystore.properties
-          storeFile=ironcrew-release.jks
-          storePassword=$KEYSTORE_PASS
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASS
-          EOF
+            if ! keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::error::Could not open ironcrew-release.jks with ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS. Verify all 4 ANDROID_KEYSTORE_* secrets match your .jks file."
+              exit 1
+            fi
             node -e '
               const fs = require("fs");
+              const escapeProp = (s) => String(s).replace(/\\/g, "\\\\").replace(/\n/g, "\\n");
+              const content = [
+                "storeFile=ironcrew-release.jks",
+                `storePassword=${escapeProp(process.env.KEYSTORE_PASS)}`,
+                `keyAlias=${escapeProp(process.env.KEY_ALIAS)}`,
+                `keyPassword=${escapeProp(process.env.KEY_PASS)}`,
+                ""
+              ].join("\n");
+              fs.writeFileSync("android/keystore.properties", content);
+
               const p = "android/app/build.gradle";
               let g = fs.readFileSync(p, "utf8");
               if (!g.includes("keystore.properties")) {
-                const header = `def keystoreProperties = new Properties()\ndef keystorePropertiesFile = rootProject.file("keystore.properties")\nif (keystorePropertiesFile.exists()) {\n    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n}\n\n`;
+                const header = `def keystoreProperties = new Properties()\ndef keystorePropertiesFile = rootProject.file("keystore.properties")\nif (keystorePropertiesFile.exists()) {\n    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }\n}\n\n`;
                 g = header + g;
                 g = g.replace(/buildTypes\s*\{/, `signingConfigs {\n        release {\n            storeFile file(keystoreProperties["storeFile"])\n            storePassword keystoreProperties["storePassword"]\n            keyAlias keystoreProperties["keyAlias"]\n            keyPassword keystoreProperties["keyPassword"]\n        }\n    }\n    buildTypes {`);
-                g = g.replace(/minifyEnabled\s+(true|false)/, `signingConfig signingConfigs.release\n            minifyEnabled $1`);
+                if (/isMinifyEnabled\s*=\s*(true|false)/.test(g)) {
+                  g = g.replace(/isMinifyEnabled\s*=\s*(true|false)/, `signingConfig = signingConfigs.release\n            isMinifyEnabled = $1`);
+                } else if (/minifyEnabled\s*=\s*(true|false)/.test(g)) {
+                  g = g.replace(/minifyEnabled\s*=\s*(true|false)/, `signingConfig signingConfigs.release\n            minifyEnabled = $1`);
+                } else if (/minifyEnabled\s+(true|false)/.test(g)) {
+                  g = g.replace(/minifyEnabled\s+(true|false)/, `signingConfig signingConfigs.release\n            minifyEnabled $1`);
+                } else {
+                  g = g.replace(/release\s*\{/, `release {\n            signingConfig signingConfigs.release`);
+                }
                 fs.writeFileSync(p, g);
               }
             '
             echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured and verified with keytool."
           else
-            echo "::warning::ANDROID_KEYSTORE_* secrets not set yet — building installable debug APK for testing. Add the 4 keystore secrets before Jan 1 so updates preserve IndexedDB data."
+            echo "::warning::ANDROID_KEYSTORE_* secrets not all set — building installable debug APK for testing. Add all 4 keystore secrets before Jan 1 so updates preserve IndexedDB data."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -274,9 +297,19 @@ jobs:
           chmod +x gradlew
           if [ "${{ steps.sign.outputs.signed }}" == "true" ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk ../IronCrew-v${{ steps.meta.outputs.version }}.apk
+            ls -la app/build/outputs/apk/release/ || true
+            if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+              cp app/build/outputs/apk/release/app-release.apk ../IronCrew-v${{ steps.meta.outputs.version }}.apk
+            elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+              echo "::error::Gradle produced an unsigned APK. Check signingConfig injection."
+              exit 1
+            else
+              echo "::error::Release APK not found after assembleRelease."
+              exit 1
+            fi
           else
             ./gradlew assembleDebug --no-daemon --stacktrace
+            ls -la app/build/outputs/apk/debug/ || true
             cp app/build/outputs/apk/debug/app-debug.apk ../IronCrew-v${{ steps.meta.outputs.version }}-debug.apk
           fi
 
@@ -303,6 +336,7 @@ jobs:
           echo "Scroll down to **Artifacts** and download \`IronCrew-v${{ steps.meta.outputs.version }}-apk\`, unzip it on your Android phone, and tap the \`.apk\` file to install." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy updated version.json to Firebase Hosting (optional)
+        continue-on-error: true
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ARCANE_REALITY_B3ZD3 }}
         run: |
@@ -311,5 +345,6 @@ jobs:
             exit 0
           fi
           printf '%s' "$FIREBASE_SA" > /tmp/firebase-sa.json
-          GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx firebase-tools deploy --only hosting --project arcane-reality-b3zd3
+          node -e 'JSON.parse(require("fs").readFileSync("/tmp/firebase-sa.json","utf8"))'
+          GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json npx --yes firebase-tools deploy --only hosting --project arcane-reality-b3zd3
           rm -f /tmp/firebase-sa.json
