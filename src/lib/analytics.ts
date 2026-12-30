@@ -1,0 +1,651 @@
+import type {
+  DailyLogRecord,
+  ExerciseCatalogItem,
+  MuscleGroup,
+  NutritionDayState,
+  SessionExercise,
+  TransformationPhoto,
+  UserSettings,
+  WorkoutRecord,
+} from '../types';
+import { formatDateKey } from '../data/exercises';
+
+export const EIGHT_DAYS_MS = 8 * 24 * 60 * 60 * 1000;
+
+export function estimate1RM(weight: number, reps: number): number {
+  if (weight <= 0 || reps <= 0) return 0;
+  if (reps === 1) return Math.round(weight * 10) / 10;
+  return Math.round(weight * (1 + reps / 30) * 10) / 10;
+}
+
+/**
+ * Pure Working Volume: strictly excludes warm-up and cool-down sub-tracker sets.
+ */
+export function computeWorkoutMetrics(exercises: SessionExercise[]): {
+  totalVolume: number;
+  workingSetsCount: number;
+  bestE1rm: number;
+} {
+  let totalVolume = 0;
+  let workingSetsCount = 0;
+  let bestE1rm = 0;
+
+  for (const ex of exercises) {
+    for (const s of ex.workingSets) {
+      if (!s.completed) continue;
+      workingSetsCount += 1;
+      totalVolume += Math.max(0, s.weight) * Math.max(0, s.reps);
+      const e1rm = estimate1RM(s.weight, s.reps);
+      if (e1rm > bestE1rm) bestE1rm = e1rm;
+    }
+  }
+
+  return {
+    totalVolume: Math.round(totalVolume * 10) / 10,
+    workingSetsCount,
+    bestE1rm,
+  };
+}
+
+export function countNewPRs(
+  currentExercises: SessionExercise[],
+  history: WorkoutRecord[],
+): number {
+  const bestByExercise = new Map<string, number>();
+  for (const w of history) {
+    for (const ex of w.exercises) {
+      for (const s of ex.workingSets) {
+        if (!s.completed) continue;
+        const val = estimate1RM(s.weight, s.reps);
+        if (val > (bestByExercise.get(ex.exerciseId) ?? 0)) {
+          bestByExercise.set(ex.exerciseId, val);
+        }
+      }
+    }
+  }
+
+  let prs = 0;
+  const sessionSeen = new Set<string>();
+  for (const ex of currentExercises) {
+    if (sessionSeen.has(ex.exerciseId)) continue;
+    let sessionBest = 0;
+    for (const s of ex.workingSets) {
+      if (!s.completed) continue;
+      const val = estimate1RM(s.weight, s.reps);
+      if (val > sessionBest) sessionBest = val;
+    }
+    const prev = bestByExercise.get(ex.exerciseId) ?? 0;
+    if (sessionBest > prev && sessionBest > 0) {
+      prs += 1;
+      sessionSeen.add(ex.exerciseId);
+    }
+  }
+  return prs;
+}
+
+export function getEstimated1RMByMuscle(history: WorkoutRecord[]): {
+  muscleGroup: MuscleGroup;
+  bestE1rm: number;
+  topExercise: string;
+  workingSets: number;
+}[] {
+  const groups: MuscleGroup[] = ['Legs', 'Back', 'Chest', 'Shoulders', 'Arms', 'Core'];
+  const map = new Map<MuscleGroup, { best: number; exercise: string; sets: number }>();
+  for (const g of groups) {
+    map.set(g, { best: 0, exercise: '—', sets: 0 });
+  }
+
+  for (const w of history) {
+    for (const ex of w.exercises) {
+      const entry = map.get(ex.muscleGroup);
+      if (!entry) continue;
+      for (const s of ex.workingSets) {
+        if (!s.completed) continue;
+        entry.sets += 1;
+        const e1rm = estimate1RM(s.weight, s.reps);
+        if (e1rm > entry.best) {
+          entry.best = e1rm;
+          entry.exercise = ex.name;
+        }
+      }
+    }
+  }
+
+  return groups
+    .map((g) => {
+      const entry = map.get(g)!;
+      return {
+        muscleGroup: g,
+        bestE1rm: Math.round(entry.best * 10) / 10,
+        topExercise: entry.exercise,
+        workingSets: entry.sets,
+      };
+    })
+    .sort((a, b) => b.bestE1rm - a.bestE1rm);
+}
+
+export function getExerciseProgression(
+  history: WorkoutRecord[],
+  exerciseId: string,
+): { date: string; topWeight: number; e1rm: number; volume: number }[] {
+  const sorted = [...history].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const points: { date: string; topWeight: number; e1rm: number; volume: number }[] = [];
+
+  for (const w of sorted) {
+    const matching = w.exercises.filter((e) => e.exerciseId === exerciseId);
+    if (!matching.length) continue;
+    let topWeight = 0;
+    let e1rm = 0;
+    let volume = 0;
+    for (const ex of matching) {
+      for (const s of ex.workingSets) {
+        if (!s.completed) continue;
+        if (s.weight > topWeight) topWeight = s.weight;
+        const est = estimate1RM(s.weight, s.reps);
+        if (est > e1rm) e1rm = est;
+        volume += s.weight * s.reps;
+      }
+    }
+    if (topWeight > 0) {
+      points.push({
+        date: w.dateKey.slice(5),
+        topWeight: Math.round(topWeight * 10) / 10,
+        e1rm: Math.round(e1rm * 10) / 10,
+        volume: Math.round(volume),
+      });
+    }
+  }
+  return points;
+}
+
+export function getUniqueExercisesFromHistory(
+  history: WorkoutRecord[],
+): { exerciseId: string; name: string; muscleGroup: MuscleGroup }[] {
+  const map = new Map<string, { exerciseId: string; name: string; muscleGroup: MuscleGroup }>();
+  for (const w of history) {
+    for (const ex of w.exercises) {
+      if (!map.has(ex.exerciseId)) {
+        map.set(ex.exerciseId, {
+          exerciseId: ex.exerciseId,
+          name: ex.name,
+          muscleGroup: ex.muscleGroup,
+        });
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * 6-day weekly streak: automatically skips Sunday (day === 0).
+ */
+export function computeStreaks(
+  workouts: WorkoutRecord[],
+  dailyLogs: DailyLogRecord[],
+): {
+  currentStreak: number;
+  bestStreak: number;
+  weeklyDays: { label: string; dateKey: string; done: boolean; isSunday: boolean; isToday: boolean }[];
+  monthlySessions: number;
+  consistencyPct: number;
+} {
+  const activeDates = new Set<string>();
+  for (const w of workouts) {
+    activeDates.add(w.dateKey);
+  }
+  for (const l of dailyLogs) {
+    if (l.workoutDone || (l.waterDone && l.foodDone)) {
+      activeDates.add(l.dateKey);
+    }
+  }
+
+  const today = new Date();
+  const todayKey = formatDateKey(today);
+
+  // Build current Monday–Sunday week strip
+  const dayOfWeek = today.getDay(); // 0=Sun..6=Sat
+  const offsetToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + offsetToMon);
+
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const weeklyDays = labels.map((label, i) => {
+    const dt = new Date(monday);
+    dt.setDate(monday.getDate() + i);
+    const key = formatDateKey(dt);
+    return {
+      label,
+      dateKey: key,
+      done: activeDates.has(key),
+      isSunday: i === 6,
+      isToday: key === todayKey,
+    };
+  });
+
+  // Walk backwards skipping Sundays
+  let currentStreak = 0;
+  const cursor = new Date(today);
+  for (let i = 0; i < 120; i++) {
+    const isSun = cursor.getDay() === 0;
+    const key = formatDateKey(cursor);
+    if (isSun) {
+      cursor.setDate(cursor.getDate() - 1);
+      continue;
+    }
+    if (activeDates.has(key)) {
+      currentStreak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    } else if (i === 0) {
+      // Today hasn't been logged yet — don't break yesterday's streak prematurely
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+
+  const monthPrefix = todayKey.slice(0, 7);
+  const monthlyActive = new Set<string>();
+  let totalWorkoutDatesThisMonth = 0;
+  for (const w of workouts) {
+    if (w.dateKey.startsWith(monthPrefix)) monthlyActive.add(w.dateKey);
+  }
+  totalWorkoutDatesThisMonth = monthlyActive.size;
+
+  // Expected non-Sunday days so far in the month (capped nicely)
+  let elapsedTrainingDays = 0;
+  const d = new Date(today.getFullYear(), today.getMonth(), 1);
+  while (d <= today) {
+    if (d.getDay() !== 0) elapsedTrainingDays += 1;
+    d.setDate(d.getDate() + 1);
+  }
+  const consistencyPct =
+    elapsedTrainingDays > 0
+      ? Math.min(100, Math.round((totalWorkoutDatesThisMonth / Math.max(1, Math.min(elapsedTrainingDays, 26))) * 100))
+      : 0;
+
+  return {
+    currentStreak,
+    bestStreak: Math.max(currentStreak, activeDates.size),
+    weeklyDays,
+    monthlySessions: totalWorkoutDatesThisMonth,
+    consistencyPct,
+  };
+}
+
+/**
+ * Hardware-Aware Time-Windowing: checks if current local clock falls within
+ * the user's preferred gym window.
+ */
+export function isWithinTrainingWindow(settings: UserSettings, now: Date = new Date()): boolean {
+  const parseMin = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const current = now.getHours() * 60 + now.getMinutes();
+  const start = parseMin(settings.windowStart);
+  const end = parseMin(settings.windowEnd);
+  if (start <= end) {
+    return current >= start && current <= end;
+  }
+  // Handles overnight windows like 22:00 - 01:00
+  return current >= start || current <= end;
+}
+
+export function formatTimer(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatRestClock(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatShortVolume(vol: number, unit: 'kg' | 'lb' = 'kg'): string {
+  if (vol >= 1000) {
+    return `${(vol / 1000).toFixed(1)}k ${unit}`;
+  }
+  return `${Math.round(vol)} ${unit}`;
+}
+
+export function filterExpiredPosters(logs: DailyLogRecord[], nowMs: number = Date.now()): DailyLogRecord[] {
+  return logs.filter((l) => l.expiresAtMs > nowMs);
+}
+
+export function getTtlDaysRemaining(expiresAtMs: number, nowMs: number = Date.now()): number {
+  const diff = expiresAtMs - nowMs;
+  if (diff <= 0) return 0;
+  return Math.max(1, Math.ceil(diff / (24 * 60 * 60 * 1000)));
+}
+
+export function getBodyMetricHistory(photos: TransformationPhoto[]) {
+  return [...photos]
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+    .map((p) => ({
+      date: p.dateKey.slice(5),
+      bicep: p.metrics.bicep,
+      chest: p.metrics.chest,
+      waist: p.metrics.waist,
+      tummy: p.metrics.tummy,
+      thighs: p.metrics.thighs,
+      bodyweight: p.metrics.bodyweight ?? 0,
+    }));
+}
+
+/**
+ * Indexes each exerciseId to its most recent completed working sets
+ * for inline "Prev 70 × 8" target hints inside the live session deck.
+ */
+export function getPreviousSessionMap(
+  history: WorkoutRecord[],
+): Map<string, { weight: number; reps: number }[]> {
+  const sorted = [...history].sort((a, b) => b.createdAtMs - a.createdAtMs);
+  const map = new Map<string, { weight: number; reps: number }[]>();
+  for (const w of sorted) {
+    for (const ex of w.exercises) {
+      if (map.has(ex.exerciseId)) continue;
+      const done = ex.workingSets
+        .filter((s) => s.completed && (s.weight > 0 || s.reps > 0))
+        .map((s) => ({ weight: s.weight, reps: s.reps }));
+      if (done.length > 0) {
+        map.set(ex.exerciseId, done);
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Generates progressive warm-up ramp sets (~40%x8, ~60%x5, ~80%x3) based on working weight.
+ */
+export function generateWarmupRamp(
+  targetWorkingWeight: number,
+  unit: 'kg' | 'lb' = 'kg',
+): { weight: number; reps: number }[] {
+  const bar = unit === 'lb' ? 45 : 20;
+  const inc = unit === 'lb' ? 5 : 2.5;
+  const roundTo = (v: number) => Math.max(bar, Math.round(v / inc) * inc);
+
+  if (targetWorkingWeight <= bar) {
+    return [{ weight: Math.max(0, Math.round(targetWorkingWeight * 0.5)), reps: 10 }];
+  }
+
+  const raw = [
+    { weight: roundTo(targetWorkingWeight * 0.4), reps: 8 },
+    { weight: roundTo(targetWorkingWeight * 0.6), reps: 5 },
+    { weight: roundTo(targetWorkingWeight * 0.8), reps: 3 },
+  ];
+
+  // Deduplicate ascending weights cleanly for moderate working weights
+  const out: { weight: number; reps: number }[] = [];
+  for (const s of raw) {
+    if (s.weight >= targetWorkingWeight) continue;
+    if (out.length === 0 || s.weight > out[out.length - 1].weight) {
+      out.push(s);
+    }
+  }
+  return out.length > 0 ? out : [{ weight: bar, reps: 10 }];
+}
+
+/**
+ * Computes a gentle progressive overload suggestion from the previous working set.
+ */
+export function getOverloadNudge(
+  prevTarget: { weight: number; reps: number },
+  unit: 'kg' | 'lb' = 'kg',
+): { weight: number; reps: number; text: string } {
+  const inc = unit === 'lb' ? 5 : 2.5;
+  if (prevTarget.weight <= 0) {
+    const nextReps = prevTarget.reps + 1;
+    return {
+      weight: 0,
+      reps: nextReps,
+      text: `Last BW × ${prevTarget.reps} · Try ${nextReps} reps`,
+    };
+  }
+  const bumpedWeight = Math.round((prevTarget.weight + inc) * 10) / 10;
+  const bumpedReps = prevTarget.reps + 1;
+  return {
+    weight: bumpedWeight,
+    reps: prevTarget.reps,
+    text: `Last ${prevTarget.weight} × ${prevTarget.reps} · Try ${bumpedWeight}×${prevTarget.reps} or ${prevTarget.weight}×${bumpedReps}`,
+  };
+}
+
+/**
+ * Smart rest duration by lift type:
+ * - Heavy compound (squat/hinge/push/pull/carry): 150s
+ * - Moderate compound: 105s
+ * - Isolation / core / mobility: 60s
+ */
+export function getSmartRestSeconds(
+  catalogItem: ExerciseCatalogItem | undefined,
+  fallbackSec: number,
+  smartRestEnabled: boolean = true,
+): number {
+  if (!smartRestEnabled || !catalogItem) return fallbackSec;
+  if (typeof catalogItem.restSeconds === 'number' && catalogItem.restSeconds >= 30) {
+    return catalogItem.restSeconds;
+  }
+  if (catalogItem.mechanics === 'compound') {
+    const heavy =
+      catalogItem.movementPattern === 'squat' ||
+      catalogItem.movementPattern === 'hinge' ||
+      catalogItem.equipment.toLowerCase().includes('barbell');
+    return heavy ? 150 : 105;
+  }
+  return 60;
+}
+
+export interface MuscleRecoveryStatus {
+  muscleGroup: MuscleGroup;
+  status: 'Ready' | 'Recovering' | 'Fatigued';
+  readinessPct: number;
+  hoursSince: number | null;
+  lastSets: number;
+}
+
+/**
+ * Calculates per-muscle recovery readiness from time elapsed since last trained
+ * and volume, scaled modestly by the user's latest wristband recovery score.
+ */
+export function computeMuscleRecovery(
+  workouts: WorkoutRecord[],
+  latestRecoveryScore: number = 80,
+  nowMs: number = Date.now(),
+): MuscleRecoveryStatus[] {
+  const groups: MuscleGroup[] = ['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core'];
+  const latestByGroup = new Map<MuscleGroup, { ms: number; sets: number }>();
+
+  for (const w of workouts) {
+    for (const ex of w.exercises) {
+      const doneCount = ex.workingSets.filter((s) => s.completed).length;
+      if (doneCount === 0) continue;
+      const existing = latestByGroup.get(ex.muscleGroup);
+      if (!existing || w.createdAtMs > existing.ms) {
+        latestByGroup.set(ex.muscleGroup, { ms: w.createdAtMs, sets: doneCount });
+      }
+    }
+  }
+
+  // Big muscle groups need slightly more recovery than core/arms
+  const targetHours: Record<MuscleGroup, number> = {
+    Legs: 72,
+    Back: 60,
+    Chest: 60,
+    Shoulders: 48,
+    Arms: 42,
+    Core: 36,
+  };
+
+  const scoreFactor = 0.85 + Math.max(0, Math.min(100, latestRecoveryScore)) / 400; // 0.85..1.10
+
+  return groups.map((g) => {
+    const info = latestByGroup.get(g);
+    if (!info) {
+      return {
+        muscleGroup: g,
+        status: 'Ready',
+        readinessPct: 100,
+        hoursSince: null,
+        lastSets: 0,
+      };
+    }
+    const hoursSince = Math.max(0, Math.round((nowMs - info.ms) / (60 * 60 * 1000)));
+    const needed = targetHours[g] * (1 + Math.min(0.25, Math.max(0, info.sets - 4) * 0.03));
+    const rawPct = Math.round(Math.min(100, (hoursSince / needed) * 100 * scoreFactor));
+    const status: 'Ready' | 'Recovering' | 'Fatigued' =
+      rawPct >= 82 ? 'Ready' : rawPct >= 48 ? 'Recovering' : 'Fatigued';
+    return {
+      muscleGroup: g,
+      status,
+      readinessPct: rawPct,
+      hoursSince,
+      lastSets: info.sets,
+    };
+  });
+}
+
+export interface WeeklyRecapSummary {
+  sessions: number;
+  totalVolume: number;
+  prCount: number;
+  muscleSplit: { muscleGroup: MuscleGroup; sets: number; pct: number }[];
+  avgCalories: number;
+  avgProtein: number;
+  avgWaterMl: number;
+  nutritionDaysLogged: number;
+}
+
+/**
+ * 7-day Weekly Recap combining training split/PRs with private nutrition averages.
+ */
+export function computeWeeklyRecap(
+  workouts: WorkoutRecord[],
+  nutritionDays: Record<string, NutritionDayState>,
+  dailyIntakeMap: Record<string, { waterMl: number; proteinG: number }>,
+  now: Date = new Date(),
+): WeeklyRecapSummary {
+  const keys: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    keys.push(formatDateKey(d));
+  }
+  const keySet = new Set(keys);
+
+  const recent = workouts.filter((w) => keySet.has(w.dateKey));
+  let totalVolume = 0;
+  let prCount = 0;
+  const setsByGroup = new Map<MuscleGroup, number>();
+  let totalSets = 0;
+
+  for (const w of recent) {
+    totalVolume += w.totalVolume;
+    prCount += w.prCount;
+    for (const ex of w.exercises) {
+      const count = ex.workingSets.filter((s) => s.completed).length;
+      if (count > 0) {
+        setsByGroup.set(ex.muscleGroup, (setsByGroup.get(ex.muscleGroup) ?? 0) + count);
+        totalSets += count;
+      }
+    }
+  }
+
+  const muscleSplit = Array.from(setsByGroup.entries())
+    .map(([muscleGroup, sets]) => ({
+      muscleGroup,
+      sets,
+      pct: totalSets > 0 ? Math.round((sets / totalSets) * 100) : 0,
+    }))
+    .sort((a, b) => b.sets - a.sets);
+
+  let calSum = 0;
+  let pSum = 0;
+  let waterSum = 0;
+  let nutDays = 0;
+  let waterDays = 0;
+
+  for (const k of keys) {
+    const entries = nutritionDays[k]?.entries ?? [];
+    const intake = dailyIntakeMap[k];
+    if (entries.length > 0) {
+      nutDays += 1;
+      calSum += entries.reduce((acc, e) => acc + e.calories, 0);
+      pSum += entries.reduce((acc, e) => acc + e.protein, 0);
+    } else if (intake && intake.proteinG > 0) {
+      nutDays += 1;
+      pSum += intake.proteinG;
+    }
+    if (intake && intake.waterMl > 0) {
+      waterDays += 1;
+      waterSum += intake.waterMl;
+    }
+  }
+
+  return {
+    sessions: recent.length,
+    totalVolume: Math.round(totalVolume),
+    prCount,
+    muscleSplit,
+    avgCalories: nutDays > 0 ? Math.round(calSum / nutDays) : 0,
+    avgProtein: nutDays > 0 ? Math.round(pSum / nutDays) : 0,
+    avgWaterMl: waterDays > 0 ? Math.round(waterSum / waterDays) : 0,
+    nutritionDaysLogged: nutDays,
+  };
+}
+
+/**
+ * Computes consecutive daily creatine streak & 7-day boolean strip (on-device only).
+ */
+export function computeCreatineStreak(
+  allDays: Record<string, NutritionDayState>,
+  creatineIds: string[],
+  todayKey: string = formatDateKey(),
+): {
+  streak: number;
+  last7: { dateKey: string; label: string; done: boolean }[];
+} {
+  const idSet = new Set(creatineIds);
+  const tookOn = (key: string) => {
+    const done = allDays[key]?.supplementsDone ?? [];
+    return done.some((id) => idSet.has(id));
+  };
+
+  const today = new Date(`${todayKey}T12:00:00`);
+  const dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const last7: { dateKey: string; label: string; done: boolean }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const k = formatDateKey(d);
+    last7.push({
+      dateKey: k,
+      label: dayLabels[d.getDay()],
+      done: tookOn(k),
+    });
+  }
+
+  let streak = 0;
+  const cursor = new Date(today);
+  for (let i = 0; i < 120; i++) {
+    const k = formatDateKey(cursor);
+    if (tookOn(k)) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    } else if (i === 0) {
+      // Allow today to still be unchecked without breaking yesterday's streak
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+
+  return { streak, last7 };
+}
+

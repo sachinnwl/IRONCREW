@@ -1,0 +1,6 @@
+{
+  "name": "IronCrew",
+  "description": "Zero-cost obsidian-dark gym tracker, 5-member crew hub, smart rest timer, wearable recovery bridge, and on-device transformation vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

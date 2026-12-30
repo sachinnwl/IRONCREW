@@ -1,0 +1,463 @@
+import React, { useRef, useState } from 'react';
+import { Clock, Download, Droplets, LogIn, LogOut, RotateCcw, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import type { UserSettings } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  settings: UserSettings;
+  onSave: (next: UserSettings) => void;
+  userSignedIn: boolean;
+  userEmail?: string | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onResetSampleData: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => Promise<void>;
+}
+
+export const SettingsModal: React.FC<Props> = ({
+  open,
+  onClose,
+  settings,
+  onSave,
+  userSignedIn,
+  userEmail,
+  onSignIn,
+  onSignOut,
+  onResetSampleData,
+  onExportBackup,
+  onImportBackup,
+}) => {
+  const [draft, setDraft] = useState<UserSettings>(settings);
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (open) setDraft(settings);
+  }, [open, settings]);
+
+  if (!open) return null;
+
+  const setPreset = (windowType: 'morning' | 'evening') => {
+    setDraft((prev) => ({
+      ...prev,
+      trainingWindow: windowType,
+      windowStart: windowType === 'morning' ? '06:00' : '17:30',
+      windowEnd: windowType === 'morning' ? '09:30' : '21:30',
+    }));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = draft.displayName.trim() || 'Lifter';
+    onSave({
+      ...draft,
+      displayName: cleanedName,
+      avatarInitial: cleanedName.slice(0, 1).toUpperCase(),
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 animate-sheet-in">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            aria-label="Close preferences"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-6">
+          {/* Profile */}
+          <div className="space-y-3">
+            <label className="block text-xs font-medium text-[#8E8EA0]" htmlFor="display-name">
+              Display name
+            </label>
+            <input
+              id="display-name"
+              type="text"
+              maxLength={48}
+              value={draft.displayName}
+              onChange={(e) => setDraft({ ...draft, displayName: e.target.value })}
+              className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+              placeholder="Your name on the crew leaderboard"
+            />
+          </div>
+
+          {/* Hardware-Aware Training Window */}
+          <div className="space-y-3 pt-4 border-t border-[#232332]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
+              <Clock className="h-4 w-4 text-[#00E5A0]" />
+              <span>Training window</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#8E8EA0]">
+              Live rest timers appear automatically inside this window. Workouts logged outside it bypass timer popups for fast backfilling.
+            </p>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0A0A0F] p-1 border border-[#232332]">
+              <button
+                type="button"
+                onClick={() => setPreset('morning')}
+                className={`min-h-[42px] rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  draft.trainingWindow === 'morning'
+                    ? 'bg-[#1B1B26] text-[#00E5A0]'
+                    : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                }`}
+              >
+                Morning
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreset('evening')}
+                className={`min-h-[42px] rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  draft.trainingWindow === 'evening'
+                    ? 'bg-[#1B1B26] text-[#00E5A0]'
+                    : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                }`}
+              >
+                Evening
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="win-start">
+                  Starts
+                </label>
+                <input
+                  id="win-start"
+                  type="time"
+                  value={draft.windowStart}
+                  onChange={(e) => setDraft({ ...draft, windowStart: e.target.value })}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="win-end">
+                  Ends
+                </label>
+                <input
+                  id="win-end"
+                  type="time"
+                  value={draft.windowEnd}
+                  onChange={(e) => setDraft({ ...draft, windowEnd: e.target.value })}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Rest timer & units */}
+          <div className="space-y-4 pt-4 border-t border-[#232332]">
+            <div>
+              <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+                <span>Default rest timer</span>
+                <span className="font-mono tabular-nums text-[#F4F4F6]">{draft.restSeconds}s</span>
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {[60, 90, 120, 180].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, restSeconds: sec })}
+                    className={`min-h-[42px] rounded-xl font-mono text-xs font-medium tabular-nums border transition-colors cursor-pointer ${
+                      draft.restSeconds === sec
+                        ? 'border-[#00E5A0] bg-[#00E5A0]/10 text-[#00E5A0]'
+                        : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="mb-1 block text-xs text-[#8E8EA0]">Lift unit</span>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                  {(['kg', 'lb'] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, weightUnit: u })}
+                      className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer ${
+                        draft.weightUnit === u ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className="mb-1 block text-xs text-[#8E8EA0]">Body unit</span>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                  {(['cm', 'in'] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, bodyUnit: u })}
+                      className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer ${
+                        draft.bodyUnit === u ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Daily targets & rest audio */}
+          <div className="space-y-4 pt-4 border-t border-[#232332]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
+              <Droplets className="h-4 w-4 text-[#00E5A0]" />
+              <span>Daily targets &amp; rest chime</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="water-goal">
+                  Water goal (L)
+                </label>
+                <input
+                  id="water-goal"
+                  type="number"
+                  min={0.5}
+                  max={10}
+                  step={0.25}
+                  value={Number(((draft.waterTargetMl ?? 3500) / 1000).toFixed(2))}
+                  onChange={(e) => {
+                    const liters = Math.max(0.5, Math.min(10, Number(e.target.value) || 3.5));
+                    setDraft({ ...draft, waterTargetMl: Math.round(liters * 1000) });
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="protein-goal">
+                  Protein goal (g)
+                </label>
+                <input
+                  id="protein-goal"
+                  type="number"
+                  min={30}
+                  max={400}
+                  step={5}
+                  value={draft.proteinTargetG ?? 150}
+                  onChange={(e) => {
+                    const grams = Math.max(30, Math.min(400, Math.round(Number(e.target.value) || 150)));
+                    setDraft({ ...draft, proteinTargetG: grams });
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="cal-goal">
+                  Calories
+                </label>
+                <input
+                  id="cal-goal"
+                  type="number"
+                  min={1000}
+                  max={6000}
+                  step={50}
+                  value={draft.calorieTarget ?? 2200}
+                  onChange={(e) => {
+                    const kcal = Math.max(1000, Math.min(6000, Math.round(Number(e.target.value) || 2200)));
+                    setDraft({ ...draft, calorieTarget: kcal });
+                  }}
+                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="carb-goal">
+                  Carbs (g)
+                </label>
+                <input
+                  id="carb-goal"
+                  type="number"
+                  min={30}
+                  max={800}
+                  step={5}
+                  value={draft.carbsTargetG ?? 240}
+                  onChange={(e) => {
+                    const g = Math.max(30, Math.min(800, Math.round(Number(e.target.value) || 240)));
+                    setDraft({ ...draft, carbsTargetG: g });
+                  }}
+                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="fat-goal">
+                  Fat (g)
+                </label>
+                <input
+                  id="fat-goal"
+                  type="number"
+                  min={20}
+                  max={250}
+                  step={5}
+                  value={draft.fatTargetG ?? 70}
+                  onChange={(e) => {
+                    const g = Math.max(20, Math.min(250, Math.round(Number(e.target.value) || 70)));
+                    setDraft({ ...draft, fatTargetG: g });
+                  }}
+                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setDraft({ ...draft, smartRestEnabled: draft.smartRestEnabled === false ? true : false })
+              }
+              className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+            >
+              <span className="text-sm text-[#F4F4F6]">
+                Smart rest by lift type (150s / 105s / 60s)
+              </span>
+              <span
+                className={`font-mono text-xs font-medium ${
+                  draft.smartRestEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                }`}
+              >
+                {draft.smartRestEnabled === false ? 'Fixed' : 'Smart'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDraft({ ...draft, restSoundMuted: !draft.restSoundMuted })}
+              className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 text-sm text-[#F4F4F6]">
+                {draft.restSoundMuted ? (
+                  <VolumeX className="h-4 w-4 text-[#8E8EA0]" />
+                ) : (
+                  <Volume2 className="h-4 w-4 text-[#00E5A0]" />
+                )}
+                <span>Rest timer completion chime</span>
+              </span>
+              <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'}`}>
+                {draft.restSoundMuted ? 'Muted' : 'On'}
+              </span>
+            </button>
+          </div>
+
+          {/* Local JSON backup & restore */}
+          <div className="space-y-3 pt-4 border-t border-[#232332]">
+            <div>
+              <p className="text-sm font-semibold text-[#F4F4F6]">Local JSON backup (v2)</p>
+              <p className="mt-0.5 text-xs text-[#8E8EA0]">
+                Saves workouts, routines, daily logs, food diary, custom foods &amp; exercises, meal combos, and supplements. Progress photos stay on-device in IndexedDB.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onExportBackup}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+              >
+                <Download className="h-4 w-4 text-[#00E5A0]" />
+                <span>Export JSON</span>
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-50 cursor-pointer"
+              >
+                <Upload className="h-4 w-4 text-[#00E5A0]" />
+                <span>{importing ? 'Restoring...' : 'Import JSON'}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setImporting(true);
+                  try {
+                    await onImportBackup(file);
+                    onClose();
+                  } finally {
+                    setImporting(false);
+                    e.target.value = '';
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Account & Install */}
+          <div className="space-y-3 pt-4 border-t border-[#232332]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#F4F4F6]">Cloud sync account</p>
+                <p className="truncate text-xs text-[#8E8EA0]">
+                  {userSignedIn ? userEmail || 'Signed in with Google' : 'Local preview · Sign in to sync with your 5-member crew'}
+                </p>
+              </div>
+              {userSignedIn ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#232332] px-3.5 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign out</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#00E5A0]/50 bg-[#00E5A0]/10 px-3.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>Sign in</span>
+                </button>
+              )}
+            </div>
+            <PWAInstallButton />
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#232332]">
+            <button
+              type="button"
+              onClick={() => {
+                onResetSampleData();
+                onClose();
+              }}
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Restore starter logs</span>
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+            >
+              Save preferences
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,336 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isCrewMember(crewId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/crews/$(crewId)).data.memberIds;
+    }
+
+    function isCrewOwner(crewId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/crews/$(crewId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'avatarInitial', 'trainingWindow',
+          'windowStart', 'windowEnd', 'restSeconds', 'auditHour',
+          'weightUnit', 'bodyUnit', 'streakCurrent', 'streakBest',
+          'monthlySessions', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'avatarInitial', 'crewId', 'trainingWindow',
+          'windowStart', 'windowEnd', 'restSeconds', 'auditHour',
+          'weightUnit', 'bodyUnit', 'streakCurrent', 'streakBest',
+          'monthlySessions', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48 &&
+        data.avatarInitial is string && data.avatarInitial.size() >= 1 && data.avatarInitial.size() <= 2 &&
+        (!('crewId' in data) || (data.crewId is string && data.crewId.size() <= 64)) &&
+        data.trainingWindow in ['morning', 'evening'] &&
+        data.windowStart is string && data.windowStart.size() == 5 && data.windowStart.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.windowEnd is string && data.windowEnd.size() == 5 && data.windowEnd.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.restSeconds is number && data.restSeconds >= 15 && data.restSeconds <= 600 &&
+        data.auditHour is number && data.auditHour >= 12 && data.auditHour <= 23 &&
+        data.weightUnit in ['kg', 'lb'] &&
+        data.bodyUnit in ['cm', 'in'] &&
+        data.streakCurrent is number && data.streakCurrent >= 0 && data.streakCurrent <= 3650 &&
+        data.streakBest is number && data.streakBest >= 0 && data.streakBest <= 3650 &&
+        data.monthlySessions is number && data.monthlySessions >= 0 && data.monthlySessions <= 31 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCrew(data) {
+      return data.keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 48 &&
+        isValidInviteCode(data.inviteCode) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 5 &&
+        data.memberIds[0] is string &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['crewId', 'crewName', 'ownerId', 'createdAt']) &&
+        data.keys().hasOnly(['crewId', 'crewName', 'ownerId', 'createdAt']) &&
+        data.crewId is string && isValidId(data.crewId) &&
+        data.crewName is string && data.crewName.size() >= 2 && data.crewName.size() <= 48 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkout(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'title', 'dateKey', 'exercises',
+          'totalVolume', 'workingSetsCount', 'prCount', 'bestE1rm',
+          'durationSec', 'backfilled', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'title', 'dateKey', 'exercises',
+          'totalVolume', 'workingSetsCount', 'prCount', 'bestE1rm',
+          'durationSec', 'backfilled', 'createdAt'
+        ]) &&
+        data.authorId == request.auth.uid &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 64 &&
+        data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.exercises is list && data.exercises.size() <= 20 &&
+        (data.exercises.size() == 0 || data.exercises[0] is map) &&
+        data.totalVolume is number && data.totalVolume >= 0 && data.totalVolume <= 500000 &&
+        data.workingSetsCount is number && data.workingSetsCount >= 0 && data.workingSetsCount <= 200 &&
+        data.prCount is number && data.prCount >= 0 && data.prCount <= 50 &&
+        data.bestE1rm is number && data.bestE1rm >= 0 && data.bestE1rm <= 1000 &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 28800 &&
+        data.backfilled is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoutine(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'name', 'focus', 'exercises', 'cloneCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['authorId', 'authorName', 'name', 'focus', 'exercises', 'cloneCount', 'createdAt', 'updatedAt']) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+        data.focus is string && data.focus.size() >= 1 && data.focus.size() <= 48 &&
+        data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 20 &&
+        data.exercises[0] is map &&
+        data.cloneCount is number && data.cloneCount >= 0 && data.cloneCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'dateKey', 'waterDone', 'foodDone',
+          'workoutDone', 'recoveryScore', 'restingHr', 'strain',
+          'sleepHours', 'sleepQuality', 'totalVolume', 'streakDay',
+          'posterReady', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'dateKey', 'waterDone', 'foodDone',
+          'workoutDone', 'recoveryScore', 'restingHr', 'strain',
+          'sleepHours', 'sleepQuality', 'totalVolume', 'streakDay',
+          'posterReady', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.authorId == request.auth.uid &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.waterDone is bool &&
+        data.foodDone is bool &&
+        data.workoutDone is bool &&
+        data.recoveryScore is number && data.recoveryScore >= 0 && data.recoveryScore <= 100 &&
+        data.restingHr is number && data.restingHr >= 0 && data.restingHr <= 220 &&
+        data.strain is number && data.strain >= 0 && data.strain <= 25 &&
+        data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24 &&
+        data.sleepQuality is number && data.sleepQuality >= 0 && data.sleepQuality <= 100 &&
+        data.totalVolume is number && data.totalVolume >= 0 && data.totalVolume <= 500000 &&
+        data.streakDay is number && data.streakDay >= 0 && data.streakDay <= 3650 &&
+        data.posterReady is bool &&
+        data.expiresAtMs is number && data.expiresAtMs > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReaction(data) {
+      return data.keys().hasAll(['authorId', 'targetId', 'kind', 'createdAt']) &&
+        data.keys().hasOnly(['authorId', 'targetId', 'kind', 'createdAt']) &&
+        data.authorId == request.auth.uid &&
+        data.targetId is string && isValidId(data.targetId) &&
+        data.kind in ['fistbump', 'fire'] &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- Users (Owner-only, zero PII) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerifiedUser() && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        request.auth.uid == userId &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'avatarInitial', 'crewId', 'trainingWindow',
+          'windowStart', 'windowEnd', 'restSeconds', 'auditHour',
+          'weightUnit', 'bodyUnit', 'streakCurrent', 'streakBest',
+          'monthlySessions', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // ---- Invite Lookup (Exact code GET only; no listing) ----
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow create: if isVerifiedUser() && isValidInviteCode(inviteCode) &&
+        isValidInvite(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/crews/$(incoming().crewId));
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidInviteCode(inviteCode) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Crews (Master Gate, capped at 5 members) ----
+    match /crews/{crewId} {
+      allow get: if isSignedIn() && isValidId(crewId) &&
+        request.auth.uid in existing().memberIds;
+      allow list: if isSignedIn() &&
+        request.auth.uid in resource.data.memberIds;
+      allow create: if isVerifiedUser() && isValidId(crewId) &&
+        isValidCrew(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberIds.size() == 1 &&
+        incoming().memberIds[0] == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(crewId) &&
+        isValidCrew(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner renames crew
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])) ||
+          // Action 2: Self-join crew (strictly adding own UID, max 5 members)
+          (!(request.auth.uid in existing().memberIds) &&
+            existing().memberIds.size() < 5 &&
+            incoming().memberIds.size() == existing().memberIds.size() + 1 &&
+            incoming().memberIds.hasAll(existing().memberIds) &&
+            request.auth.uid in incoming().memberIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])) ||
+          // Action 3: Non-owner leaves crew (strictly removing own UID)
+          (request.auth.uid in existing().memberIds &&
+            existing().ownerId != request.auth.uid &&
+            incoming().memberIds.size() == existing().memberIds.size() - 1 &&
+            existing().memberIds.hasAll(incoming().memberIds) &&
+            !(request.auth.uid in incoming().memberIds) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(crewId) &&
+        existing().ownerId == request.auth.uid;
+
+      // ---- Workouts Subcollection ----
+      match /workouts/{workoutId} {
+        allow get: if isValidId(crewId) && isValidId(workoutId) && isCrewMember(crewId);
+        allow list: if isCrewMember(crewId);
+        allow create: if isVerifiedUser() && isValidId(crewId) && isValidId(workoutId) &&
+          isValidWorkout(incoming()) &&
+          incoming().createdAt == request.time &&
+          isCrewMember(crewId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(workoutId) &&
+          isCrewMember(crewId) &&
+          (existing().authorId == request.auth.uid || isCrewOwner(crewId));
+      }
+
+      // ---- Routines Subcollection ----
+      match /routines/{routineId} {
+        allow get: if isValidId(crewId) && isValidId(routineId) && isCrewMember(crewId);
+        allow list: if isCrewMember(crewId);
+        allow create: if isVerifiedUser() && isValidId(crewId) && isValidId(routineId) &&
+          isValidRoutine(incoming()) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().cloneCount == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCrewMember(crewId);
+        allow update: if isVerifiedUser() && isValidId(crewId) && isValidId(routineId) &&
+          isValidRoutine(incoming()) &&
+          isCrewMember(crewId) &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Author edits routine
+            (existing().authorId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'focus', 'exercises', 'updatedAt'])) ||
+            // Action 2: Any crew member increments clone count by exactly 1
+            (incoming().cloneCount == existing().cloneCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['cloneCount', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(routineId) &&
+          isCrewMember(crewId) &&
+          (existing().authorId == request.auth.uid || isCrewOwner(crewId));
+      }
+
+      // ---- Daily Logs & 8-Day TTL Posters ----
+      match /dailyLogs/{logId} {
+        allow get: if isValidId(crewId) && isValidId(logId) && isCrewMember(crewId);
+        allow list: if isCrewMember(crewId);
+        allow create: if isVerifiedUser() && isValidId(crewId) && isValidId(logId) &&
+          isValidDailyLog(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isCrewMember(crewId);
+        allow update: if isVerifiedUser() && isValidId(crewId) && isValidId(logId) &&
+          isValidDailyLog(incoming()) &&
+          isCrewMember(crewId) &&
+          existing().authorId == request.auth.uid &&
+          incoming().authorId == existing().authorId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'authorName', 'waterDone', 'foodDone', 'workoutDone',
+            'recoveryScore', 'restingHr', 'strain', 'sleepHours', 'sleepQuality',
+            'totalVolume', 'streakDay', 'posterReady', 'expiresAtMs', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(logId) &&
+          isCrewMember(crewId) &&
+          (existing().authorId == request.auth.uid || isCrewOwner(crewId));
+      }
+
+      // ---- Reactions Subcollection ----
+      match /reactions/{reactionId} {
+        allow get: if isValidId(crewId) && isValidId(reactionId) && isCrewMember(crewId);
+        allow list: if isCrewMember(crewId);
+        allow create: if isVerifiedUser() && isValidId(crewId) && isValidId(reactionId) &&
+          isValidReaction(incoming()) &&
+          incoming().createdAt == request.time &&
+          isCrewMember(crewId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(reactionId) &&
+          isCrewMember(crewId) &&
+          existing().authorId == request.auth.uid;
+      }
+    }
+  }
+}
