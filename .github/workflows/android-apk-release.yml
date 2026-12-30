@@ -307,13 +307,35 @@ jobs:
               console.log(`Decoded keystore successfully (${buf.length} bytes, header=0x${magic}).`);
             '
 
-            KEYTOOL_OUT=$(keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" 2>&1) || {
+            RESOLVED_ALIAS="$KEY_ALIAS"
+            if ! KEYTOOL_OUT=$(LC_ALL=C keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" 2>&1); then
               echo "$KEYTOOL_OUT"
-              echo "::error::keytool failed to open your keystore. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS match your .jks file."
-              exit 1
-            }
+              LIST_OUT=$(LC_ALL=C keytool -list -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" 2>&1) || {
+                echo "$LIST_OUT"
+                echo "::error::Could not unlock keystore. Check ANDROID_KEYSTORE_PASSWORD matches your .jks file."
+                exit 1
+              }
+              DETECTED_ALIASES=$(LIST_OUT="$LIST_OUT" node -e '
+                const lines = (process.env.LIST_OUT || "").split(/\r?\n/);
+                const aliases = [];
+                for (const line of lines) {
+                  const m = line.match(/^([^,]+),\s*.*PrivateKeyEntry/i);
+                  if (m && m[1].trim()) aliases.push(m[1].trim());
+                }
+                console.log(aliases.join("\n"));
+              ')
+              ALIAS_COUNT=$(printf '%s\n' "$DETECTED_ALIASES" | grep -c . || true)
+              if [ "$ALIAS_COUNT" -eq 1 ]; then
+                RESOLVED_ALIAS="$(printf '%s' "$DETECTED_ALIASES" | tr -d '\r\n')"
+                echo "::notice::ANDROID_KEY_ALIAS did not match; automatically using the keystore's sole PrivateKeyEntry alias."
+              else
+                echo "::error::Keystore alias mismatch and found $ALIAS_COUNT PrivateKeyEntry entries. Update ANDROID_KEY_ALIAS in GitHub Secrets."
+                echo "$LIST_OUT"
+                exit 1
+              fi
+            fi
 
-            node -e '
+            RESOLVED_ALIAS="$RESOLVED_ALIAS" node -e '
               const fs = require("fs");
               const escapeProp = (s) =>
                 String(s)
@@ -324,7 +346,7 @@ jobs:
               const content = [
                 "storeFile=ironcrew-release.jks",
                 `storePassword=${escapeProp(process.env.KEYSTORE_PASS)}`,
-                `keyAlias=${escapeProp(process.env.KEY_ALIAS)}`,
+                `keyAlias=${escapeProp(process.env.RESOLVED_ALIAS)}`,
                 `keyPassword=${escapeProp(process.env.KEY_PASS)}`,
                 ""
               ].join("\n");
