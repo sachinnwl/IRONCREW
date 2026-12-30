@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   BarChart3,
   Camera,
@@ -61,7 +61,8 @@ import {
   toggleReactionInCloud,
   upsertUserProfile,
 } from './lib/crewService';
-import { auth, googleProvider, testFirestoreConnection } from './lib/firebase';
+import { auth, testFirestoreConnection } from './lib/firebase';
+import { signInWithGoogleSmart, signOutSmart } from './lib/nativeAuth';
 import { playRestCompleteChime, triggerHaptic, useWakeLock } from './lib/feedback';
 import {
   deleteLocalPhoto,
@@ -91,6 +92,7 @@ import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
 import { InviteJoinModal } from './components/InviteJoinModal';
 import { NutritionSheet, type NutritionSheetTab } from './components/NutritionSheet';
+import { OnboardingExperience } from './components/OnboardingExperience';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProgressView } from './components/ProgressView';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -117,6 +119,7 @@ const STORAGE_KEYS = {
   customSupplements: 'ironcrew_custom_supplements_v1',
   hiddenSupplements: 'ironcrew_hidden_supplements_v1',
   dismissedUpdate: 'ironcrew_dismissed_update_v1',
+  onboardingDone: 'ironcrew_onboarding_done_v1',
 };
 
 const VAULT_KEYS = {
@@ -190,6 +193,15 @@ const NAV_ITEMS: { id: AppTab; label: string; icon: typeof Dumbbell }[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.onboardingDone) !== 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInNote, setSignInNote] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -642,6 +654,15 @@ export default function App() {
   // Hardware Android back button stack (closes overlays top-down before exiting)
   useEffect(() => {
     return registerHardwareBackButton(() => {
+      if (onboardingOpen) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+        } catch {
+          // ignore
+        }
+        setOnboardingOpen(false);
+        return true;
+      }
       if (nutritionSheetOpen) {
         setNutritionSheetOpen(false);
         return true;
@@ -664,7 +685,7 @@ export default function App() {
       }
       return false;
     });
-  }, [nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, activeTab]);
+  }, [onboardingOpen, nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, activeTab]);
 
   const yesterdayKey = useMemo(() => {
     const d = new Date(`${todayKey}T12:00:00`);
@@ -1244,18 +1265,45 @@ export default function App() {
   };
 
   const handleSignIn = async () => {
+    setSigningIn(true);
+    setSignInNote(null);
     try {
-      await signInWithPopup(auth, googleProvider);
-      notify('Signed in with Google', 'success');
-    } catch {
-      notify('Google sign-in was closed or blocked', 'warn');
+      const outcome = await signInWithGoogleSmart();
+      if (outcome.ok) {
+        notify('Signed in with Google', 'success');
+        setSignInNote(null);
+      } else {
+        const msg = outcome.errorMessage || 'Google sign-in was closed or blocked';
+        setSignInNote(msg);
+        notify(msg, 'warn');
+      }
+    } finally {
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    await signOutSmart();
     setCrew(null);
+    setSignInNote(null);
     notify('Signed out · Continuing locally', 'info');
+  };
+
+  const markOnboardingDone = () => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+    } catch {
+      // ignore
+    }
+    setOnboardingOpen(false);
+  };
+
+  const handleCompleteOnboarding = (patch: Partial<UserSettings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    setRestTotalSec(next.restSeconds);
+    markOnboardingDone();
+    notify('Welcome to IronCrew', 'success');
   };
 
   const handleCreateCrew = async (name: string) => {
@@ -1759,6 +1807,22 @@ export default function App() {
         onResetSampleData={handleResetSampleData}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
+        onReplayGuide={() => {
+          setSettingsOpen(false);
+          setOnboardingOpen(true);
+        }}
+      />
+
+      <OnboardingExperience
+        open={onboardingOpen && !pendingInviteCode}
+        settings={settings}
+        userSignedIn={Boolean(fbUser)}
+        userEmail={fbUser?.email}
+        signingIn={signingIn}
+        signInNote={signInNote}
+        onSignIn={handleSignIn}
+        onComplete={handleCompleteOnboarding}
+        onSkip={markOnboardingDone}
       />
 
       <SessionCompleteModal

@@ -203,15 +203,42 @@ jobs:
             const proguardPath = "android/app/proguard-rules.pro";
             const keepRules = [
               "",
-              "# IronCrew Capacitor & Health Connect keep rules",
+              "# IronCrew Capacitor, Health Connect & Native Google Sign-In keep rules",
               "-keep class com.getcapacitor.** { *; }",
               "-dontwarn com.getcapacitor.**",
               "-keep class app.capgo.plugin.health.** { *; }",
               "-keep class androidx.health.connect.client.** { *; }",
+              "-keep class io.capawesome.capacitorjs.plugins.firebase.authentication.** { *; }",
+              "-keep class androidx.credentials.** { *; }",
+              "-keep class com.google.android.libraries.identity.googleid.** { *; }",
               "-keepattributes *Annotation*,Signature,InnerClasses,SourceFile,LineNumberTable",
               ""
             ].join("\n");
             fs.appendFileSync(proguardPath, keepRules);
+
+            // Inject default_web_client_id from firebase-applet-config.json for native Google Sign-In
+            const stringsPath = "android/app/src/main/res/values/strings.xml";
+            const fbCfgPath = "firebase-applet-config.json";
+            if (fs.existsSync(stringsPath) && fs.existsSync(fbCfgPath)) {
+              const fbCfg = JSON.parse(fs.readFileSync(fbCfgPath, "utf8"));
+              const clientId = fbCfg.oAuthClientId;
+              if (clientId && typeof clientId === "string") {
+                let sxml = fs.readFileSync(stringsPath, "utf8");
+                if (sxml.includes("default_web_client_id")) {
+                  sxml = sxml.replace(
+                    /<string name="default_web_client_id"[^>]*>[^<]*<\/string>/,
+                    `<string name="default_web_client_id" translatable="false">${clientId}</string>`
+                  );
+                } else {
+                  sxml = sxml.replace(
+                    "</resources>",
+                    `    <string name="default_web_client_id" translatable="false">${clientId}</string>\n</resources>`
+                  );
+                }
+                fs.writeFileSync(stringsPath, sxml);
+                console.log("Injected default_web_client_id into strings.xml");
+              }
+            }
           '
           # Copy PWA icon into raster launcher mipmaps only (skip anydpi adaptive XML dirs)
           if [ -f "public/pwa-512x512.png" ]; then
@@ -230,9 +257,12 @@ jobs:
           elif [ -f "public/pwa-512x512.png" ]; then
             cp -f public/pwa-512x512.png android/app/src/main/res/drawable/ic_stat_ironcrew.png || true
           fi
-          # Ensure minSdkVersion >= 26 for Health Connect
+          # Ensure minSdkVersion >= 26 for Health Connect and enable Google Sign-In dependencies
           if [ -f "android/variables.gradle" ]; then
             sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+            if ! grep -q "rgcfaIncludeGoogle" android/variables.gradle; then
+              sed -i 's/^}/    rgcfaIncludeGoogle = true\n}/' android/variables.gradle
+            fi
             cat android/variables.gradle
           fi
           # Write local.properties so Gradle always finds the preinstalled Android SDK
@@ -370,6 +400,12 @@ jobs:
                 fs.writeFileSync(p, g);
               }
             '
+            # Print public SHA-1 fingerprint (safe & non-secret) for Firebase Console Android app registration
+            PUB_SHA1=$(LC_ALL=C keytool -list -v -keystore android/app/ironcrew-release.jks -storepass "$KEYSTORE_PASS" -alias "$RESOLVED_ALIAS" 2>/dev/null | grep -E "^\s*SHA1:" | head -n1 | sed 's/.*SHA1:\s*//')
+            if [ -n "$PUB_SHA1" ]; then
+              echo "sha1=$PUB_SHA1" >> "$GITHUB_OUTPUT"
+              echo "Release signing SHA-1: $PUB_SHA1"
+            fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Release signing configured and verified with keytool."
           else
@@ -421,6 +457,12 @@ jobs:
         run: |
           echo "## IronCrew APK Ready" >> "$GITHUB_STEP_SUMMARY"
           echo "Scroll down to **Artifacts** and download \`IronCrew-v${{ steps.meta.outputs.version }}-apk\`, unzip it on your Android phone, and tap the \`.apk\` file to install." >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${{ steps.sign.outputs.sha1 }}" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Native Google Sign-In SHA-1 (one-time Firebase setup)" >> "$GITHUB_STEP_SUMMARY"
+            echo "In Firebase Console → **Project Settings → Your apps → Add Android app** (\`app.ironcrew.tracker\`), paste this SHA-1 fingerprint:" >> "$GITHUB_STEP_SUMMARY"
+            echo "\`${{ steps.sign.outputs.sha1 }}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Write failure hint
         if: failure()

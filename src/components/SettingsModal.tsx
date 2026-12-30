@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Clock,
+  Compass,
   Download,
   Droplets,
   LogIn,
@@ -33,6 +34,7 @@ interface Props {
   onResetSampleData: () => void;
   onExportBackup: (includePhotos: boolean) => Promise<void> | void;
   onImportBackup: (file: File) => Promise<void>;
+  onReplayGuide?: () => void;
 }
 
 export const SettingsModal: React.FC<Props> = ({
@@ -47,6 +49,7 @@ export const SettingsModal: React.FC<Props> = ({
   onResetSampleData,
   onExportBackup,
   onImportBackup,
+  onReplayGuide,
 }) => {
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [importing, setImporting] = useState(false);
@@ -569,6 +572,16 @@ export const SettingsModal: React.FC<Props> = ({
                 </button>
               )}
             </div>
+            {onReplayGuide && (
+              <button
+                type="button"
+                onClick={onReplayGuide}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:border-[#00E5A0]/40 hover:bg-[#1B1B26] cursor-pointer"
+              >
+                <Compass className="h-4 w-4 text-[#00E5A0]" />
+                <span>Replay interactive welcome guide</span>
+              </button>
+            )}
             {!native && <PWAInstallButton />}
           </div>
 

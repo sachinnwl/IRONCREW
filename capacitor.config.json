@@ -24,6 +24,10 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_ironcrew",
       "iconColor": "#00E5A0"
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
     }
   }
 }
