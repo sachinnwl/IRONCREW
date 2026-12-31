@@ -111,16 +111,16 @@ export const PosterPreviewModal: React.FC<Props> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Daily summary poster preview"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-6 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F121D]/45 dark:bg-black/85 p-3 sm:p-6 backdrop-blur-md"
     >
-      <div className="flex max-h-[94dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card animate-sheet-in">
+      <div className="flex max-h-[94dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-hairline bg-surface obsidian-card animate-sheet-in">
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#232332] px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight text-[#F4F4F6]">
+            <h2 className="text-base font-bold tracking-tight text-ink">
               {log.authorName} · {log.dateKey}
             </h2>
-            <p className="text-[11px] font-mono tabular-nums text-[#8E8EA0]">
+            <p className="text-[11px] font-mono tabular-nums text-ink-muted">
               {formatShortVolume(log.totalVolume, unit)} · {log.streakDay}d streak · TTL {ttlDays}d
             </p>
           </div>
@@ -128,7 +128,7 @@ export const PosterPreviewModal: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             aria-label="Close poster preview"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -136,15 +136,15 @@ export const PosterPreviewModal: React.FC<Props> = ({
 
         {/* Live Rendered Poster PNG */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          <div className="relative mx-auto aspect-[3/4] w-full max-w-[330px] overflow-hidden rounded-2xl border border-[#232332] bg-[#0A0A0F]">
+          <div className="relative mx-auto aspect-[3/4] w-full max-w-[330px] overflow-hidden rounded-2xl border border-hairline bg-canvas">
             {rendering && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-[#8E8EA0]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#00E5A0]" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
+                <Loader2 className="h-5 w-5 animate-spin text-emerald-accent" />
                 <span>Rendering poster...</span>
               </div>
             )}
             {error && !rendering && (
-              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-[#F59E0B]">
+              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-amber-accent">
                 {error}
               </div>
             )}
@@ -158,7 +158,7 @@ export const PosterPreviewModal: React.FC<Props> = ({
           </div>
 
           {savedPath && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3.5 py-2.5 text-xs text-[#00E5A0]">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-accent/40 bg-emerald-accent/10 px-3.5 py-2.5 text-xs text-emerald-accent">
               <Check className="h-4 w-4 shrink-0" />
               <span className="break-all">Saved to {savedPath}</span>
             </div>
@@ -166,21 +166,21 @@ export const PosterPreviewModal: React.FC<Props> = ({
         </div>
 
         {/* Native Actions Footer */}
-        <div className="grid shrink-0 grid-cols-2 gap-2.5 border-t border-[#232332] bg-[#0A0A0F]/95 px-5 py-4 pb-safe sm:pb-4">
+        <div className="grid shrink-0 grid-cols-2 gap-2.5 border-t border-hairline bg-canvas/95 px-5 py-4 pb-safe sm:pb-4">
           <button
             type="button"
             disabled={!blob || saving}
             onClick={handleSave}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#14141C] px-4 text-sm font-medium text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-45 cursor-pointer"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-hairline bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-raised disabled:opacity-45 cursor-pointer"
           >
-            <Download className="h-4 w-4 text-[#00E5A0]" />
+            <Download className="h-4 w-4 text-emerald-accent" />
             <span>{saving ? 'Saving...' : 'Save PNG'}</span>
           </button>
           <button
             type="button"
             disabled={!blob || sharing}
             onClick={handleShare}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-4 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-45 cursor-pointer"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-cta px-4 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover disabled:opacity-45 cursor-pointer"
           >
             <Share2 className="h-4 w-4" />
             <span>{sharing ? 'Sharing...' : 'Share'}</span>

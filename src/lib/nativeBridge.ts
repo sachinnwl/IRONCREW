@@ -20,15 +20,13 @@ const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 
-export const APP_VERSION = '1.4.0';
-export const APP_VERSION_CODE = 10400;
+export const APP_VERSION = '1.4.1';
+export const APP_VERSION_CODE = 10401;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Exact Crew invite code copy (code only, zero URL junk) with Android-safe clipboard fallback',
-  'Compact 5-slot live Crew Roster strip inside the Crew Hub header with today ring dot, streak days, captain crown, dashed + Invite slots & 1-tap Nudge',
-  'Personal Body Profile & Blueprint Reveal popup: BMI vs ideal BMI, ideal weight range, realistic goal timeline, motivating punch line, and auto-updated Calories, Protein, Carbs, Fat & Water targets',
-  'Fixed in-app Android APK updater with a dedicated Update Sheet and native system-browser download trigger',
-  'Loud rest timer chime (volume slider 25%–100% + Test Chime) and high-priority v2 Android notification channels',
-  'Improved Google Sign-In sheet and 562 unique foods including 6 edamame dishes (searchable as edamame or edmame), tofu, tempeh, quinoa, seeds, Greek yogurt & skyr',
+  'Switchable Porcelain Light & Obsidian Dark frosted-glass themes with a 1-tap header toggle and Appearance picker in Preferences',
+  'Fixed the BMI Blueprint Reveal popup so your BMI → Ideal BMI, Ideal Weight, calibrated macros/water, realistic timeline, and motivating message appear right after applying targets',
+  '657 unique foods: added Fruits & Desserts categories with 32 Indian fruits, 26 fruit juices, 24 sodas/soft drinks/energy drinks & 28 ice creams & kulfis',
+  'Exact Crew invite code copy, compact 5-slot live Crew Roster strip, loud rest chime, high-priority v2 alerts & Android-safe clipboard fallback',
 ];
 
 export function isNativeAndroid(): boolean {

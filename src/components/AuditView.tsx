@@ -453,12 +453,12 @@ export const AuditView: React.FC<Props> = ({
   return (
     <div className="space-y-5">
       {/* Unified Recovery Hero Card: Sync Row + Readiness Ring + Strain + Coaching Cue */}
-      <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card overflow-hidden">
+      <section className="rounded-2xl border border-hairline bg-surface obsidian-card overflow-hidden">
         {/* Compact integrated sync strip */}
-        <div className="border-b border-[#232332] px-4 py-3 sm:px-5 space-y-2.5">
+        <div className="border-b border-hairline px-4 py-3 sm:px-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-[#F4F4F6]">
+              <p className="text-xs font-semibold text-ink">
                 {todayBio?.source === 'health-connect'
                   ? `Health Connect · Synced ${formatSyncTime(todayBio.syncedAtMs)}`
                   : native && hcAvailable
@@ -470,12 +470,12 @@ export const AuditView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowFitGuide((v) => !v)}
-                className="mt-0.5 text-[11px] font-medium text-[#00E5A0] hover:underline cursor-pointer"
+                className="mt-0.5 text-[11px] font-medium text-emerald-accent hover:underline cursor-pointer"
               >
                 {showFitGuide ? 'Hide phone-step guide' : 'No wearable? Connect Google Fit steps'}
               </button>
               {hcHint && !hcAvailable && (
-                <p className="mt-0.5 text-[11px] text-[#8E8EA0]">{hcHint}</p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">{hcHint}</p>
               )}
             </div>
 
@@ -485,7 +485,7 @@ export const AuditView: React.FC<Props> = ({
                   type="button"
                   onClick={() => openHealthConnectSettingsSafely()}
                   aria-label="Health Connect settings"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-canvas text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"
                 >
                   <Settings2 className="h-4 w-4" />
                 </button>
@@ -494,7 +494,7 @@ export const AuditView: React.FC<Props> = ({
                 type="button"
                 disabled={syncingHealth}
                 onClick={onSyncHealthConnect}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-60 cursor-pointer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-cta px-3.5 text-xs font-semibold text-on-accent hover:bg-emerald-cta-hover disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncingHealth ? 'animate-spin' : ''}`} />
                 <span>{syncingHealth ? 'Syncing...' : 'Sync'}</span>
@@ -503,12 +503,12 @@ export const AuditView: React.FC<Props> = ({
           </div>
 
           {showFitGuide && (
-            <div className="border-t border-[#232332]/80 pt-2.5 text-xs leading-relaxed text-[#C8C8D4] space-y-1">
-              <p className="font-medium text-[#F4F4F6]">Get real steps without a smartwatch:</p>
-              <ol className="list-decimal pl-5 space-y-0.5 text-[#8E8EA0]">
-                <li>Open <span className="text-[#F4F4F6]">Google Fit</span> (or Samsung Health) and turn on step tracking.</li>
-                <li>Enable <span className="text-[#F4F4F6]">Sync Fit with Health Connect</span> in its settings.</li>
-                <li>Tap <span className="text-[#00E5A0] font-medium">Sync</span> above to pull phone steps, distance &amp; active energy.</li>
+            <div className="border-t border-hairline/80 pt-2.5 text-xs leading-relaxed text-ink-soft space-y-1">
+              <p className="font-medium text-ink">Get real steps without a smartwatch:</p>
+              <ol className="list-decimal pl-5 space-y-0.5 text-ink-muted">
+                <li>Open <span className="text-ink">Google Fit</span> (or Samsung Health) and turn on step tracking.</li>
+                <li>Enable <span className="text-ink">Sync Fit with Health Connect</span> in its settings.</li>
+                <li>Tap <span className="text-emerald-accent font-medium">Sync</span> above to pull phone steps, distance &amp; active energy.</li>
               </ol>
             </div>
           )}
@@ -524,7 +524,7 @@ export const AuditView: React.FC<Props> = ({
                   cy="60"
                   r="52"
                   fill="none"
-                  stroke="#232332"
+                  stroke="var(--ic-border)"
                   strokeWidth="9"
                 />
                 <circle
@@ -541,7 +541,7 @@ export const AuditView: React.FC<Props> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl sm:text-3xl font-bold tabular-nums text-[#F4F4F6]">
+                <span className="text-2xl sm:text-3xl font-bold tabular-nums text-ink">
                   {effectiveRecovery}%
                 </span>
                 <span className="text-[11px] font-semibold" style={{ color: recoveryColor }}>
@@ -551,13 +551,13 @@ export const AuditView: React.FC<Props> = ({
             </div>
 
             <div className="min-w-0 flex-1 space-y-1.5">
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#F4F4F6]">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink">
                 Recovery readiness
               </h2>
-              <p className="text-xs sm:text-sm leading-relaxed text-[#C8C8D4]">
+              <p className="text-xs sm:text-sm leading-relaxed text-ink-soft">
                 {recoveryCoaching}
               </p>
-              <p className="text-[11px] tabular-nums text-[#8E8EA0]">
+              <p className="text-[11px] tabular-nums text-ink-muted">
                 Baseline {baselineStats.rhr !== null ? `${baselineStats.rhr} bpm RHR` : '— RHR'}
                 {' · '}
                 {baselineStats.hrv !== null ? `${baselineStats.hrv} ms HRV` : '— HRV'}
@@ -565,26 +565,26 @@ export const AuditView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="border-t border-[#232332] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 lg:col-span-5 space-y-2.5">
+          <div className="border-t border-hairline pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 lg:col-span-5 space-y-2.5">
             <div className="flex items-baseline justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#8E8EA0]">
-                <Activity className="h-3.5 w-3.5 text-[#00E5A0]" />
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <Activity className="h-3.5 w-3.5 text-emerald-accent" />
                 <span>Daily strain</span>
               </div>
               <div className="tabular-nums">
-                <span className="text-2xl font-bold text-[#F4F4F6]">
+                <span className="text-2xl font-bold text-ink">
                   {effectiveStrain.toFixed(1)}
                 </span>
-                <span className="ml-1 text-xs text-[#8E8EA0]">/ 21</span>
+                <span className="ml-1 text-xs text-ink-muted">/ 21</span>
               </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-canvas">
               <div
-                className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
+                className="h-full rounded-full bg-emerald-cta transition-[width] duration-300"
                 style={{ width: `${strainPct}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] tabular-nums text-[#8E8EA0]">
+            <div className="flex items-center justify-between text-[11px] tabular-nums text-ink-muted">
               <span>
                 {todayWorkoutVolume > 0
                   ? `${Math.round(todayWorkoutVolume).toLocaleString()} ${settings.weightUnit} lifted`
@@ -597,7 +597,7 @@ export const AuditView: React.FC<Props> = ({
       </section>
 
       {/* Clean 3-tab segmented switcher */}
-      <div className="grid grid-cols-3 rounded-xl border border-[#232332] bg-[#14141C] p-1 sm:inline-flex">
+      <div className="grid grid-cols-3 rounded-xl border border-hairline bg-surface p-1 sm:inline-flex">
         {(
           [
             { id: 'overview', label: 'Overview' },
@@ -611,8 +611,8 @@ export const AuditView: React.FC<Props> = ({
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-[#1B1B26] text-[#F4F4F6]'
-                : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                ? 'bg-surface-raised text-ink'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             {tab.label}
@@ -625,68 +625,68 @@ export const AuditView: React.FC<Props> = ({
         <div className="space-y-5">
           {/* 4 Vital Telemetry Cards */}
           <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>Steps</span>
-                <Footprints className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <Footprints className="h-3.5 w-3.5 text-emerald-accent" />
               </div>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
                 {displaySteps > 0 ? displaySteps.toLocaleString() : '—'}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-canvas">
                 <div
-                  className="h-full rounded-full bg-[#00E5A0] transition-[width] duration-300"
+                  className="h-full rounded-full bg-emerald-cta transition-[width] duration-300"
                   style={{ width: `${stepPct}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-[11px] tabular-nums text-[#8E8EA0]">
+              <p className="mt-1.5 text-[11px] tabular-nums text-ink-muted">
                 {displayDistKm > 0 ? `${displayDistKm.toFixed(1)} km · ` : ''}Goal {stepTarget.toLocaleString()}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>Active energy</span>
-                <Flame className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <Flame className="h-3.5 w-3.5 text-emerald-accent" />
               </div>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
                 {displayActiveKcal > 0 ? displayActiveKcal.toLocaleString() : '—'}
               </p>
-              <p className="mt-1 text-[11px] text-[#8E8EA0]">kcal burned today</p>
+              <p className="mt-1 text-[11px] text-ink-muted">kcal burned today</p>
             </div>
 
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>RHR &amp; HRV</span>
-                <HeartPulse className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <HeartPulse className="h-3.5 w-3.5 text-emerald-accent" />
               </div>
               <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
-                <span className="text-xl sm:text-2xl font-bold text-[#F4F4F6]">
+                <span className="text-xl sm:text-2xl font-bold text-ink">
                   {displayRhr !== null ? `${displayRhr}` : '—'}
                 </span>
-                <span className="text-[11px] text-[#8E8EA0]">bpm</span>
-                <span className="text-[#232332]">/</span>
-                <span className="text-lg sm:text-xl font-bold text-[#00E5A0]">
+                <span className="text-[11px] text-ink-muted">bpm</span>
+                <span className="text-hairline">/</span>
+                <span className="text-lg sm:text-xl font-bold text-emerald-accent">
                   {displayHrv !== null ? `${displayHrv}` : '—'}
                 </span>
-                <span className="text-[11px] text-[#8E8EA0]">ms</span>
+                <span className="text-[11px] text-ink-muted">ms</span>
               </div>
-              <p className="mt-1 text-[11px] tabular-nums text-[#8E8EA0]">
+              <p className="mt-1 text-[11px] tabular-nums text-ink-muted">
                 {rhrDelta !== null ? `RHR ${rhrDelta > 0 ? '+' : ''}${rhrDelta}` : 'No RHR delta'}
                 {' · '}
                 {hrvDelta !== null ? `HRV ${hrvDelta > 0 ? '+' : ''}${hrvDelta}` : 'No HRV delta'}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#8E8EA0]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>SpO2</span>
-                <Wind className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <Wind className="h-3.5 w-3.5 text-emerald-accent" />
               </div>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[#F4F4F6]">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
                 {displaySpo2 !== null ? `${displaySpo2.toFixed(1)}%` : '—'}
               </p>
-              <p className="mt-1 text-[11px] text-[#8E8EA0]">
+              <p className="mt-1 text-[11px] text-ink-muted">
                 {displaySpo2 === null
                   ? 'Sync wearable'
                   : displaySpo2 >= 95
@@ -698,18 +698,18 @@ export const AuditView: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Sleep Architecture */}
-            <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-7">
+            <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Moon className="h-4 w-4 text-[#00E5A0]" />
-                  <h3 className="text-base font-semibold text-[#F4F4F6]">Sleep architecture</h3>
+                  <Moon className="h-4 w-4 text-emerald-accent" />
+                  <h3 className="text-base font-semibold text-ink">Sleep architecture</h3>
                 </div>
                 <div className="flex items-baseline gap-2.5 tabular-nums">
-                  <span className="text-lg font-bold text-[#F4F4F6]">
+                  <span className="text-lg font-bold text-ink">
                     {formatSleepDuration(displaySleepMin)}
                   </span>
                   {displaySleepQuality !== null && (
-                    <span className="text-xs font-semibold text-[#00E5A0]">
+                    <span className="text-xs font-semibold text-emerald-accent">
                       {displaySleepQuality}% quality
                     </span>
                   )}
@@ -718,53 +718,53 @@ export const AuditView: React.FC<Props> = ({
 
               {totalStageMin > 0 && displayStages ? (
                 <div className="mt-4 space-y-3">
-                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#0A0A0F] gap-0.5">
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-canvas gap-0.5">
                     {displayStages.deepMin > 0 && (
                       <div
-                        className="h-full bg-[#00E5A0]"
+                        className="h-full bg-emerald-cta"
                         style={{ width: `${(displayStages.deepMin / totalStageMin) * 100}%` }}
                         title={`Deep: ${displayStages.deepMin}m`}
                       />
                     )}
                     {displayStages.remMin > 0 && (
                       <div
-                        className="h-full bg-[#00E5A0]/60"
+                        className="h-full bg-emerald-accent/60"
                         style={{ width: `${(displayStages.remMin / totalStageMin) * 100}%` }}
                         title={`REM: ${displayStages.remMin}m`}
                       />
                     )}
                     {displayStages.lightMin > 0 && (
                       <div
-                        className="h-full bg-[#8E8EA0]/45"
+                        className="h-full bg-ink-muted/45"
                         style={{ width: `${(displayStages.lightMin / totalStageMin) * 100}%` }}
                         title={`Light: ${displayStages.lightMin}m`}
                       />
                     )}
                     {displayStages.awakeMin > 0 && (
                       <div
-                        className="h-full bg-[#F59E0B]/70"
+                        className="h-full bg-amber-accent/70"
                         style={{ width: `${(displayStages.awakeMin / totalStageMin) * 100}%` }}
                         title={`Awake: ${displayStages.awakeMin}m`}
                       />
                     )}
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums text-[#8E8EA0]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums text-ink-muted">
                     <span>
-                      Deep <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.deepMin)}</span>
+                      Deep <span className="font-semibold text-ink ml-1">{formatSleepDuration(displayStages.deepMin)}</span>
                     </span>
                     <span>
-                      REM <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.remMin)}</span>
+                      REM <span className="font-semibold text-ink ml-1">{formatSleepDuration(displayStages.remMin)}</span>
                     </span>
                     <span>
-                      Light <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.lightMin)}</span>
+                      Light <span className="font-semibold text-ink ml-1">{formatSleepDuration(displayStages.lightMin)}</span>
                     </span>
                     <span>
-                      Awake <span className="font-semibold text-[#F4F4F6] ml-1">{formatSleepDuration(displayStages.awakeMin)}</span>
+                      Awake <span className="font-semibold text-ink ml-1">{formatSleepDuration(displayStages.awakeMin)}</span>
                     </span>
                   </div>
                 </div>
               ) : (
-                <p className="mt-3 text-xs leading-relaxed text-[#8E8EA0]">
+                <p className="mt-3 text-xs leading-relaxed text-ink-muted">
                   {displaySleepMin > 0
                     ? 'Total sleep logged. Sync a band reporting stages to view Deep, REM, Light, and Awake.'
                     : 'No sleep logged for today yet. Sync Health Connect or enter it in the Body tab.'}
@@ -774,45 +774,45 @@ export const AuditView: React.FC<Props> = ({
 
             {/* Streamlined Pre-Sleep Streak Audit (no duplicate full DailyTargetsCard) */}
             <section
-              className={`rounded-2xl border bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-5 ${
+              className={`rounded-2xl border bg-surface obsidian-card p-5 sm:p-6 lg:col-span-5 ${
                 missingTasks.length > 0 && isEveningAudit
-                  ? 'border-[#F59E0B]/50'
-                  : 'border-[#232332]'
+                  ? 'border-amber-accent/50'
+                  : 'border-hairline'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs text-[#8E8EA0]">
+                  <p className="text-xs text-ink-muted">
                     {isEveningAudit ? 'Evening audit active' : `Scheduled after ${settings.auditHour}:00`}
                   </p>
-                  <h3 className="mt-0.5 text-base font-semibold text-[#F4F4F6]">Pre-sleep audit</h3>
+                  <h3 className="mt-0.5 text-base font-semibold text-ink">Pre-sleep audit</h3>
                 </div>
                 <ShieldCheck
                   className={`h-5 w-5 shrink-0 ${
-                    missingTasks.length === 0 ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+                    missingTasks.length === 0 ? 'text-emerald-accent' : 'text-amber-accent'
                   }`}
                 />
               </div>
 
               {missingTasks.length === 0 ? (
-                <p className="mt-4 text-sm text-[#00E5A0]">
+                <p className="mt-4 text-sm text-emerald-accent">
                   All daily logs are closed. Your streak is protected for tonight.
                 </p>
               ) : (
-                <div className="mt-3 divide-y divide-[#232332]">
+                <div className="mt-3 divide-y divide-hairline">
                   {missingTasks.map((task) => (
                     <div
                       key={task.key}
                       className="flex min-h-[52px] items-center justify-between gap-3 py-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-[#F4F4F6] truncate">{task.label}</p>
-                        <p className="text-xs tabular-nums text-[#F59E0B] truncate">{task.hint}</p>
+                        <p className="text-sm font-medium text-ink truncate">{task.label}</p>
+                        <p className="text-xs tabular-nums text-amber-accent truncate">{task.hint}</p>
                       </div>
                       <button
                         type="button"
                         onClick={task.onAction}
-                        className="inline-flex min-h-[36px] shrink-0 items-center rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-semibold text-[#00E5A0] hover:border-[#00E5A0]/50 hover:bg-[#1B1B26] transition-colors cursor-pointer"
+                        className="inline-flex min-h-[36px] shrink-0 items-center rounded-xl border border-hairline bg-canvas px-3 text-xs font-semibold text-emerald-accent hover:border-emerald-accent/50 hover:bg-surface-raised transition-colors cursor-pointer"
                       >
                         {task.actionLabel}
                       </button>
@@ -841,16 +841,16 @@ export const AuditView: React.FC<Props> = ({
                   })
                 : null;
             return (
-              <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 flex flex-wrap items-center justify-between gap-4">
+              <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#00E5A0]/30 bg-[#00E5A0]/10">
-                    <Scale className="h-4 w-4 text-[#00E5A0]" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-accent/30 bg-emerald-accent/10">
+                    <Scale className="h-4 w-4 text-emerald-accent" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold text-[#F4F4F6]">
+                    <h3 className="text-sm font-semibold text-ink">
                       {bodyPlan ? `BMI ${bodyPlan.bmi.toFixed(1)} · ${bodyPlan.bmiCategory}` : 'Body Profile & BMI'}
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#8E8EA0] tabular-nums">
+                    <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
                       {bodyPlan
                         ? `Ideal ${bodyPlan.idealWeightKg} kg · Target ${bodyPlan.targetCalories.toLocaleString('en-US')} kcal · ${bodyPlan.proteinTargetG}P / ${bodyPlan.carbsTargetG}C / ${bodyPlan.fatTargetG}F · ${(bodyPlan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')} L`
                         : 'Enter height & weight to compute ideal weight, calories, macros & water.'}
@@ -860,18 +860,18 @@ export const AuditView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onOpenBodyProfile}
-                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#00E5A0] px-4 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer shrink-0 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-emerald-cta px-4 text-xs font-semibold text-on-accent hover:bg-emerald-cta-hover cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {bodyPlan ? 'Update profile' : 'Calculate BMI'}
                 </button>
               </section>
             );
           })()}
-          <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
+          <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-[#F4F4F6]">Muscle readiness</h3>
-                <p className="mt-1 text-xs text-[#8E8EA0]">
+                <h3 className="text-base font-semibold text-ink">Muscle readiness</h3>
+                <p className="mt-1 text-xs text-ink-muted">
                   {readyMuscles.length > 0
                     ? `Best to train today: ${readyMuscles.slice(0, 3).join(', ')}`
                     : 'Most muscle groups are still recovering. Light mobility or rest recommended.'}
@@ -880,7 +880,7 @@ export const AuditView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onJumpToTrain}
-                className="inline-flex min-h-[36px] items-center rounded-xl border border-[#00E5A0]/45 bg-[#00E5A0]/10 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer shrink-0"
+                className="inline-flex min-h-[36px] items-center rounded-xl border border-emerald-accent/45 bg-emerald-accent/10 px-3 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 cursor-pointer shrink-0"
               >
                 Open Train
               </button>
@@ -890,34 +890,34 @@ export const AuditView: React.FC<Props> = ({
               {muscleRecovery.map((m) => {
                 const barColor =
                   m.status === 'Ready'
-                    ? 'bg-[#00E5A0]'
+                    ? 'bg-emerald-cta'
                     : m.status === 'Recovering'
-                      ? 'bg-[#F59E0B]'
-                      : 'bg-[#EF4444]';
+                      ? 'bg-amber-accent'
+                      : 'bg-danger-accent';
                 const textColor =
                   m.status === 'Ready'
-                    ? 'text-[#00E5A0]'
+                    ? 'text-emerald-accent'
                     : m.status === 'Recovering'
-                      ? 'text-[#F59E0B]'
-                      : 'text-[#EF4444]';
+                      ? 'text-amber-accent'
+                      : 'text-danger-accent';
                 return (
                   <div
                     key={m.muscleGroup}
-                    className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5"
+                    className="rounded-xl border border-hairline bg-canvas p-3.5"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#F4F4F6]">{m.muscleGroup}</span>
+                      <span className="text-sm font-semibold text-ink">{m.muscleGroup}</span>
                       <span className={`text-[11px] font-semibold ${textColor}`}>
                         {m.status}
                       </span>
                     </div>
-                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#14141C]">
+                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
                       <div
                         className={`h-full rounded-full ${barColor} transition-[width] duration-500 ease-out`}
                         style={{ width: `${m.readinessPct}%` }}
                       />
                     </div>
-                    <p className="mt-2 text-[11px] tabular-nums text-[#8E8EA0]">
+                    <p className="mt-2 text-[11px] tabular-nums text-ink-muted">
                       {m.hoursSince === null
                         ? 'Fresh · ready'
                         : `${m.hoursSince}h ago · ${m.readinessPct}%`}
@@ -929,32 +929,32 @@ export const AuditView: React.FC<Props> = ({
           </section>
 
           {/* Hybrid Manual Backup Drawer (synced fields locked; scores auto-calculated) */}
-          <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card overflow-hidden">
+          <section className="rounded-2xl border border-hairline bg-surface obsidian-card overflow-hidden">
             <button
               type="button"
               onClick={() => setManualOpen((o) => !o)}
-              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#1B1B26]/50 cursor-pointer"
+              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-surface-raised/50 cursor-pointer"
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#00E5A0]" />
+                <SlidersHorizontal className="h-4 w-4 shrink-0 text-emerald-accent" />
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Manual backup (missing fields only)</h3>
-                  <p className="text-xs leading-snug text-[#8E8EA0]">
+                  <h3 className="text-sm font-semibold text-ink">Manual backup (missing fields only)</h3>
+                  <p className="text-xs leading-snug text-ink-muted">
                     Synced sensors stay locked · Recovery % &amp; Strain auto-calculate
                   </p>
                 </div>
               </div>
               {manualOpen ? (
-                <ChevronUp className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
+                <ChevronUp className="h-4 w-4 shrink-0 text-ink-muted" />
               ) : (
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#8E8EA0]" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-ink-muted" />
               )}
             </button>
 
             {manualOpen && (
               <form
                 onSubmit={handleSaveManualBackup}
-                className="border-t border-[#232332] p-5 space-y-5"
+                className="border-t border-hairline p-5 space-y-5"
               >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <SliderField
@@ -981,7 +981,7 @@ export const AuditView: React.FC<Props> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 border-t border-[#232332] pt-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 border-t border-hairline pt-4">
                   <NumField
                     label="Steps"
                     value={form.steps}
@@ -1035,12 +1035,12 @@ export const AuditView: React.FC<Props> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-[11px] text-[#8E8EA0]">
+                  <p className="text-[11px] text-ink-muted">
                     Recovery % and Strain recalculate automatically on save.
                   </p>
                   <button
                     type="submit"
-                    className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                    className="min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-cta px-6 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover cursor-pointer"
                   >
                     Save manual entries
                   </button>
@@ -1055,40 +1055,40 @@ export const AuditView: React.FC<Props> = ({
       {activeTab === 'trends' && (
         <div className="space-y-5">
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <p className="text-xs text-[#8E8EA0]">Avg recovery</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#00E5A0]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <p className="text-xs text-ink-muted">Avg recovery</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-emerald-accent">
                 {trendAverages.recovery !== null ? `${trendAverages.recovery}%` : '—'}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <p className="text-xs text-[#8E8EA0]">Avg sleep</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <p className="text-xs text-ink-muted">Avg sleep</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-ink">
                 {trendAverages.sleep !== null ? `${trendAverages.sleep}%` : '—'}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <p className="text-xs text-[#8E8EA0]">Avg steps</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <p className="text-xs text-ink-muted">Avg steps</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-ink">
                 {trendAverages.steps !== null ? trendAverages.steps.toLocaleString() : '—'}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-4">
-              <p className="text-xs text-[#8E8EA0]">Avg HRV / RHR</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#F4F4F6]">
+            <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
+              <p className="text-xs text-ink-muted">Avg HRV / RHR</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-ink">
                 {trendAverages.hrv !== null ? `${trendAverages.hrv}ms` : '—'}
-                <span className="mx-1 text-xs font-normal text-[#8E8EA0]">/</span>
-                <span className="text-base font-semibold text-[#C8C8D4]">
+                <span className="mx-1 text-xs font-normal text-ink-muted">/</span>
+                <span className="text-base font-semibold text-ink-soft">
                   {trendAverages.rhr !== null ? `${trendAverages.rhr}` : '—'}
                 </span>
               </p>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
+          <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-base font-semibold text-[#F4F4F6]">7-day biometric trend</h3>
-              <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+              <h3 className="text-base font-semibold text-ink">7-day biometric trend</h3>
+              <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-hairline bg-canvas p-1">
                 {(
                   [
                     { id: 'recovery', label: 'Recovery · Sleep' },
@@ -1102,8 +1102,8 @@ export const AuditView: React.FC<Props> = ({
                     onClick={() => setTrendMode(tab.id)}
                     className={`min-h-[34px] rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       trendMode === tab.id
-                        ? 'bg-[#1B1B26] text-[#00E5A0]'
-                        : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        ? 'bg-surface-raised text-emerald-accent'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {tab.label}
@@ -1113,7 +1113,7 @@ export const AuditView: React.FC<Props> = ({
             </div>
 
             {trendData.length < 2 ? (
-              <p className="mt-6 text-sm text-[#8E8EA0]">
+              <p className="mt-6 text-sm text-ink-muted">
                 Sync Health Connect or log two or more days of metrics to unlock your 7-day trend chart.
               </p>
             ) : (
@@ -1123,55 +1123,55 @@ export const AuditView: React.FC<Props> = ({
                     <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                       <defs>
                         <linearGradient id="recGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#00E5A0" stopOpacity={0.28} />
-                          <stop offset="95%" stopColor="#00E5A0" stopOpacity={0} />
+                          <stop offset="5%" stopColor="var(--ic-emerald)" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="var(--ic-emerald)" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <XAxis dataKey="date" stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
-                      <YAxis domain={[0, 100]} stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="date" stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis domain={[0, 100]} stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#14141C',
+                          backgroundColor: 'var(--ic-surface)',
                           borderColor: '#232332',
                           borderRadius: '12px',
                           fontSize: '12px',
-                          color: '#F4F4F6',
+                          color: 'var(--ic-ink)',
                         }}
                       />
-                      <Area type="monotone" dataKey="recovery" name="Recovery %" stroke="#00E5A0" strokeWidth={2} fill="url(#recGrad)" />
-                      <Area type="monotone" dataKey="sleep" name="Sleep %" stroke="#8E8EA0" strokeWidth={1.5} fill="transparent" />
+                      <Area type="monotone" dataKey="recovery" name="Recovery %" stroke="var(--ic-emerald)" strokeWidth={2} fill="url(#recGrad)" />
+                      <Area type="monotone" dataKey="sleep" name="Sleep %" stroke="var(--ic-ink-muted)" strokeWidth={1.5} fill="transparent" />
                     </AreaChart>
                   ) : trendMode === 'steps' ? (
                     <BarChart data={trendData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <XAxis dataKey="date" stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
-                      <YAxis stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="date" stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
                       <Tooltip
                         cursor={{ fill: 'rgba(255,255,255,0.03)' }}
                         contentStyle={{
-                          backgroundColor: '#14141C',
+                          backgroundColor: 'var(--ic-surface)',
                           borderColor: '#232332',
                           borderRadius: '12px',
                           fontSize: '12px',
-                          color: '#F4F4F6',
+                          color: 'var(--ic-ink)',
                         }}
                       />
-                      <Bar dataKey="steps" name="Steps" fill="#00E5A0" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="steps" name="Steps" fill="var(--ic-emerald)" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   ) : (
                     <LineChart data={trendData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                      <XAxis dataKey="date" stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
-                      <YAxis stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="date" stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#14141C',
+                          backgroundColor: 'var(--ic-surface)',
                           borderColor: '#232332',
                           borderRadius: '12px',
                           fontSize: '12px',
-                          color: '#F4F4F6',
+                          color: 'var(--ic-ink)',
                         }}
                       />
-                      <Line type="monotone" dataKey="hrv" name="HRV (ms)" stroke="#00E5A0" strokeWidth={2} dot={{ r: 3, fill: '#00E5A0' }} connectNulls />
-                      <Line type="monotone" dataKey="rhr" name="Resting HR (bpm)" stroke="#F4F4F6" strokeWidth={1.75} strokeDasharray="4 4" dot={{ r: 3, fill: '#F4F4F6' }} connectNulls />
+                      <Line type="monotone" dataKey="hrv" name="HRV (ms)" stroke="var(--ic-emerald)" strokeWidth={2} dot={{ r: 3, fill: 'var(--ic-emerald)' }} connectNulls />
+                      <Line type="monotone" dataKey="rhr" name="Resting HR (bpm)" stroke="var(--ic-ink)" strokeWidth={1.75} strokeDasharray="4 4" dot={{ r: 3, fill: 'var(--ic-ink)' }} connectNulls />
                     </LineChart>
                   )}
                 </ResponsiveContainer>
@@ -1210,18 +1210,18 @@ const SliderField: React.FC<SliderProps> = ({
   <div className={disabled ? 'opacity-65' : ''}>
     <div className="mb-2 flex items-center justify-between gap-2 text-xs">
       <div className="flex items-center gap-1.5">
-        <span className="text-[#8E8EA0]">{label}</span>
+        <span className="text-ink-muted">{label}</span>
         {badge && (
           <span
             className={`text-[10px] font-medium ${
-              badge === 'Synced' ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+              badge === 'Synced' ? 'text-emerald-accent' : 'text-amber-accent'
             }`}
           >
             {badge === 'Synced' ? '· Verified' : '· Manual'}
           </span>
         )}
       </div>
-      <span className="font-semibold tabular-nums text-[#F4F4F6]">
+      <span className="font-semibold tabular-nums text-ink">
         {step < 1 ? Number(value).toFixed(1) : Math.round(value)}
         {unit}
       </span>
@@ -1234,7 +1234,7 @@ const SliderField: React.FC<SliderProps> = ({
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#232332] accent-[#00E5A0] disabled:cursor-not-allowed"
+      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-hairline accent-[#00E5A0] disabled:cursor-not-allowed"
     />
   </div>
 );
@@ -1250,12 +1250,12 @@ const NumField: React.FC<{
   onChange: (value: number) => void;
 }> = ({ label, value, min, max, step, badge, disabled, onChange }) => (
   <div className={disabled ? 'opacity-65' : ''}>
-    <label className="mb-1 flex items-center justify-between gap-1 text-[11px] text-[#8E8EA0]">
+    <label className="mb-1 flex items-center justify-between gap-1 text-[11px] text-ink-muted">
       <span>{label}</span>
       {badge && (
         <span
           className={`text-[9px] font-medium ${
-            badge === 'Synced' ? 'text-[#00E5A0]' : 'text-[#F59E0B]'
+            badge === 'Synced' ? 'text-emerald-accent' : 'text-amber-accent'
           }`}
         >
           {badge === 'Synced' ? 'Synced' : 'Manual'}
@@ -1270,7 +1270,7 @@ const NumField: React.FC<{
       disabled={disabled}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="min-h-[40px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none disabled:cursor-not-allowed"
+      className="min-h-[40px] w-full rounded-xl border border-hairline bg-canvas px-2.5 text-xs tabular-nums text-ink focus:border-emerald-accent focus:outline-none disabled:cursor-not-allowed"
     />
   </div>
 );

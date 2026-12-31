@@ -16,7 +16,34 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0A0A0F" />
+    <meta name="theme-color" content="#0A0A0F" id="meta-theme-color" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ironcrew_theme');
+          if (!t) {
+            var raw = localStorage.getItem('ironcrew_settings_v1');
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && parsed.theme === 'light') t = 'light';
+            }
+          }
+          var root = document.documentElement;
+          var meta = document.getElementById('meta-theme-color');
+          if (t === 'light') {
+            root.classList.remove('dark');
+            root.classList.add('light');
+            if (meta) meta.setAttribute('content', '#F3F4F8');
+          } else {
+            root.classList.add('dark');
+            root.classList.remove('light');
+            if (meta) meta.setAttribute('content', '#0A0A0F');
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -30,7 +57,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0A0A0F] text-[#F4F4F6] antialiased selection:bg-[#00E5A0]/25 selection:text-[#00E5A0]">
+  <body class="bg-canvas text-ink antialiased selection:bg-emerald-accent/25 selection:text-emerald-accent">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

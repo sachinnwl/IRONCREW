@@ -7,10 +7,12 @@ import {
   Droplets,
   LogIn,
   LogOut,
+  Moon,
   RefreshCw,
   RotateCcw,
   Scale,
   Sparkles,
+  Sun,
   Upload,
   Volume2,
   VolumeX,
@@ -117,20 +119,20 @@ export const SettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm">
-      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F121D]/45 dark:bg-black/75 backdrop-blur-sm">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-hairline bg-surface obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-hairline sm:hidden" />
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold text-[#F4F4F6]">Preferences</h2>
-            <p className="text-[11px] font-mono text-[#8E8EA0]">
+            <h2 className="text-lg font-semibold text-ink">Preferences</h2>
+            <p className="text-[11px] font-mono text-ink-muted">
               IronCrew v{APP_VERSION}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"
             aria-label="Close preferences"
           >
             <X className="h-5 w-5" />
@@ -140,7 +142,7 @@ export const SettingsModal: React.FC<Props> = ({
         <form onSubmit={handleSubmit} className="mt-5 space-y-6">
           {/* Profile */}
           <div className="space-y-3">
-            <label className="block text-xs font-medium text-[#8E8EA0]" htmlFor="display-name">
+            <label className="block text-xs font-medium text-ink-muted" htmlFor="display-name">
               Display name
             </label>
             <input
@@ -149,28 +151,71 @@ export const SettingsModal: React.FC<Props> = ({
               maxLength={48}
               value={draft.displayName}
               onChange={(e) => setDraft({ ...draft, displayName: e.target.value })}
-              className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3.5 text-sm text-ink focus:border-emerald-accent focus:outline-none"
               placeholder="Your name on the crew leaderboard"
             />
           </div>
 
+          {/* Appearance (Dual-Theme Glass) */}
+          <div className="space-y-3 pt-4 border-t border-hairline">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              {draft.theme === 'light' ? (
+                <Sun className="h-4 w-4 text-amber-accent" />
+              ) : (
+                <Moon className="h-4 w-4 text-emerald-accent" />
+              )}
+              <span>Appearance</span>
+            </div>
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Switch between smoked Obsidian Dark for AMOLED screens and frosted Porcelain Light for bright gyms or LCD displays.
+            </p>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-canvas p-1 border border-hairline">
+              {([
+                { id: 'dark', label: 'Obsidian Dark', Icon: Moon },
+                { id: 'light', label: 'Porcelain Light', Icon: Sun },
+              ] as const).map(({ id, label, Icon }) => {
+                const active = (draft.theme ?? 'dark') === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      const next = { ...draft, theme: id };
+                      setDraft(next);
+                      onSave(next);
+                    }}
+                    className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-surface-raised text-emerald-accent shadow-sm'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Hardware-Aware Training Window */}
-          <div className="space-y-3 pt-4 border-t border-[#232332]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
-              <Clock className="h-4 w-4 text-[#00E5A0]" />
+          <div className="space-y-3 pt-4 border-t border-hairline">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Clock className="h-4 w-4 text-emerald-accent" />
               <span>Training window</span>
             </div>
-            <p className="text-xs leading-relaxed text-[#8E8EA0]">
+            <p className="text-xs leading-relaxed text-ink-muted">
               Live rest timers appear automatically inside this window. Workouts logged outside it bypass timer popups for fast backfilling.
             </p>
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0A0A0F] p-1 border border-[#232332]">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-canvas p-1 border border-hairline">
               <button
                 type="button"
                 onClick={() => setPreset('morning')}
                 className={`min-h-[42px] rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                   draft.trainingWindow === 'morning'
-                    ? 'bg-[#1B1B26] text-[#00E5A0]'
-                    : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    ? 'bg-surface-raised text-emerald-accent'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Morning
@@ -180,8 +225,8 @@ export const SettingsModal: React.FC<Props> = ({
                 onClick={() => setPreset('evening')}
                 className={`min-h-[42px] rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                   draft.trainingWindow === 'evening'
-                    ? 'bg-[#1B1B26] text-[#00E5A0]'
-                    : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    ? 'bg-surface-raised text-emerald-accent'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Evening
@@ -189,7 +234,7 @@ export const SettingsModal: React.FC<Props> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="win-start">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="win-start">
                   Starts
                 </label>
                 <input
@@ -197,11 +242,11 @@ export const SettingsModal: React.FC<Props> = ({
                   type="time"
                   value={draft.windowStart}
                   onChange={(e) => setDraft({ ...draft, windowStart: e.target.value })}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6]"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="win-end">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="win-end">
                   Ends
                 </label>
                 <input
@@ -209,18 +254,18 @@ export const SettingsModal: React.FC<Props> = ({
                   type="time"
                   value={draft.windowEnd}
                   onChange={(e) => setDraft({ ...draft, windowEnd: e.target.value })}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6]"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink"
                 />
               </div>
             </div>
           </div>
 
           {/* Rest timer & units */}
-          <div className="space-y-4 pt-4 border-t border-[#232332]">
+          <div className="space-y-4 pt-4 border-t border-hairline">
             <div>
-              <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+              <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>Default rest timer</span>
-                <span className="font-mono tabular-nums text-[#F4F4F6]">{draft.restSeconds}s</span>
+                <span className="font-mono tabular-nums text-ink">{draft.restSeconds}s</span>
               </div>
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {[60, 90, 120, 180].map((sec) => (
@@ -230,8 +275,8 @@ export const SettingsModal: React.FC<Props> = ({
                     onClick={() => setDraft({ ...draft, restSeconds: sec })}
                     className={`min-h-[42px] rounded-xl font-mono text-xs font-medium tabular-nums border transition-colors cursor-pointer ${
                       draft.restSeconds === sec
-                        ? 'border-[#00E5A0] bg-[#00E5A0]/10 text-[#00E5A0]'
-                        : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        ? 'border-emerald-accent bg-emerald-accent/10 text-emerald-accent'
+                        : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                     }`}
                   >
                     {sec}s
@@ -242,15 +287,15 @@ export const SettingsModal: React.FC<Props> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="mb-1 block text-xs text-[#8E8EA0]">Lift unit</span>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                <span className="mb-1 block text-xs text-ink-muted">Lift unit</span>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-canvas p-1">
                   {(['kg', 'lb'] as const).map((u) => (
                     <button
                       key={u}
                       type="button"
                       onClick={() => setDraft({ ...draft, weightUnit: u })}
                       className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer ${
-                        draft.weightUnit === u ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                        draft.weightUnit === u ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                       }`}
                     >
                       {u}
@@ -259,15 +304,15 @@ export const SettingsModal: React.FC<Props> = ({
                 </div>
               </div>
               <div>
-                <span className="mb-1 block text-xs text-[#8E8EA0]">Body unit</span>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                <span className="mb-1 block text-xs text-ink-muted">Body unit</span>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-canvas p-1">
                   {(['cm', 'in'] as const).map((u) => (
                     <button
                       key={u}
                       type="button"
                       onClick={() => setDraft({ ...draft, bodyUnit: u })}
                       className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer ${
-                        draft.bodyUnit === u ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                        draft.bodyUnit === u ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                       }`}
                     >
                       {u}
@@ -279,10 +324,10 @@ export const SettingsModal: React.FC<Props> = ({
           </div>
 
           {/* Daily targets & rest audio */}
-          <div className="space-y-4 pt-4 border-t border-[#232332]">
+          <div className="space-y-4 pt-4 border-t border-hairline">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
-                <Droplets className="h-4 w-4 text-[#00E5A0]" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Droplets className="h-4 w-4 text-emerald-accent" />
                 <span>Daily targets &amp; rest chime</span>
               </div>
               {onOpenBodyProfile && (
@@ -292,7 +337,7 @@ export const SettingsModal: React.FC<Props> = ({
                     onClose();
                     onOpenBodyProfile();
                   }}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-accent/40 bg-emerald-accent/10 px-3 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 cursor-pointer"
                 >
                   <Scale className="h-3.5 w-3.5" />
                   <span>
@@ -316,7 +361,7 @@ export const SettingsModal: React.FC<Props> = ({
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="water-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="water-goal">
                   Water (L)
                 </label>
                 <input
@@ -330,11 +375,11 @@ export const SettingsModal: React.FC<Props> = ({
                     const liters = Math.max(0.5, Math.min(10, Number(e.target.value) || 3.5));
                     setDraft({ ...draft, waterTargetMl: Math.round(liters * 1000) });
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="protein-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="protein-goal">
                   Protein (g)
                 </label>
                 <input
@@ -348,11 +393,11 @@ export const SettingsModal: React.FC<Props> = ({
                     const grams = Math.max(30, Math.min(400, Math.round(Number(e.target.value) || 150)));
                     setDraft({ ...draft, proteinTargetG: grams });
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="step-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="step-goal">
                   Steps goal
                 </label>
                 <input
@@ -366,14 +411,14 @@ export const SettingsModal: React.FC<Props> = ({
                     const steps = Math.max(1000, Math.min(50000, Math.round(Number(e.target.value) || 10000)));
                     setDraft({ ...draft, stepTarget: steps });
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="cal-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="cal-goal">
                   Calories
                 </label>
                 <input
@@ -387,11 +432,11 @@ export const SettingsModal: React.FC<Props> = ({
                     const kcal = Math.max(1000, Math.min(6000, Math.round(Number(e.target.value) || 2200)));
                     setDraft({ ...draft, calorieTarget: kcal });
                   }}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="carb-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="carb-goal">
                   Carbs (g)
                 </label>
                 <input
@@ -405,11 +450,11 @@ export const SettingsModal: React.FC<Props> = ({
                     const g = Math.max(30, Math.min(800, Math.round(Number(e.target.value) || 240)));
                     setDraft({ ...draft, carbsTargetG: g });
                   }}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="fat-goal">
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="fat-goal">
                   Fat (g)
                 </label>
                 <input
@@ -423,7 +468,7 @@ export const SettingsModal: React.FC<Props> = ({
                     const g = Math.max(20, Math.min(250, Math.round(Number(e.target.value) || 70)));
                     setDraft({ ...draft, fatTargetG: g });
                   }}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </div>
             </div>
@@ -433,41 +478,41 @@ export const SettingsModal: React.FC<Props> = ({
               onClick={() =>
                 setDraft({ ...draft, smartRestEnabled: draft.smartRestEnabled === false ? true : false })
               }
-              className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+              className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3.5 text-left hover:bg-surface-raised cursor-pointer"
             >
-              <span className="text-sm text-[#F4F4F6]">
+              <span className="text-sm text-ink">
                 Smart rest by lift type (150s / 105s / 60s)
               </span>
               <span
                 className={`font-mono text-xs font-medium ${
-                  draft.smartRestEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                  draft.smartRestEnabled === false ? 'text-ink-muted' : 'text-emerald-accent'
                 }`}
               >
                 {draft.smartRestEnabled === false ? 'Fixed' : 'Smart'}
               </span>
             </button>
 
-            <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-3">
+            <div className="rounded-xl border border-hairline bg-canvas p-3.5 space-y-3">
               <button
                 type="button"
                 onClick={() => setDraft({ ...draft, restSoundMuted: !draft.restSoundMuted })}
                 className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left cursor-pointer"
               >
-                <span className="inline-flex items-center gap-2 text-sm text-[#F4F4F6]">
+                <span className="inline-flex items-center gap-2 text-sm text-ink">
                   {draft.restSoundMuted ? (
-                    <VolumeX className="h-4 w-4 text-[#8E8EA0]" />
+                    <VolumeX className="h-4 w-4 text-ink-muted" />
                   ) : (
-                    <Volume2 className="h-4 w-4 text-[#00E5A0]" />
+                    <Volume2 className="h-4 w-4 text-emerald-accent" />
                   )}
                   <span>Rest timer completion chime</span>
                 </span>
-                <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'}`}>
+                <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-ink-muted' : 'text-emerald-accent'}`}>
                   {draft.restSoundMuted ? 'Muted' : `${Math.round((draft.restSoundVolume ?? 0.85) * 100)}%`}
                 </span>
               </button>
 
               {!draft.restSoundMuted && (
-                <div className="flex items-center gap-3 border-t border-[#232332] pt-2.5">
+                <div className="flex items-center gap-3 border-t border-hairline pt-2.5">
                   <input
                     type="range"
                     aria-label="Rest chime volume"
@@ -484,7 +529,7 @@ export const SettingsModal: React.FC<Props> = ({
                       playRestCompleteChime(false, draft.restSoundVolume ?? 0.85);
                       triggerHaptic([120, 50, 120]);
                     }}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Volume2 className="h-3.5 w-3.5" />
                     <span>Test chime</span>
@@ -495,26 +540,26 @@ export const SettingsModal: React.FC<Props> = ({
           </div>
 
           {/* Native Android Alerts */}
-          <div className="space-y-3 pt-4 border-t border-[#232332]">
+          <div className="space-y-3 pt-4 border-t border-hairline">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
-                <Bell className="h-4 w-4 text-[#00E5A0]" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Bell className="h-4 w-4 text-emerald-accent" />
                 <span>Android alerts</span>
               </div>
               {native && notifPerm !== 'granted' && (
                 <button
                   type="button"
                   onClick={handleEnableNotifications}
-                  className="min-h-[34px] rounded-lg bg-[#00E5A0]/15 border border-[#00E5A0]/40 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/25 cursor-pointer"
+                  className="min-h-[34px] rounded-lg bg-emerald-accent/15 border border-emerald-accent/40 px-3 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/25 cursor-pointer"
                 >
                   Enable
                 </button>
               )}
               {native && notifPerm === 'granted' && (
-                <span className="font-mono text-[11px] text-[#00E5A0]">Allowed</span>
+                <span className="font-mono text-[11px] text-emerald-accent">Allowed</span>
               )}
               {!native && (
-                <span className="font-mono text-[11px] text-[#8E8EA0]">APK only</span>
+                <span className="font-mono text-[11px] text-ink-muted">APK only</span>
               )}
             </div>
 
@@ -524,19 +569,19 @@ export const SettingsModal: React.FC<Props> = ({
                 onClick={() =>
                   setDraft({ ...draft, restAlertEnabled: draft.restAlertEnabled === false ? true : false })
                 }
-                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3.5 text-left hover:bg-surface-raised cursor-pointer"
               >
-                <span className="text-sm text-[#F4F4F6]">Background rest-timer alert</span>
+                <span className="text-sm text-ink">Background rest-timer alert</span>
                 <span
                   className={`font-mono text-xs font-medium ${
-                    draft.restAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                    draft.restAlertEnabled === false ? 'text-ink-muted' : 'text-emerald-accent'
                   }`}
                 >
                   {draft.restAlertEnabled === false ? 'Off' : 'On'}
                 </span>
               </button>
 
-              <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-3">
+              <div className="rounded-xl border border-hairline bg-canvas p-3.5 space-y-3">
                 <button
                   type="button"
                   onClick={() =>
@@ -545,14 +590,14 @@ export const SettingsModal: React.FC<Props> = ({
                   className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <span className="block text-sm font-medium text-[#F4F4F6]">Evening streak audit</span>
-                    <span className="block text-[11px] text-[#8E8EA0]">
+                    <span className="block text-sm font-medium text-ink">Evening streak audit</span>
+                    <span className="block text-[11px] text-ink-muted">
                       Loud heads-up alert · auto-offs once done · +1 hr retry · skips Sunday
                     </span>
                   </div>
                   <span
                     className={`font-mono text-xs font-medium shrink-0 ${
-                      draft.auditAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                      draft.auditAlertEnabled === false ? 'text-ink-muted' : 'text-emerald-accent'
                     }`}
                   >
                     {draft.auditAlertEnabled === false
@@ -561,16 +606,16 @@ export const SettingsModal: React.FC<Props> = ({
                   </span>
                 </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#232332] pt-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-2.5">
                   <div className="flex items-center gap-2">
-                    <label htmlFor="audit-hour-select" className="text-xs text-[#8E8EA0]">
+                    <label htmlFor="audit-hour-select" className="text-xs text-ink-muted">
                       Hour
                     </label>
                     <select
                       id="audit-hour-select"
                       value={Math.min(22, Math.max(12, draft.auditHour))}
                       onChange={(e) => setDraft({ ...draft, auditHour: Number(e.target.value) })}
-                      className="min-h-[34px] rounded-lg border border-[#232332] bg-[#14141C] px-2.5 font-mono text-xs text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                      className="min-h-[34px] rounded-lg border border-hairline bg-surface px-2.5 font-mono text-xs text-ink focus:border-emerald-accent focus:outline-none"
                     >
                       {[17, 18, 19, 20, 21, 22].map((hr) => (
                         <option key={hr} value={hr}>
@@ -600,7 +645,7 @@ export const SettingsModal: React.FC<Props> = ({
                         setTestingAlert(false);
                       }
                     }}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 disabled:opacity-50 cursor-pointer"
                   >
                     <Bell className="h-3.5 w-3.5" />
                     <span>{testingAlert ? 'Sending...' : 'Send test alert'}</span>
@@ -611,23 +656,23 @@ export const SettingsModal: React.FC<Props> = ({
           </div>
 
           {/* Local JSON backup & restore (v3) */}
-          <div className="space-y-3 pt-4 border-t border-[#232332]">
+          <div className="space-y-3 pt-4 border-t border-hairline">
             <div>
-              <p className="text-sm font-semibold text-[#F4F4F6]">Local JSON backup (v3)</p>
-              <p className="mt-0.5 text-xs text-[#8E8EA0]">
+              <p className="text-sm font-semibold text-ink">Local JSON backup (v3)</p>
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Saves full multi-year workout history, routines, daily logs, biometrics, meals, custom libraries, and supplements strictly on-device.
               </p>
             </div>
 
-            <label className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 cursor-pointer">
+            <label className="flex min-h-[42px] items-center gap-2.5 rounded-xl border border-hairline bg-canvas px-3.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={includePhotos}
                 onChange={(e) => setIncludePhotos(e.target.checked)}
                 className="h-4 w-4 accent-[#00E5A0] rounded"
               />
-              <span className="text-xs text-[#F4F4F6]">
-                Include progress photos in backup <span className="text-[#8E8EA0]">(stays local for phone switches)</span>
+              <span className="text-xs text-ink">
+                Include progress photos in backup <span className="text-ink-muted">(stays local for phone switches)</span>
               </span>
             </label>
 
@@ -643,18 +688,18 @@ export const SettingsModal: React.FC<Props> = ({
                     setExporting(false);
                   }
                 }}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:bg-surface-raised disabled:opacity-50 cursor-pointer"
               >
-                <Download className="h-4 w-4 text-[#00E5A0]" />
+                <Download className="h-4 w-4 text-emerald-accent" />
                 <span>{exporting ? 'Exporting...' : 'Export JSON'}</span>
               </button>
               <button
                 type="button"
                 disabled={importing}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:bg-surface-raised disabled:opacity-50 cursor-pointer"
               >
-                <Upload className="h-4 w-4 text-[#00E5A0]" />
+                <Upload className="h-4 w-4 text-emerald-accent" />
                 <span>{importing ? 'Restoring...' : 'Import JSON'}</span>
               </button>
               <input
@@ -679,11 +724,11 @@ export const SettingsModal: React.FC<Props> = ({
           </div>
 
           {/* Account & Install */}
-          <div className="space-y-3 pt-4 border-t border-[#232332]">
+          <div className="space-y-3 pt-4 border-t border-hairline">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-[#F4F4F6]">Cloud sync account</p>
-                <p className="text-xs leading-snug text-[#8E8EA0] break-words">
+                <p className="text-sm font-medium text-ink">Cloud sync account</p>
+                <p className="text-xs leading-snug text-ink-muted break-words">
                   {userSignedIn ? userEmail || 'Signed in with Google' : 'Local preview · Sign in to sync with your 5-member crew'}
                 </p>
               </div>
@@ -691,7 +736,7 @@ export const SettingsModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#232332] px-3.5 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-hairline px-3.5 text-xs font-medium text-ink hover:bg-surface-raised whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sign out</span>
@@ -700,7 +745,7 @@ export const SettingsModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onSignIn}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#00E5A0]/50 bg-[#00E5A0]/10 px-3.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-accent/50 bg-emerald-accent/10 px-3.5 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   <span>Sign in</span>
@@ -708,11 +753,11 @@ export const SettingsModal: React.FC<Props> = ({
               )}
             </div>
             {/* App Updates & Changelog */}
-            <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-2.5">
+            <div className="rounded-xl border border-hairline bg-canvas p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[#F4F4F6]">App updates</p>
-                  <p className="text-xs font-mono text-[#8E8EA0]">
+                  <p className="text-sm font-medium text-ink">App updates</p>
+                  <p className="text-xs font-mono text-ink-muted">
                     Installed: v{APP_VERSION} {updateFeedback ? `· ${updateFeedback}` : ''}
                   </p>
                 </div>
@@ -740,7 +785,7 @@ export const SettingsModal: React.FC<Props> = ({
                       setCheckingUpdate(false);
                     }
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
                   <span>{checkingUpdate ? 'Checking...' : 'Check now'}</span>
@@ -749,16 +794,16 @@ export const SettingsModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowChangelog((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#00E5A0]" />
+                <Sparkles className="h-3.5 w-3.5 text-emerald-accent" />
                 <span>{showChangelog ? 'Hide changelog' : `What's new in v${APP_VERSION}`}</span>
               </button>
               {showChangelog && (
-                <ul className="space-y-1 border-t border-[#232332] pt-2.5 text-xs leading-snug text-[#C8C8D4]">
+                <ul className="space-y-1 border-t border-hairline pt-2.5 text-xs leading-snug text-ink-soft">
                   {CURRENT_RELEASE_NOTES.map((note, idx) => (
                     <li key={idx} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#00E5A0]" />
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-cta" />
                       <span>{note}</span>
                     </li>
                   ))}
@@ -770,48 +815,48 @@ export const SettingsModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onReplayGuide}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs font-medium text-[#F4F4F6] hover:border-[#00E5A0]/40 hover:bg-[#1B1B26] cursor-pointer"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/40 hover:bg-surface-raised cursor-pointer"
               >
-                <Compass className="h-4 w-4 text-[#00E5A0]" />
+                <Compass className="h-4 w-4 text-emerald-accent" />
                 <span>Replay interactive welcome guide</span>
               </button>
             )}
             {!native && <PWAInstallButton />}
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#232332]">
+          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-hairline">
             <button
               type="button"
               onClick={() => {
                 onResetSampleData();
                 onClose();
               }}
-              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Load sample demo logs</span>
             </button>
             <button
               type="submit"
-              className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+              className="min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-cta px-6 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover cursor-pointer"
             >
               Save preferences
             </button>
           </div>
 
-          <div className="pt-3 border-t border-[#232332]/60 text-center space-y-1">
+          <div className="pt-3 border-t border-hairline/60 text-center space-y-1">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(12);
                 setShowCreatorNote((v) => !v);
               }}
-              className="text-[11px] font-mono tracking-wide text-[#6E6E82] hover:text-[#C8C8D4] transition-colors cursor-pointer"
+              className="text-[11px] font-mono tracking-wide text-ink-subtle hover:text-ink-soft transition-colors cursor-pointer"
             >
-              IronCrew v{APP_VERSION} · Crafted by <span className="text-[#9E9EB2]">Sachin Nawale</span>
+              IronCrew v{APP_VERSION} · Crafted by <span className="text-ink-soft">Sachin Nawale</span>
             </button>
             {showCreatorNote && (
-              <p className="text-[11px] text-[#00E5A0]/90">
+              <p className="text-[11px] text-emerald-accent/90">
                 Built for the crew. Show up daily, lift heavy. Happy New Year.
               </p>
             )}

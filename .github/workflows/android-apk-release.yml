@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.4.0)'
+        description: 'Release version (e.g. 1.4.1)'
         required: false
-        default: '1.4.0'
+        default: '1.4.1'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Exact crew invite code copy, live 5-slot crew roster strip, BMI & ideal weight blueprint popup with auto-updated macros/water, fixed in-app APK updater, loud rest chime & high-priority alerts, improved Google Sign-In, and 562+ foods including edamame.'
+        default: 'Switchable Porcelain Light & Obsidian Dark glass themes, fixed BMI Blueprint Reveal popup, 657 unique foods including Indian fruits, juices, sodas, energy drinks & ice creams, plus all v1.4.0 upgrades.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.4.0}"
+          RAW_VER="${RAW_VER:-1.4.1}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.4.0}"
+          RAW_VER="${RAW_VER:-1.4.1}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-0}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-1}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Exact crew invite code copy, live 5-slot crew roster strip, BMI & ideal weight blueprint popup with auto-updated macros/water, fixed in-app APK updater, loud rest chime & high-priority alerts, improved Google Sign-In, and 562+ foods including edamame."
+            NOTES="Switchable Porcelain Light & Obsidian Dark glass themes, fixed BMI Blueprint Reveal popup, 657 unique foods including Indian fruits, juices, sodas, energy drinks & ice creams, plus all v1.4.0 upgrades."
           fi
           {
             echo "version=$RAW_VER"

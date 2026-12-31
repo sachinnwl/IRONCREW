@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Droplets, Flame, Scale, Sparkles, Target, X } from 'lucide-react';
 import type { UserSettings } from '../types';
 import {
@@ -54,14 +54,23 @@ export const BodyProfileModal: React.FC<Props> = ({
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(settings.activityLevel ?? 'moderate');
   const [goalOverride, setGoalOverride] = useState<FitnessGoal | null>(settings.fitnessGoal ?? null);
   const [step, setStep] = useState<'form' | 'reveal'>('form');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    const opening = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!opening) return;
     const cm = settings.heightCm ?? 175;
     const totalIn = cm / 2.54;
+    let ft = Math.floor(totalIn / 12);
+    let inc = Math.round(totalIn % 12);
+    if (inc === 12) {
+      ft += 1;
+      inc = 0;
+    }
     setHeightCm(String(cm));
-    setFeet(String(Math.floor(totalIn / 12)));
-    setInches(String(Math.round(totalIn % 12)));
+    setFeet(String(Math.min(7, Math.max(4, ft))));
+    setInches(String(Math.min(11, Math.max(0, inc))));
     setWeightKg(settings.weightKg ? String(settings.weightKg) : '78');
     setAge(settings.age ? String(settings.age) : '27');
     setSex(settings.sex ?? 'male');
@@ -122,12 +131,12 @@ export const BodyProfileModal: React.FC<Props> = ({
   const bmiMarkerPct = plan ? Math.max(2, Math.min(98, ((plan.bmi - 15) / 20) * 100)) : 50;
   const bmiTone =
     !plan
-      ? 'text-[#8E8EA0]'
+      ? 'text-ink-muted'
       : plan.bmiCategory === 'Healthy'
-        ? 'text-[#00E5A0]'
+        ? 'text-emerald-accent'
         : plan.bmiCategory === 'Overweight'
-          ? 'text-[#F59E0B]'
-          : 'text-[#F87171]';
+          ? 'text-amber-accent'
+          : 'text-danger-accent';
 
   const handleApply = () => {
     if (!plan) return;
@@ -160,33 +169,33 @@ export const BodyProfileModal: React.FC<Props> = ({
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F121D]/45 dark:bg-black/82 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
         aria-labelledby="blueprint-reveal-title"
       >
-        <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#00E5A0]/35 bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in space-y-5">
-          <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+        <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-emerald-accent/35 bg-surface obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in space-y-5">
+          <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-hairline sm:hidden" />
 
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5 min-w-0 flex-1">
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00E5A0]">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-accent">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Targets updated</span>
               </p>
-              <h2 id="blueprint-reveal-title" className="text-2xl font-bold tracking-tight text-[#F4F4F6]">
+              <h2 id="blueprint-reveal-title" className="text-2xl font-bold tracking-tight text-ink">
                 Your Blueprint Is Locked In
               </h2>
-              <p className="text-xs leading-relaxed text-[#C8C8D4]">
+              <p className="text-xs leading-relaxed text-ink-soft">
                 IronCrew has recalibrated your daily food (Protein, Carbs &amp; Fat) and Water targets so you can{' '}
-                <span className="font-semibold text-[#F4F4F6]">{goalPhrase}</span> sustainably.
+                <span className="font-semibold text-ink">{goalPhrase}</span> sustainably.
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close blueprint summary"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -194,26 +203,26 @@ export const BodyProfileModal: React.FC<Props> = ({
 
           {/* BMI & Ideal Weight Comparison */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-[#232332] bg-[#0A0A0F] p-4 space-y-1">
-              <p className="text-[11px] font-medium text-[#8E8EA0]">Your BMI → Ideal BMI</p>
+            <div className="rounded-2xl border border-hairline bg-canvas p-4 space-y-1">
+              <p className="text-[11px] font-medium text-ink-muted">Your BMI → Ideal BMI</p>
               <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
-                <span className="text-xl font-bold text-[#F4F4F6]">{plan.bmi.toFixed(1)}</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#8E8EA0]" />
-                <span className="text-xl font-bold text-[#00E5A0]">{plan.idealBmi.toFixed(1)}</span>
+                <span className="text-xl font-bold text-ink">{plan.bmi.toFixed(1)}</span>
+                <ArrowRight className="h-3.5 w-3.5 text-ink-muted" />
+                <span className="text-xl font-bold text-emerald-accent">{plan.idealBmi.toFixed(1)}</span>
               </div>
               <p className={`text-[11px] font-semibold ${bmiTone}`}>
                 {plan.bmiCategory} · Healthy 18.5–24.9
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#232332] bg-[#0A0A0F] p-4 space-y-1">
-              <p className="text-[11px] font-medium text-[#8E8EA0]">Weight → Ideal Weight</p>
+            <div className="rounded-2xl border border-hairline bg-canvas p-4 space-y-1">
+              <p className="text-[11px] font-medium text-ink-muted">Weight → Ideal Weight</p>
               <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
-                <span className="text-xl font-bold text-[#F4F4F6]">{resolvedWeightKg}</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#8E8EA0]" />
-                <span className="text-xl font-bold text-[#00E5A0]">{plan.idealWeightKg} kg</span>
+                <span className="text-xl font-bold text-ink">{resolvedWeightKg}</span>
+                <ArrowRight className="h-3.5 w-3.5 text-ink-muted" />
+                <span className="text-xl font-bold text-emerald-accent">{plan.idealWeightKg} kg</span>
               </div>
-              <p className="text-[11px] text-[#8E8EA0] tabular-nums">
+              <p className="text-[11px] text-ink-muted tabular-nums">
                 {absDiff < 0.8
                   ? 'Right inside your ideal range'
                   : plan.weightDiffKg > 0
@@ -224,82 +233,82 @@ export const BodyProfileModal: React.FC<Props> = ({
           </div>
 
           {/* Realistic Timeline Card */}
-          <div className="rounded-2xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.06] p-4 space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+          <div className="rounded-2xl border border-amber-accent/30 bg-amber-accent/[0.06] p-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-accent">
               Estimated Timeline
             </p>
             {plan.estimatedWeeksToIdeal > 0 ? (
               <>
-                <p className="text-lg font-bold tracking-tight text-[#F4F4F6] tabular-nums">
+                <p className="text-lg font-bold tracking-tight text-ink tabular-nums">
                   ~{plan.estimatedWeeksToIdeal} week{plan.estimatedWeeksToIdeal === 1 ? '' : 's'}
                   {plan.estimatedGoalDateLabel ? (
-                    <span className="ml-2 text-sm font-medium text-[#C8C8D4]">
+                    <span className="ml-2 text-sm font-medium text-ink-soft">
                       (around {plan.estimatedGoalDateLabel})
                     </span>
                   ) : null}
                 </p>
-                <p className="text-xs leading-relaxed text-[#C8C8D4] tabular-nums">
-                  Stay near <span className="font-semibold text-[#F4F4F6]">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
+                <p className="text-xs leading-relaxed text-ink-soft tabular-nums">
+                  Stay near <span className="font-semibold text-ink">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
                   (a steady {Math.abs(plan.dailyDelta)} kcal/day {plan.dailyDelta < 0 ? 'deficit' : 'surplus'} · ~{plan.weeklyRateKg.toFixed(2)} kg/week)
-                  to reach <span className="font-semibold text-[#00E5A0]">{plan.idealWeightKg} kg</span> safely without losing muscle.
+                  to reach <span className="font-semibold text-emerald-accent">{plan.idealWeightKg} kg</span> safely without losing muscle.
                 </p>
               </>
             ) : (
-              <p className="text-sm leading-relaxed text-[#C8C8D4] tabular-nums">
+              <p className="text-sm leading-relaxed text-ink-soft tabular-nums">
                 You&apos;re already in a strong zone! Fuel around{' '}
-                <span className="font-semibold text-[#F4F4F6]">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
+                <span className="font-semibold text-ink">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
                 and focus on progressive strength &amp; daily consistency.
               </p>
             )}
           </div>
 
           {/* New Daily Targets Strip */}
-          <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#232332] bg-[#0A0A0F] p-3.5 text-center">
+          <div className="grid grid-cols-4 gap-2 rounded-2xl border border-hairline bg-canvas p-3.5 text-center">
             <div>
-              <p className="text-[10px] text-[#8E8EA0]">Calories</p>
-              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F4F4F6]">
+              <p className="text-[10px] text-ink-muted">Calories</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-ink">
                 {plan.targetCalories.toLocaleString('en-US')}
               </p>
             </div>
             <div>
-              <p className="text-[10px] text-[#8E8EA0]">Protein</p>
-              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#00E5A0]">
+              <p className="text-[10px] text-ink-muted">Protein</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-emerald-accent">
                 {plan.proteinTargetG}g
               </p>
             </div>
             <div>
-              <p className="text-[10px] text-[#8E8EA0]">Carbs / Fat</p>
-              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F4F4F6]">
+              <p className="text-[10px] text-ink-muted">Carbs / Fat</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-ink">
                 {plan.carbsTargetG}/{plan.fatTargetG}
               </p>
             </div>
             <div>
-              <p className="text-[10px] text-[#8E8EA0]">Water</p>
-              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#00E5A0]">
+              <p className="text-[10px] text-ink-muted">Water</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-emerald-accent">
                 {(plan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')}L
               </p>
             </div>
           </div>
 
           {/* Crisp Motivating Punch Line */}
-          <div className="border-t border-[#232332] pt-4 text-center space-y-1">
-            <p className="text-sm font-bold tracking-tight text-[#F4F4F6]">
+          <div className="border-t border-hairline pt-4 text-center space-y-1">
+            <p className="text-sm font-bold tracking-tight text-ink">
               Built day by day. Earned rep by rep.
             </p>
-            <p className="text-xs leading-relaxed text-[#8E8EA0]">
-              Train with intent, log every lift and meal, and let your daily numbers prove the work.
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Work hard, log your daily workouts and food intake consistently, and trust the numbers as you earn your ideal shape. Good luck!
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] shadow-[0_8px_24px_rgba(0,229,160,0.22)] cursor-pointer"
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-cta px-5 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover shadow-[0_8px_24px_rgba(0,184,128,0.28)] dark:shadow-[0_8px_24px_rgba(0,229,160,0.22)] cursor-pointer"
           >
             <Check className="h-4 w-4" />
             <span>Let&apos;s get to work</span>
           </button>
-          <p className="text-center text-[10px] text-[#8E8EA0]">
+          <p className="text-center text-[10px] text-ink-muted">
             Estimate for general fitness guidance · Adjust anytime in Preferences
           </p>
         </div>
@@ -309,21 +318,21 @@ export const BodyProfileModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F121D]/45 dark:bg-black/80 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="body-profile-title"
     >
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-hairline bg-surface obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-hairline sm:hidden" />
 
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-medium text-[#00E5A0]">Body profile &amp; daily targets</p>
-            <h2 id="body-profile-title" className="text-xl font-bold tracking-tight text-[#F4F4F6]">
+            <p className="text-xs font-medium text-emerald-accent">Body profile &amp; daily targets</p>
+            <h2 id="body-profile-title" className="text-xl font-bold tracking-tight text-ink">
               Calculate BMI &amp; ideal macros
             </h2>
-            <p className="text-xs text-[#8E8EA0]">
+            <p className="text-xs text-ink-muted">
               Stored privately on your phone. Auto-updates Calories, Protein, Carbs, Fat &amp; Water.
             </p>
           </div>
@@ -331,7 +340,7 @@ export const BodyProfileModal: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             aria-label="Close body profile"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-raised hover:text-ink cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -341,15 +350,15 @@ export const BodyProfileModal: React.FC<Props> = ({
           {/* Height & Weight */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#8E8EA0]">Height</span>
-              <div className="flex items-center gap-1 rounded-lg border border-[#232332] bg-[#0A0A0F] p-0.5">
+              <span className="text-xs font-medium text-ink-muted">Height</span>
+              <div className="flex items-center gap-1 rounded-lg border border-hairline bg-canvas p-0.5">
                 {(['cm', 'ft'] as const).map((u) => (
                   <button
                     key={u}
                     type="button"
                     onClick={() => handleSwitchHeightUnit(u)}
                     className={`min-h-[28px] rounded-md px-2.5 text-[11px] font-medium cursor-pointer ${
-                      heightUnit === u ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                      heightUnit === u ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted'
                     }`}
                   >
                     {u === 'cm' ? 'cm' : 'ft / in'}
@@ -361,45 +370,45 @@ export const BodyProfileModal: React.FC<Props> = ({
             <div className="grid grid-cols-2 gap-3">
               {heightUnit === 'cm' ? (
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#8E8EA0]">Height (cm)</span>
+                  <span className="mb-1 block text-[11px] text-ink-muted">Height (cm)</span>
                   <input
                     type="number"
                     min={120}
                     max={240}
                     value={heightCm}
                     onChange={(e) => setHeightCm(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3.5 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                   />
                 </label>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-[#8E8EA0]">Feet</span>
+                    <span className="mb-1 block text-[11px] text-ink-muted">Feet</span>
                     <input
                       type="number"
                       min={4}
                       max={7}
                       value={feet}
                       onChange={(e) => setFeet(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                      className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-[#8E8EA0]">Inches</span>
+                    <span className="mb-1 block text-[11px] text-ink-muted">Inches</span>
                     <input
                       type="number"
                       min={0}
                       max={11}
                       value={inches}
                       onChange={(e) => setInches(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                      className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                     />
                   </label>
                 </div>
               )}
 
               <label className="block">
-                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Current weight (kg)</span>
+                <span className="mb-1 block text-[11px] text-ink-muted">Current weight (kg)</span>
                 <input
                   type="number"
                   min={30}
@@ -407,33 +416,33 @@ export const BodyProfileModal: React.FC<Props> = ({
                   step={0.5}
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3.5 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Age</span>
+                <span className="mb-1 block text-[11px] text-ink-muted">Age</span>
                 <input
                   type="number"
                   min={14}
                   max={90}
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-hairline bg-canvas px-3.5 font-mono text-sm tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
                 />
               </label>
               <div>
-                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Sex</span>
-                <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                <span className="mb-1 block text-[11px] text-ink-muted">Sex</span>
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-hairline bg-canvas p-1">
                   {(['male', 'female', 'other'] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setSex(s)}
                       className={`min-h-[34px] rounded-lg text-xs font-medium capitalize cursor-pointer ${
-                        sex === s ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                        sex === s ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted'
                       }`}
                     >
                       {s === 'other' ? 'Other' : s}
@@ -445,9 +454,9 @@ export const BodyProfileModal: React.FC<Props> = ({
           </div>
 
           {/* Activity & Goal */}
-          <div className="space-y-3 border-t border-[#232332] pt-4">
+          <div className="space-y-3 border-t border-hairline pt-4">
             <div>
-              <span className="mb-1.5 block text-xs font-medium text-[#8E8EA0]">Training frequency</span>
+              <span className="mb-1.5 block text-xs font-medium text-ink-muted">Training frequency</span>
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {ACTIVITY_OPTIONS.map((opt) => (
                   <button
@@ -456,8 +465,8 @@ export const BodyProfileModal: React.FC<Props> = ({
                     onClick={() => setActivityLevel(opt.id)}
                     className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activityLevel === opt.id
-                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
-                        : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        ? 'border-emerald-accent/60 bg-emerald-accent/12 text-emerald-accent'
+                        : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -468,14 +477,14 @@ export const BodyProfileModal: React.FC<Props> = ({
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="font-medium text-[#8E8EA0]">Daily goal</span>
+                <span className="font-medium text-ink-muted">Daily goal</span>
                 {plan && (
-                  <span className="text-[11px] text-[#00E5A0]">
+                  <span className="text-[11px] text-emerald-accent">
                     Recommended: {GOAL_OPTIONS.find((g) => g.id === plan.recommendedGoal)?.label}
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-hairline bg-canvas p-1">
                 {GOAL_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -483,8 +492,8 @@ export const BodyProfileModal: React.FC<Props> = ({
                     onClick={() => setGoalOverride(opt.id)}
                     className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       activeGoal === opt.id
-                        ? 'bg-[#1B1B26] text-[#00E5A0]'
-                        : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                        ? 'bg-surface-raised text-emerald-accent'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -496,23 +505,23 @@ export const BodyProfileModal: React.FC<Props> = ({
 
           {/* Live Calculated Plan */}
           {plan && (
-            <div className="space-y-4 rounded-2xl border border-[#00E5A0]/25 bg-[#0A0A0F] p-4">
+            <div className="space-y-4 rounded-2xl border border-emerald-accent/25 bg-canvas p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs text-[#8E8EA0]">Body Mass Index</p>
+                  <p className="text-xs text-ink-muted">Body Mass Index</p>
                   <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                    <span className="font-mono text-2xl font-bold tabular-nums text-ink">
                       {plan.bmi.toFixed(1)}
                     </span>
                     <span className={`text-xs font-semibold ${bmiTone}`}>{plan.bmiCategory}</span>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-[#8E8EA0]">Ideal weight</p>
-                  <p className="font-mono text-lg font-bold tabular-nums text-[#00E5A0] mt-0.5">
+                  <p className="text-xs text-ink-muted">Ideal weight</p>
+                  <p className="font-mono text-lg font-bold tabular-nums text-emerald-accent mt-0.5">
                     {plan.idealWeightKg} kg
                   </p>
-                  <p className="text-[11px] font-mono tabular-nums text-[#8E8EA0]">
+                  <p className="text-[11px] font-mono tabular-nums text-ink-muted">
                     Range {plan.idealWeightMinKg}–{plan.idealWeightMaxKg} kg
                   </p>
                 </div>
@@ -520,13 +529,13 @@ export const BodyProfileModal: React.FC<Props> = ({
 
               {/* BMI Gauge Bar */}
               <div className="space-y-1">
-                <div className="relative h-2 w-full overflow-hidden rounded-full bg-gradient-to-r from-[#60A5FA] via-[#00E5A0] via-50% via-[#F59E0B] to-[#F87171]">
+                <div className="relative h-2 w-full overflow-hidden rounded-full bg-gradient-to-r from-[#60A5FA] via-emerald-accent via-50% via-amber-accent to-danger-accent">
                   <span
-                    className="absolute top-1/2 h-3.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#F4F4F6] ring-2 ring-[#0A0A0F]"
+                    className="absolute top-1/2 h-3.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-canvas"
                     style={{ left: `${bmiMarkerPct}%` }}
                   />
                 </div>
-                <div className="flex justify-between font-mono text-[10px] tabular-nums text-[#8E8EA0]">
+                <div className="flex justify-between font-mono text-[10px] tabular-nums text-ink-muted">
                   <span>15</span>
                   <span>18.5</span>
                   <span>25</span>
@@ -535,9 +544,9 @@ export const BodyProfileModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#232332] pt-3 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[#C8C8D4]">
-                  <Scale className="h-3.5 w-3.5 text-[#00E5A0]" />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                  <Scale className="h-3.5 w-3.5 text-emerald-accent" />
                   {plan.weightDiffKg > 0.8
                     ? `${plan.weightDiffKg} kg above ideal`
                     : plan.weightDiffKg < -0.8
@@ -545,7 +554,7 @@ export const BodyProfileModal: React.FC<Props> = ({
                       : 'Right inside your ideal zone'}
                 </span>
                 {plan.estimatedWeeksToIdeal > 0 && (
-                  <span className="font-mono tabular-nums text-[#F59E0B]">
+                  <span className="font-mono tabular-nums text-amber-accent">
                     ~{plan.estimatedWeeksToIdeal} wks at {Math.abs(plan.dailyDelta)} kcal/day{' '}
                     {plan.dailyDelta < 0 ? 'deficit' : 'surplus'}
                   </span>
@@ -553,40 +562,40 @@ export const BodyProfileModal: React.FC<Props> = ({
               </div>
 
               {/* Auto-calculated Daily Targets */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-t border-[#232332] pt-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-t border-hairline pt-3">
                 <div>
-                  <p className="inline-flex items-center gap-1 text-[11px] text-[#8E8EA0]">
-                    <Flame className="h-3 w-3 text-[#F59E0B]" />
+                  <p className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+                    <Flame className="h-3 w-3 text-amber-accent" />
                     Calories
                   </p>
-                  <p className="font-mono text-base font-bold tabular-nums text-[#F4F4F6]">
+                  <p className="font-mono text-base font-bold tabular-nums text-ink">
                     {plan.targetCalories.toLocaleString('en-US')}
                   </p>
-                  <p className="text-[10px] text-[#8E8EA0]">TDEE {plan.tdee.toLocaleString('en-US')}</p>
+                  <p className="text-[10px] text-ink-muted">TDEE {plan.tdee.toLocaleString('en-US')}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#8E8EA0]">Protein</p>
-                  <p className="font-mono text-base font-bold tabular-nums text-[#00E5A0]">
+                  <p className="text-[11px] text-ink-muted">Protein</p>
+                  <p className="font-mono text-base font-bold tabular-nums text-emerald-accent">
                     {plan.proteinTargetG} g
                   </p>
-                  <p className="text-[10px] text-[#8E8EA0]">Lean muscle</p>
+                  <p className="text-[10px] text-ink-muted">Lean muscle</p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#8E8EA0]">Carbs / Fat</p>
-                  <p className="font-mono text-base font-bold tabular-nums text-[#F4F4F6]">
+                  <p className="text-[11px] text-ink-muted">Carbs / Fat</p>
+                  <p className="font-mono text-base font-bold tabular-nums text-ink">
                     {plan.carbsTargetG} / {plan.fatTargetG} g
                   </p>
-                  <p className="text-[10px] text-[#8E8EA0]">Daily split</p>
+                  <p className="text-[10px] text-ink-muted">Daily split</p>
                 </div>
                 <div>
-                  <p className="inline-flex items-center gap-1 text-[11px] text-[#8E8EA0]">
-                    <Droplets className="h-3 w-3 text-[#00E5A0]" />
+                  <p className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+                    <Droplets className="h-3 w-3 text-emerald-accent" />
                     Water
                   </p>
-                  <p className="font-mono text-base font-bold tabular-nums text-[#00E5A0]">
+                  <p className="font-mono text-base font-bold tabular-nums text-emerald-accent">
                     {(plan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')} L
                   </p>
-                  <p className="text-[10px] text-[#8E8EA0]">Training day</p>
+                  <p className="text-[10px] text-ink-muted">Training day</p>
                 </div>
               </div>
             </div>
@@ -601,7 +610,7 @@ export const BodyProfileModal: React.FC<Props> = ({
                   onSkip();
                   onClose();
                 }}
-                className="min-h-[44px] w-full sm:w-auto rounded-xl px-4 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto rounded-xl px-4 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
               >
                 Maybe later
               </button>
@@ -610,14 +619,14 @@ export const BodyProfileModal: React.FC<Props> = ({
               type="button"
               disabled={!plan}
               onClick={handleApply}
-              className="inline-flex min-h-[46px] flex-1 w-full items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-50 cursor-pointer"
+              className="inline-flex min-h-[46px] flex-1 w-full items-center justify-center gap-2 rounded-xl bg-emerald-cta px-5 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover disabled:opacity-50 cursor-pointer"
             >
               <Check className="h-4 w-4" />
               <span>Apply daily targets</span>
             </button>
           </div>
-          <p className="text-center text-[11px] text-[#8E8EA0] flex items-center justify-center gap-1.5">
-            <Target className="h-3 w-3 text-[#8E8EA0]" />
+          <p className="text-center text-[11px] text-ink-muted flex items-center justify-center gap-1.5">
+            <Target className="h-3 w-3 text-ink-muted" />
             <span>General fitness estimate — adjust anytime in Preferences</span>
           </p>
         </div>

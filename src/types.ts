@@ -154,6 +154,7 @@ export interface UserSettings {
   fitnessGoal?: 'lose' | 'maintain' | 'gain';
   goalWeightKg?: number;
   bodyProfileSkipped?: boolean;
+  theme?: 'dark' | 'light';
 }
 
 export type PhotoMilestone = 'Weekly' | 'Monthly' | 'Semi-Annual' | 'Annual';
@@ -214,6 +215,8 @@ export type FoodCategory =
   | 'Brands'
   | 'Restaurant'
   | 'Drinks'
+  | 'Fruits'
+  | 'Desserts'
   | 'Packaged'
   | 'Basics';
 

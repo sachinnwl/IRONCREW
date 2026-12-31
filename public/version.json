@@ -1,14 +1,12 @@
 {
-  "version": "1.4.0",
-  "versionCode": 10400,
+  "version": "1.4.1",
+  "versionCode": 10401,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Exact crew invite code copy, live 5-slot crew roster strip, BMI & ideal weight blueprint popup with auto-updated macros/water, fixed in-app APK updater, loud rest chime & high-priority alerts, improved Google Sign-In, and 562+ foods including edamame.",
+  "notes": "Switchable Porcelain Light & Obsidian Dark glass themes, fixed BMI Blueprint Reveal popup, 657 unique foods including Indian fruits, juices, sodas, energy drinks & ice creams, plus all v1.4.0 upgrades.",
   "highlights": [
-    "Exact Crew invite code copy (code only, zero URL junk) with Android-safe clipboard fallback",
-    "Compact 5-slot live Crew Roster strip inside the Crew Hub header with today ring dot, streak days, captain crown, dashed + Invite slots & 1-tap Nudge",
-    "Personal Body Profile & Blueprint Reveal popup: BMI vs ideal BMI, ideal weight range, realistic goal timeline, motivating punch line, and auto-updated Calories, Protein, Carbs, Fat & Water targets",
-    "Fixed in-app Android APK updater with a dedicated Update Sheet and native system-browser download trigger",
-    "Loud rest timer chime (volume slider 25%–100% + Test Chime) and high-priority v2 Android notification channels",
-    "Improved Google Sign-In sheet and 562 unique foods including 6 edamame dishes (searchable as edamame or edmame), tofu, tempeh, quinoa, seeds, Greek yogurt & skyr"
+    "Switchable Porcelain Light & Obsidian Dark frosted-glass themes with a 1-tap header toggle and Appearance picker in Preferences (saved across restarts with zero flash)",
+    "Fixed the BMI Blueprint Reveal popup so your BMI → Ideal BMI, Ideal Weight, calibrated macros/water, realistic goal timeline, and motivating message appear right after tapping Apply daily targets",
+    "657 unique foods: added new Fruits & Desserts filter tabs with 32 Indian fruits, 26 packaged & fresh fruit juices, 24 sodas, soft drinks & energy drinks, and 28 ice creams & kulfis",
+    "All v1.4.0 features included: exact Crew invite code copy, live 5-slot Crew Roster strip, in-app Android APK updater, loud rest chime & high-priority alerts, and Sachin Nawale maker credit"
   ]
 }

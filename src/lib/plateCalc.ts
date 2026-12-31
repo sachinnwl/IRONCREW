@@ -70,7 +70,7 @@ export function getPlateVisual(weight: number, unit: 'kg' | 'lb'): {
     return { height: 108, width: 16, fill: '#333344', stroke: '#4A4A62' };
   }
   if (normalized >= 19) {
-    return { height: 102, width: 14, fill: '#00E5A0', stroke: '#00C488' };
+    return { height: 102, width: 14, fill: 'var(--ic-emerald)', stroke: '#00C488' };
   }
   if (normalized >= 14) {
     return { height: 92, width: 13, fill: '#E2E4EB', stroke: '#F4F4F6' };
@@ -81,5 +81,5 @@ export function getPlateVisual(weight: number, unit: 'kg' | 'lb'): {
   if (normalized >= 4.5) {
     return { height: 64, width: 10, fill: '#2B2B3D', stroke: '#45455C' };
   }
-  return { height: 48, width: 8, fill: '#00E5A0', stroke: '#00B87D' };
+  return { height: 48, width: 8, fill: 'var(--ic-emerald)', stroke: '#00B87D' };
 }

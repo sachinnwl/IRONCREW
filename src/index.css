@@ -1,32 +1,129 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --color-obsidian: #0A0A0F;
-  --color-surface: #14141C;
-  --color-surface-raised: #1B1B26;
-  --color-hairline: #232332;
-  --color-ink: #F4F4F6;
-  --color-ink-muted: #8E8EA0;
-  --color-emerald-signal: #00E5A0;
-  --color-amber-warn: #F59E0B;
+/*
+ * Dual-Theme Glass Architecture:
+ * - :root       → Porcelain Glass (crisp daylight theme for LCD/IPS & bright gyms)
+ * - .dark       → Obsidian Glass  (exact signature blacked-out AMOLED theme)
+ */
+:root {
+  color-scheme: light;
+  --ic-bg: #F3F4F8;
+  --ic-surface: #FFFFFF;
+  --ic-surface-raised: #ECEEF4;
+  --ic-surface-hover: #E2E6F0;
+  --ic-surface-alt: #E7EAF2;
+  --ic-border: #DDE1EC;
+  --ic-border-strong: #C6CDDF;
+  --ic-border-active: #AEB8CF;
+  --ic-ink: #11131C;
+  --ic-ink-body: #1E2230;
+  --ic-ink-soft: #313749;
+  --ic-ink-muted: #586075;
+  --ic-ink-subtle: #666F85;
+  --ic-ink-faint: #707990;
+  --ic-ink-ghost: #7E879D;
+  --ic-emerald: #008F63;
+  --ic-emerald-cta: #00CC8E;
+  --ic-emerald-cta-hover: #00B880;
+  --ic-on-accent: #06150F;
+  --ic-amber: #B45309;
+  --ic-amber-soft: #92400E;
+  --ic-rose: #E11D48;
+  --ic-rose-soft: #BE123C;
+  --ic-danger: #DC2626;
+  --ic-violet: #6D28D9;
+  --ic-bronze: #9A5B1F;
+  --ic-silver: #526074;
+}
+
+.dark {
+  color-scheme: dark;
+  --ic-bg: #0A0A0F;
+  --ic-surface: #14141C;
+  --ic-surface-raised: #1B1B26;
+  --ic-surface-hover: #2A2A3B;
+  --ic-surface-alt: #252536;
+  --ic-border: #232332;
+  --ic-border-strong: #333349;
+  --ic-border-active: #3A3A52;
+  --ic-ink: #F4F4F6;
+  --ic-ink-body: #E0E0E8;
+  --ic-ink-soft: #C8C8D4;
+  --ic-ink-muted: #8E8EA0;
+  --ic-ink-subtle: #6E6E82;
+  --ic-ink-faint: #636375;
+  --ic-ink-ghost: #52526B;
+  --ic-emerald: #00E5A0;
+  --ic-emerald-cta: #00E5A0;
+  --ic-emerald-cta-hover: #19F0B0;
+  --ic-on-accent: #0A0A0F;
+  --ic-amber: #F59E0B;
+  --ic-amber-soft: #F5C56B;
+  --ic-rose: #F43F5E;
+  --ic-rose-soft: #FB7185;
+  --ic-danger: #EF4444;
+  --ic-violet: #A78BFA;
+  --ic-bronze: #CD7F32;
+  --ic-silver: #C0C8D4;
+}
+
+@theme inline {
+  --color-canvas: var(--ic-bg);
+  --color-surface: var(--ic-surface);
+  --color-surface-raised: var(--ic-surface-raised);
+  --color-surface-hover: var(--ic-surface-hover);
+  --color-surface-alt: var(--ic-surface-alt);
+  --color-hairline: var(--ic-border);
+  --color-hairline-strong: var(--ic-border-strong);
+  --color-hairline-active: var(--ic-border-active);
+  --color-ink: var(--ic-ink);
+  --color-ink-body: var(--ic-ink-body);
+  --color-ink-soft: var(--ic-ink-soft);
+  --color-ink-muted: var(--ic-ink-muted);
+  --color-ink-subtle: var(--ic-ink-subtle);
+  --color-ink-faint: var(--ic-ink-faint);
+  --color-ink-ghost: var(--ic-ink-ghost);
+  --color-emerald-accent: var(--ic-emerald);
+  --color-emerald-cta: var(--ic-emerald-cta);
+  --color-emerald-cta-hover: var(--ic-emerald-cta-hover);
+  --color-on-accent: var(--ic-on-accent);
+  --color-amber-accent: var(--ic-amber);
+  --color-amber-soft: var(--ic-amber-soft);
+  --color-rose-accent: var(--ic-rose);
+  --color-rose-soft: var(--ic-rose-soft);
+  --color-danger-accent: var(--ic-danger);
+  --color-violet-accent: var(--ic-violet);
+  --color-bronze-accent: var(--ic-bronze);
+  --color-silver-accent: var(--ic-silver);
+
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
   html {
-    background-color: #0A0A0F;
-    color: #F4F4F6;
+    background-color: var(--ic-bg);
+    color: var(--ic-ink);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   body {
-    background-color: #0A0A0F;
-    color: #F4F4F6;
+    background-color: var(--ic-bg);
+    background-image:
+      radial-gradient(60% 42% at 12% 0%, rgba(0, 204, 142, 0.085) 0%, rgba(243, 244, 248, 0) 62%),
+      radial-gradient(50% 38% at 92% 4%, rgba(99, 102, 241, 0.06) 0%, rgba(243, 244, 248, 0) 64%);
+    background-attachment: fixed;
+    color: var(--ic-ink);
     min-height: 100dvh;
     overflow-x: hidden;
+  }
+
+  .dark body {
+    background-color: var(--ic-bg);
+    background-image: none;
   }
 
   h1, h2, h3 {
@@ -34,7 +131,7 @@
   }
 
   button, a, input, select, textarea {
-    outline-color: #00E5A0;
+    outline-color: var(--ic-emerald);
   }
 }
 
@@ -50,23 +147,44 @@
   padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
 }
 
-/* Precision obsidian subtle top-edge specular sheen & soft depth */
+/* Precision frosted porcelain glass card (light) + obsidian specular sheen (dark) */
 .obsidian-card {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    0 12px 30px -18px rgba(17, 19, 28, 0.14),
+    0 2px 6px -2px rgba(17, 19, 28, 0.04);
+}
+
+.dark .obsidian-card {
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
     0 12px 32px -18px rgba(0, 0, 0, 0.65);
 }
 
-/* Smoked obsidian glass for workout swipe deck cards */
+/* Frosted porcelain glass for workout swipe deck cards (light) */
 .obsidian-glass-card {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(249, 250, 253, 0.84) 55%,
+    rgba(242, 244, 249, 0.9) 100%
+  );
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 0 rgba(17, 19, 28, 0.03),
+    0 18px 40px -22px rgba(17, 19, 28, 0.18),
+    0 2px 8px -2px rgba(17, 19, 28, 0.05);
+}
+
+.dark .obsidian-glass-card {
   background: linear-gradient(
     165deg,
     rgba(27, 27, 38, 0.78) 0%,
     rgba(20, 20, 28, 0.72) 55%,
     rgba(13, 13, 20, 0.86) 100%
   );
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.02),
@@ -75,12 +193,31 @@
 
 .obsidian-glass-card-active {
   box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
+    0 20px 44px -22px rgba(17, 19, 28, 0.2),
+    0 0 0 1px rgba(0, 143, 99, 0.26);
+}
+
+.dark .obsidian-glass-card-active {
+  box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.11),
     0 20px 46px -22px rgba(0, 0, 0, 0.86),
     0 0 0 1px rgba(0, 229, 160, 0.18);
 }
 
 .obsidian-glass-card-done {
+  background: linear-gradient(
+    165deg,
+    rgba(0, 204, 142, 0.11) 0%,
+    rgba(255, 255, 255, 0.9) 46%,
+    rgba(244, 249, 247, 0.94) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(0, 143, 99, 0.22),
+    0 20px 44px -22px rgba(0, 143, 99, 0.18);
+}
+
+.dark .obsidian-glass-card-done {
   background: linear-gradient(
     165deg,
     rgba(0, 229, 160, 0.09) 0%,
@@ -168,23 +305,23 @@
   animation: advance-drain 980ms linear forwards;
 }
 
-/* Subtle obsidian scrollbar */
+/* Theme-aware subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0A0A0F;
+  background: var(--ic-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232332;
+  background: var(--ic-border-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #333349;
+  background: var(--ic-border-active);
 }
 
 @media (prefers-reduced-motion: reduce) {

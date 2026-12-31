@@ -5,7 +5,9 @@ import {
   Camera,
   Dumbbell,
   HeartPulse,
+  Moon,
   Settings,
+  Sun,
   Users,
 } from 'lucide-react';
 import type {
@@ -561,6 +563,28 @@ export default function App() {
   useEffect(() => {
     getAllLocalPhotos().then(setPhotos).catch(() => {});
   }, []);
+
+  // Sync active theme ('dark' Obsidian Glass | 'light' Porcelain Glass) to DOM + browser chrome
+  useEffect(() => {
+    const mode: 'dark' | 'light' = settings.theme === 'light' ? 'light' : 'dark';
+    const root = document.documentElement;
+    if (mode === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
+    try {
+      localStorage.setItem('ironcrew_theme', mode);
+    } catch {
+      // ignore storage errors
+    }
+    const meta = document.getElementById('meta-theme-color');
+    if (meta) {
+      meta.setAttribute('content', mode === 'light' ? '#F3F4F8' : '#0A0A0F');
+    }
+  }, [settings.theme]);
 
   // Startup Firestore connectivity probe + Auth subscription
   useEffect(() => {
@@ -2027,9 +2051,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0A0A0F] text-[#F4F4F6]">
+    <div className="min-h-dvh bg-canvas text-ink">
       {/* Top Bar Contract: 3 clean zones on desktop, compact 52px on mobile */}
-      <header className="sticky top-0 z-30 border-b border-[#232332] bg-[#0A0A0F]/92 backdrop-blur-md pt-safe">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/92 backdrop-blur-md pt-safe">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
           <a
             href="#top"
@@ -2037,7 +2061,7 @@ export default function App() {
               e.preventDefault();
               setActiveTab('train');
             }}
-            className="text-lg font-bold tracking-tight text-[#F4F4F6] whitespace-nowrap shrink-0"
+            className="text-lg font-bold tracking-tight text-ink whitespace-nowrap shrink-0"
           >
             IronCrew
           </a>
@@ -2051,12 +2075,12 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`relative py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    active ? 'text-[#00E5A0]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    active ? 'text-emerald-accent' : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute -bottom-[17px] left-0 right-0 h-0.5 bg-[#00E5A0]" />
+                    <span className="absolute -bottom-[17px] left-0 right-0 h-0.5 bg-emerald-cta" />
                   )}
                 </button>
               );
@@ -2069,9 +2093,29 @@ export default function App() {
             </div>
             <button
               type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                const nextTheme: 'dark' | 'light' = settings.theme === 'light' ? 'dark' : 'light';
+                const next = { ...settings, theme: nextTheme };
+                setSettings(next);
+                try {
+                  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(next));
+                  localStorage.setItem('ironcrew_theme', nextTheme);
+                } catch {
+                  // ignore
+                }
+              }}
+              aria-label={settings.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              title={settings.theme === 'light' ? 'Obsidian dark' : 'Porcelain light'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-surface text-ink hover:bg-surface-raised transition-colors cursor-pointer"
+            >
+              {settings.theme === 'light' ? <Moon className="h-4 w-4 text-ink-soft" /> : <Sun className="h-4 w-4 text-amber-accent" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open preferences"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#F4F4F6] hover:bg-[#1B1B26] cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-surface text-ink hover:bg-surface-raised transition-colors cursor-pointer"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -2100,24 +2144,24 @@ export default function App() {
       />
 
       {!onboardingOpen && (!settings.heightCm || !settings.weightKg) && !settings.bodyProfileSkipped && (
-        <div className="border-b border-[#232332] bg-[#14141C]/90">
+        <div className="border-b border-hairline bg-surface/90">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
-            <p className="text-xs text-[#C8C8D4]">
-              <span className="font-semibold text-[#F4F4F6]">Personalize your targets:</span>{' '}
+            <p className="text-xs text-ink-soft">
+              <span className="font-semibold text-ink">Personalize your targets:</span>{' '}
               Enter height &amp; weight to calculate BMI, ideal weight, calories, macros &amp; water.
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleSkipBodyProfile}
-                className="min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                className="min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer"
               >
                 Later
               </button>
               <button
                 type="button"
                 onClick={() => setBodyProfileOpen(true)}
-                className="inline-flex min-h-[34px] items-center rounded-lg bg-[#00E5A0] px-3 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer whitespace-nowrap"
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-emerald-cta px-3 text-xs font-semibold text-on-accent hover:bg-emerald-cta-hover cursor-pointer whitespace-nowrap"
               >
                 Calculate BMI
               </button>
@@ -2312,7 +2356,7 @@ export default function App() {
       {/* Mobile Fixed Thumb Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#232332] bg-[#0A0A0F]/95 backdrop-blur-md md:hidden pb-safe"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-canvas/95 backdrop-blur-md md:hidden pb-safe"
       >
         <div className="grid grid-cols-5 h-16 items-center">
           {NAV_ITEMS.map((item) => {
@@ -2324,7 +2368,7 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  active ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'
+                  active ? 'text-emerald-accent' : 'text-ink-muted'
                 }`}
               >
                 <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.9} />

@@ -346,17 +346,17 @@ export const OnboardingExperience: React.FC<Props> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#00E5A0]">
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-emerald-accent">
                 {ex.num}
               </span>
-              <span className="text-[11px] text-[#8E8EA0]">{ex.lastHint}</span>
+              <span className="text-[11px] text-ink-muted">{ex.lastHint}</span>
             </div>
-            <h3 className="mt-1 text-base sm:text-lg font-semibold tracking-tight text-[#F4F4F6] leading-snug">
+            <h3 className="mt-1 text-base sm:text-lg font-semibold tracking-tight text-ink leading-snug">
               {ex.name}
             </h3>
-            <p className="text-xs text-[#8E8EA0]">{ex.meta}</p>
+            <p className="text-xs text-ink-muted">{ex.meta}</p>
           </div>
-          <span className="shrink-0 font-mono text-xs tabular-nums text-[#C4C4D2]">
+          <span className="shrink-0 font-mono text-xs tabular-nums text-ink-soft">
             {(ex.weight * ex.reps).toLocaleString()} {draftUnit}
           </span>
         </div>
@@ -365,8 +365,8 @@ export const OnboardingExperience: React.FC<Props> = ({
         <div
           className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 sm:p-3 transition-colors ${
             isDone
-              ? 'border-[#00E5A0]/45 bg-[#00E5A0]/10'
-              : 'border-[#232332]/90 bg-[#0A0A0F]/80'
+              ? 'border-emerald-accent/45 bg-emerald-accent/10'
+              : 'border-hairline/90 bg-canvas/80'
           }`}
         >
           <div className="flex items-center gap-1.5">
@@ -374,21 +374,21 @@ export const OnboardingExperience: React.FC<Props> = ({
               type="button"
               onClick={() => ex.setWeight((w) => Math.max(2.5, Math.round((w - weightStep) * 10) / 10))}
               aria-label={`Decrease weight for ${ex.name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-raised text-ink hover:bg-surface-alt cursor-pointer"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <div className="min-w-[54px] text-center">
-              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-[#F4F4F6]">
+              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-ink">
                 {ex.weight}
               </p>
-              <p className="text-[10px] text-[#8E8EA0]">{draftUnit}</p>
+              <p className="text-[10px] text-ink-muted">{draftUnit}</p>
             </div>
             <button
               type="button"
               onClick={() => ex.setWeight((w) => Math.round((w + weightStep) * 10) / 10)}
               aria-label={`Increase weight for ${ex.name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] hover:bg-[#252536] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-raised text-ink hover:bg-surface-alt cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -399,21 +399,21 @@ export const OnboardingExperience: React.FC<Props> = ({
               type="button"
               onClick={() => ex.setReps((r) => Math.max(1, r - 1))}
               aria-label={`Decrease reps for ${ex.name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-raised text-ink cursor-pointer"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <div className="min-w-[36px] text-center">
-              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-[#F4F4F6]">
+              <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-ink">
                 {ex.reps}
               </p>
-              <p className="text-[10px] text-[#8E8EA0]">reps</p>
+              <p className="text-[10px] text-ink-muted">reps</p>
             </div>
             <button
               type="button"
               onClick={() => ex.setReps((r) => r + 1)}
               aria-label={`Increase reps for ${ex.name}`}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B1B26] text-[#F4F4F6] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-raised text-ink cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -425,8 +425,8 @@ export const OnboardingExperience: React.FC<Props> = ({
             aria-label={isDone ? `Mark ${ex.name} incomplete` : `Complete ${ex.name}`}
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${
               isDone
-                ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
-                : 'border-[#333349] bg-[#1B1B26] text-[#8E8EA0] hover:border-[#00E5A0]/60 hover:text-[#F4F4F6]'
+                ? 'border-emerald-accent bg-emerald-cta text-on-accent'
+                : 'border-hairline-strong bg-surface-raised text-ink-muted hover:border-emerald-accent/60 hover:text-ink'
             }`}
           >
             <Check className="h-5 w-5" strokeWidth={2.6} />
@@ -436,7 +436,7 @@ export const OnboardingExperience: React.FC<Props> = ({
         {/* Punchy Done Stamp Overlay & Auto-Advance Hairline */}
         {isDone && (
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00E5A0] animate-done-stamp">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-accent animate-done-stamp">
               <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
               <span>{isAdvancing ? 'Done · Advancing to next lift' : 'Exercise complete'}</span>
             </div>
@@ -444,7 +444,7 @@ export const OnboardingExperience: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={clearPendingAdvance}
-                className="text-[11px] font-medium text-[#C4C4D2] hover:text-[#F4F4F6] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-medium text-ink-soft hover:text-ink underline underline-offset-2 cursor-pointer"
               >
                 Stay on card
               </button>
@@ -453,8 +453,8 @@ export const OnboardingExperience: React.FC<Props> = ({
         )}
 
         {isAdvancing && (
-          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-[#00E5A0]/15 overflow-hidden">
-            <div className="h-full bg-[#00E5A0] animate-advance-drain" />
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-emerald-accent/15 overflow-hidden">
+            <div className="h-full bg-emerald-cta animate-advance-drain" />
           </div>
         )}
       </div>
@@ -466,21 +466,21 @@ export const OnboardingExperience: React.FC<Props> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Welcome to IronCrew"
-      className="fixed inset-0 z-50 flex flex-col bg-[#0A0A0F] text-[#F4F4F6] overflow-hidden"
+      className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink overflow-hidden"
     >
       {/* Subtle Top Bar */}
       <header className="relative z-20 pt-safe shrink-0">
         <div className="flex h-14 items-center justify-between px-5 sm:px-8">
-          <span className="text-base font-bold tracking-tight text-[#F4F4F6]">IronCrew</span>
+          <span className="text-base font-bold tracking-tight text-ink">IronCrew</span>
           <div className="flex items-center gap-4">
-            <span className="text-xs font-mono tabular-nums text-[#8E8EA0]">
+            <span className="text-xs font-mono tabular-nums text-ink-muted">
               {step + 1} / {TOTAL_STEPS}
             </span>
             {step < TOTAL_STEPS - 1 && (
               <button
                 type="button"
                 onClick={onSkip}
-                className="min-h-[40px] px-2 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] transition-colors cursor-pointer"
+                className="min-h-[40px] px-2 text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
               >
                 Skip
               </button>
@@ -495,30 +495,30 @@ export const OnboardingExperience: React.FC<Props> = ({
           {/* STEP 0: Flagship Hero Welcome */}
           {step === 0 && (
             <div className="space-y-6">
-              <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full overflow-hidden rounded-3xl border border-[#232332] bg-[#14141C]">
+              <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full overflow-hidden rounded-3xl border border-hairline bg-surface">
                 <img
                   src={heroPlatesImg}
                   alt="IronCrew calibrated barbell plates in dark gym light"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0F] via-[#0A0A0F]/45 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/45 to-transparent" />
                 <div className="absolute bottom-5 left-5 right-5 space-y-2">
-                  <p className="text-xs font-medium tracking-wide text-[#00E5A0]">
+                  <p className="text-xs font-medium tracking-wide text-emerald-accent">
                     Train · Recover · Crew
                   </p>
-                  <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.08] text-[#F4F4F6]">
+                  <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.08] text-ink">
                     Your gym log, rebuilt.
                   </h1>
                 </div>
               </div>
 
               <div className="space-y-3">
-                <p className="text-[15px] leading-relaxed text-[#C4C4D2]">
+                <p className="text-[15px] leading-relaxed text-ink-soft">
                   Swipe through smoked obsidian-glass exercise cards with 350+ offline lifts, keep recovery vitals private with Health Connect &amp; Google Fit steps, and stay honest with automated daily rings.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8E8EA0] pt-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted pt-1">
                   <span>350+ offline lifts</span>
                   <span aria-hidden="true">·</span>
                   <span>Glass swipe deck</span>
@@ -531,7 +531,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#00E5A0] px-6 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] active:scale-[0.99] transition-all cursor-pointer"
+                  className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-cta px-6 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover active:scale-[0.99] transition-all cursor-pointer"
                 >
                   <span>Take the quick tour</span>
                   <ArrowRight className="h-4 w-4" />
@@ -539,13 +539,13 @@ export const OnboardingExperience: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onSkip}
-                  className="inline-flex min-h-[50px] items-center justify-center rounded-2xl border border-[#232332] bg-[#14141C] px-6 text-sm font-medium text-[#F4F4F6] hover:bg-[#1B1B26] transition-colors cursor-pointer"
+                  className="inline-flex min-h-[50px] items-center justify-center rounded-2xl border border-hairline bg-surface px-6 text-sm font-medium text-ink hover:bg-surface-raised transition-colors cursor-pointer"
                 >
                   Skip to app
                 </button>
               </div>
 
-              <p className="pt-1 text-center sm:text-left text-[11px] font-mono tracking-wide text-[#6E6E82]">
+              <p className="pt-1 text-center sm:text-left text-[11px] font-mono tracking-wide text-ink-subtle">
                 Crafted by Sachin Nawale
               </p>
             </div>
@@ -555,12 +555,12 @@ export const OnboardingExperience: React.FC<Props> = ({
           {step === 1 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#00E5A0]">New workout deck</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                <p className="text-xs font-medium text-emerald-accent">New workout deck</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                   Complete a lift and glide to the next.
                 </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
-                  Check off card 01 to preview the completion stamp and automatic advance to <span className="text-[#C4C4D2]">Single-Arm Tricep Pushdown</span>.
+                <p className="text-sm leading-relaxed text-ink-muted">
+                  Check off card 01 to preview the completion stamp and automatic advance to <span className="text-ink-soft">Single-Arm Tricep Pushdown</span>.
                 </p>
               </div>
 
@@ -581,10 +581,10 @@ export const OnboardingExperience: React.FC<Props> = ({
                         }}
                         className={`flex h-9 min-w-[44px] items-center justify-center gap-1 rounded-xl border px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#00E5A0]/60 bg-[#00E5A0]/15 text-[#00E5A0]'
+                            ? 'border-emerald-accent/60 bg-emerald-accent/15 text-emerald-accent'
                             : done
-                              ? 'border-[#00E5A0]/35 bg-[#14141C] text-[#00E5A0]'
-                              : 'border-[#232332] bg-[#14141C] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                              ? 'border-emerald-accent/35 bg-surface text-emerald-accent'
+                              : 'border-hairline bg-surface text-ink-muted hover:text-ink'
                         }`}
                       >
                         {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.8} /> : ex.num}
@@ -596,14 +596,14 @@ export const OnboardingExperience: React.FC<Props> = ({
                       type="button"
                       onClick={handleResetDemoDeck}
                       aria-label="Reset deck demo"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-surface text-ink-muted hover:text-ink cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
 
-                <div className="inline-flex items-center rounded-xl border border-[#232332] bg-[#14141C] p-0.5">
+                <div className="inline-flex items-center rounded-xl border border-hairline bg-surface p-0.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -611,7 +611,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                       setDemoViewMode('deck');
                     }}
                     className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                      demoViewMode === 'deck' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                      demoViewMode === 'deck' ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" />
@@ -624,7 +624,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                       setDemoViewMode('list');
                     }}
                     className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                      demoViewMode === 'list' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                      demoViewMode === 'list' ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                     }`}
                   >
                     <List className="h-3.5 w-3.5" />
@@ -637,7 +637,7 @@ export const OnboardingExperience: React.FC<Props> = ({
               {demoViewMode === 'deck' ? (
                 <div className="space-y-3">
                   {renderExerciseCard(demoExercises[demoCardIdx], true)}
-                  <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+                  <div className="flex items-center justify-between text-xs text-ink-muted">
                     <button
                       type="button"
                       onClick={() => {
@@ -645,7 +645,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                         setDemoCardIdx(0);
                       }}
                       disabled={demoCardIdx === 0}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-ink disabled:opacity-35 cursor-pointer"
                     >
                       <ChevronLeft className="h-4 w-4" />
                       <span>Prev</span>
@@ -660,7 +660,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                         setDemoCardIdx(1);
                       }}
                       disabled={demoCardIdx === 1}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 hover:text-ink disabled:opacity-35 cursor-pointer"
                     >
                       <span>Next</span>
                       <ChevronRight className="h-4 w-4" />
@@ -675,17 +675,17 @@ export const OnboardingExperience: React.FC<Props> = ({
 
               {/* Live Rest Clock Readout */}
               {demoTimer !== null ? (
-                <div className="flex items-center justify-between rounded-2xl border border-[#00E5A0]/35 bg-[#00E5A0]/10 px-4 py-3 animate-sheet-in">
-                  <div className="flex items-center gap-2.5 text-[#00E5A0]">
+                <div className="flex items-center justify-between rounded-2xl border border-emerald-accent/35 bg-emerald-accent/10 px-4 py-3 animate-sheet-in">
+                  <div className="flex items-center gap-2.5 text-emerald-accent">
                     <Timer className="h-4 w-4" />
                     <span className="text-sm font-medium">Smart rest running</span>
                   </div>
-                  <span className="font-mono text-lg font-bold tabular-nums text-[#F4F4F6]">
+                  <span className="font-mono text-lg font-bold tabular-nums text-ink">
                     {formatClock(demoTimer)}
                   </span>
                 </div>
               ) : (
-                <p className="text-center text-xs text-[#8E8EA0]">
+                <p className="text-center text-xs text-ink-muted">
                   Tap the checkmark on card 01 to test auto-advance and the smart rest clock.
                 </p>
               )}
@@ -696,18 +696,18 @@ export const OnboardingExperience: React.FC<Props> = ({
           {step === 2 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#00E5A0]">Redesigned Recovery</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                <p className="text-xs font-medium text-emerald-accent">Redesigned Recovery</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                   One hero score, three clean views.
                 </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   Switch readiness states or tabs to see how Recovery adapts from Health Connect and Google Fit phone steps.
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-5">
+              <div className="rounded-3xl border border-hairline bg-surface obsidian-card p-5 space-y-5">
                 {/* Readiness Preset Switcher */}
-                <div className="flex items-center gap-1.5 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                <div className="flex items-center gap-1.5 rounded-xl border border-hairline bg-canvas p-1">
                   {RECOVERY_PRESETS.map((p, idx) => (
                     <button
                       key={p.label}
@@ -718,8 +718,8 @@ export const OnboardingExperience: React.FC<Props> = ({
                       }}
                       className={`min-h-[38px] flex-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         idx === recoveryIdx
-                          ? 'bg-[#1B1B26] text-[#F4F4F6]'
-                          : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                          ? 'bg-surface-raised text-ink'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
                       {p.label}
@@ -731,7 +731,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                 <div className="flex items-center gap-5">
                   <div className="relative h-28 w-28 shrink-0 flex items-center justify-center">
                     <svg className="h-28 w-28 -rotate-90" viewBox="0 0 120 120">
-                      <circle cx="60" cy="60" r={radius} stroke="#232332" strokeWidth="9" fill="none" />
+                      <circle cx="60" cy="60" r={radius} stroke="var(--ic-border)" strokeWidth="9" fill="none" />
                       <circle
                         cx="60"
                         cy="60"
@@ -749,27 +749,27 @@ export const OnboardingExperience: React.FC<Props> = ({
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                      <span className="font-mono text-2xl font-bold tabular-nums text-ink">
                         {activeRecovery.score}%
                       </span>
-                      <span className="text-[11px] text-[#8E8EA0]">{activeRecovery.label}</span>
+                      <span className="text-[11px] text-ink-muted">{activeRecovery.label}</span>
                     </div>
                   </div>
 
                   <div className="space-y-2 flex-1 min-w-0">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs text-[#8E8EA0]">Daily strain</span>
-                      <span className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                      <span className="text-xs text-ink-muted">Daily strain</span>
+                      <span className="font-mono text-sm font-semibold tabular-nums text-ink">
                         {activeRecovery.strain}
                       </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#C4C4D2]">{activeRecovery.guidance}</p>
+                    <p className="text-xs leading-relaxed text-ink-soft">{activeRecovery.guidance}</p>
                   </div>
                 </div>
 
                 {/* Preview Tabs: Overview · Body · Trends */}
-                <div className="border-t border-[#232332] pt-4 space-y-3">
-                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0A0A0F] p-1 border border-[#232332]">
+                <div className="border-t border-hairline pt-4 space-y-3">
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas p-1 border border-hairline">
                     {(
                       [
                         { id: 'overview', label: 'Overview' },
@@ -786,8 +786,8 @@ export const OnboardingExperience: React.FC<Props> = ({
                         }}
                         className={`min-h-[34px] rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                           recoveryMiniTab === t.id
-                            ? 'bg-[#1B1B26] text-[#00E5A0]'
-                            : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                            ? 'bg-surface-raised text-emerald-accent'
+                            : 'text-ink-muted hover:text-ink'
                         }`}
                       >
                         {t.label}
@@ -798,26 +798,26 @@ export const OnboardingExperience: React.FC<Props> = ({
                   {recoveryMiniTab === 'overview' && (
                     <div className="grid grid-cols-4 gap-2 text-left pt-1">
                       <div>
-                        <p className="text-[10px] text-[#8E8EA0]">HRV</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                        <p className="text-[10px] text-ink-muted">HRV</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-ink">
                           {activeRecovery.hrv}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#8E8EA0]">Sleep</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                        <p className="text-[10px] text-ink-muted">Sleep</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-ink">
                           {activeRecovery.sleep}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#8E8EA0]">RHR</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                        <p className="text-[10px] text-ink-muted">RHR</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-ink">
                           {activeRecovery.rhr}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#8E8EA0]">Steps</p>
-                        <p className="font-mono text-sm font-semibold tabular-nums text-[#00E5A0]">
+                        <p className="text-[10px] text-ink-muted">Steps</p>
+                        <p className="font-mono text-sm font-semibold tabular-nums text-emerald-accent">
                           {activeRecovery.steps}
                         </p>
                       </div>
@@ -825,9 +825,9 @@ export const OnboardingExperience: React.FC<Props> = ({
                   )}
 
                   {recoveryMiniTab === 'body' && (
-                    <div className="flex items-center justify-between rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 py-2.5 text-xs">
-                      <span className="text-[#8E8EA0]">Best to train today</span>
-                      <span className="font-semibold text-[#00E5A0]">{activeRecovery.bestMuscle}</span>
+                    <div className="flex items-center justify-between rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-xs">
+                      <span className="text-ink-muted">Best to train today</span>
+                      <span className="font-semibold text-emerald-accent">{activeRecovery.bestMuscle}</span>
                     </div>
                   )}
 
@@ -839,7 +839,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                             className="w-full rounded-sm transition-all duration-300"
                             style={{
                               height: `${Math.max(12, Math.round((val / 100) * 34))}px`,
-                              backgroundColor: i === 6 ? activeRecovery.stroke : '#2B2B3D',
+                              backgroundColor: i === 6 ? activeRecovery.stroke : 'var(--ic-border-strong)',
                             }}
                           />
                         </div>
@@ -848,8 +848,8 @@ export const OnboardingExperience: React.FC<Props> = ({
                   )}
                 </div>
 
-                <div className="flex items-start gap-2.5 pt-3 border-t border-[#232332] text-xs text-[#8E8EA0]">
-                  <Lock className="h-4 w-4 text-[#00E5A0] shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2.5 pt-3 border-t border-hairline text-xs text-ink-muted">
+                  <Lock className="h-4 w-4 text-emerald-accent shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
                     No wearable? Connect Google Fit to Health Connect to sync phone steps automatically. Synced sensor fields lock against edits and stay strictly on-device.
                   </p>
@@ -862,19 +862,19 @@ export const OnboardingExperience: React.FC<Props> = ({
           {step === 3 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#00E5A0]">Honest daily rings</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                <p className="text-xs font-medium text-emerald-accent">Honest daily rings</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                   Water, 3 main meals, and a workout.
                 </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   Log Breakfast, Lunch, and Dinner anytime before midnight (snacks optional). Past days lock automatically at midnight.
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-4">
-                <div className="flex items-center justify-between text-xs text-[#8E8EA0]">
+              <div className="rounded-3xl border border-hairline bg-surface obsidian-card p-5 space-y-4">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
                   <span>Today&apos;s discipline cycle</span>
-                  <span className="font-mono tabular-nums text-[#F4F4F6]">{cycleCount} / 3 complete</span>
+                  <span className="font-mono tabular-nums text-ink">{cycleCount} / 3 complete</span>
                 </div>
 
                 {/* Water & Workout */}
@@ -887,20 +887,20 @@ export const OnboardingExperience: React.FC<Props> = ({
                     }}
                     className={`flex min-h-[78px] items-center gap-3 rounded-2xl border px-3.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
                       demoWaterDone
-                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
-                        : 'border-[#232332] bg-[#0A0A0F] text-[#F4F4F6] hover:border-[#333349]'
+                        ? 'border-emerald-accent/60 bg-emerald-accent/12 text-emerald-accent'
+                        : 'border-hairline bg-canvas text-ink hover:border-hairline-strong'
                     }`}
                   >
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                        demoWaterDone ? 'bg-[#00E5A0] text-[#0A0A0F]' : 'bg-[#1B1B26] text-[#8E8EA0]'
+                        demoWaterDone ? 'bg-emerald-cta text-on-accent' : 'bg-surface-raised text-ink-muted'
                       }`}
                     >
                       {demoWaterDone ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Droplets className="h-4 w-4" />}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold">Water</p>
-                      <p className="text-[11px] text-[#8E8EA0] truncate">3.5 L target</p>
+                      <p className="text-[11px] text-ink-muted truncate">3.5 L target</p>
                     </div>
                   </button>
 
@@ -912,20 +912,20 @@ export const OnboardingExperience: React.FC<Props> = ({
                     }}
                     className={`flex min-h-[78px] items-center gap-3 rounded-2xl border px-3.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
                       demoWorkoutDone
-                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
-                        : 'border-[#232332] bg-[#0A0A0F] text-[#F4F4F6] hover:border-[#333349]'
+                        ? 'border-emerald-accent/60 bg-emerald-accent/12 text-emerald-accent'
+                        : 'border-hairline bg-canvas text-ink hover:border-hairline-strong'
                     }`}
                   >
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                        demoWorkoutDone ? 'bg-[#00E5A0] text-[#0A0A0F]' : 'bg-[#1B1B26] text-[#8E8EA0]'
+                        demoWorkoutDone ? 'bg-emerald-cta text-on-accent' : 'bg-surface-raised text-ink-muted'
                       }`}
                     >
                       {demoWorkoutDone ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Dumbbell className="h-4 w-4" />}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold">Workout</p>
-                      <p className="text-[11px] text-[#8E8EA0] truncate">Session logged</p>
+                      <p className="text-[11px] text-ink-muted truncate">Session logged</p>
                     </div>
                   </button>
                 </div>
@@ -934,16 +934,16 @@ export const OnboardingExperience: React.FC<Props> = ({
                 <div
                   className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
                     foodRingDone
-                      ? 'border-[#00E5A0]/55 bg-[#00E5A0]/10'
-                      : 'border-[#232332] bg-[#0A0A0F]'
+                      ? 'border-emerald-accent/55 bg-emerald-accent/10'
+                      : 'border-hairline bg-canvas'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Utensils className={`h-4 w-4 ${foodRingDone ? 'text-[#00E5A0]' : 'text-[#8E8EA0]'}`} />
-                      <span className="text-xs font-semibold text-[#F4F4F6]">Meals</span>
+                      <Utensils className={`h-4 w-4 ${foodRingDone ? 'text-emerald-accent' : 'text-ink-muted'}`} />
+                      <span className="text-xs font-semibold text-ink">Meals</span>
                     </div>
-                    <span className="font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                    <span className="font-mono text-[11px] tabular-nums text-ink-muted">
                       {loggedMealCount} / 3 main meals
                     </span>
                   </div>
@@ -963,8 +963,8 @@ export const OnboardingExperience: React.FC<Props> = ({
                           onClick={() => handleToggleMeal(m.key)}
                           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                             done
-                              ? 'border-[#00E5A0] bg-[#00E5A0] text-[#0A0A0F]'
-                              : 'border-[#232332] bg-[#14141C] text-[#C4C4D2] hover:border-[#3A3A52]'
+                              ? 'border-emerald-accent bg-emerald-cta text-on-accent'
+                              : 'border-hairline bg-surface text-ink-soft hover:border-hairline-active'
                           }`}
                         >
                           {done && <Check className="h-3.5 w-3.5" strokeWidth={2.8} />}
@@ -983,9 +983,9 @@ export const OnboardingExperience: React.FC<Props> = ({
                     { pct: demoWorkoutDone ? 100 : 12, label: 'Train' },
                   ].map((b) => (
                     <div key={b.label} className="space-y-1">
-                      <div className="h-1.5 w-full rounded-full bg-[#232332] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-hairline overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#00E5A0] transition-all duration-300"
+                          className="h-full rounded-full bg-emerald-cta transition-all duration-300"
                           style={{ width: `${b.pct}%` }}
                         />
                       </div>
@@ -994,21 +994,21 @@ export const OnboardingExperience: React.FC<Props> = ({
                 </div>
 
                 {cycleCount === 3 ? (
-                  <div className="relative h-24 overflow-hidden rounded-2xl border border-[#00E5A0]/40 animate-sheet-in">
+                  <div className="relative h-24 overflow-hidden rounded-2xl border border-emerald-accent/40 animate-sheet-in">
                     <img
                       src={posterTextureImg}
                       alt="IronCrew shareable daily summary poster preview"
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0F]/92 via-[#0A0A0F]/72 to-transparent flex flex-col justify-center px-5">
-                      <p className="text-xs font-semibold text-[#00E5A0]">Cycle complete</p>
-                      <p className="text-base font-bold text-[#F4F4F6]">Daily summary poster unlocked</p>
-                      <p className="text-[11px] text-[#C4C4D2]">All logged items lock after midnight</p>
+                    <div className="absolute inset-0 bg-gradient-to-r from-canvas/92 via-canvas/72 to-transparent flex flex-col justify-center px-5">
+                      <p className="text-xs font-semibold text-emerald-accent">Cycle complete</p>
+                      <p className="text-base font-bold text-ink">Daily summary poster unlocked</p>
+                      <p className="text-[11px] text-ink-soft">All logged items lock after midnight</p>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-center text-xs text-[#8E8EA0]">
+                  <p className="text-center text-xs text-ink-muted">
                     Open all day until midnight — complete all 3 to preview your poster unlock.
                   </p>
                 )}
@@ -1020,33 +1020,33 @@ export const OnboardingExperience: React.FC<Props> = ({
           {step === 4 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#00E5A0]">Find everything fast</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                <p className="text-xs font-medium text-emerald-accent">Find everything fast</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                   Five focused tabs, zero clutter.
                 </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   Tap each tab below to explore the refreshed layout.
                 </p>
               </div>
 
-              <div className="overflow-hidden rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card">
-                <div className="relative aspect-[16/10] w-full bg-[#0A0A0F] overflow-hidden">
+              <div className="overflow-hidden rounded-3xl border border-hairline bg-surface obsidian-card">
+                <div className="relative aspect-[16/10] w-full bg-canvas overflow-hidden">
                   <img
                     src={activeTabPreview.image}
                     alt={`${activeTabPreview.label} screen preview`}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover transition-opacity duration-200"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#14141C] via-[#14141C]/28 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/28 to-transparent" />
                 </div>
 
                 <div className="px-5 pb-5 -mt-6 relative space-y-1.5">
-                  <p className="text-[11px] font-medium text-[#00E5A0]">{activeTabPreview.details}</p>
-                  <h3 className="text-lg font-semibold text-[#F4F4F6]">{activeTabPreview.headline}</h3>
-                  <p className="text-xs leading-relaxed text-[#8E8EA0]">{activeTabPreview.summary}</p>
+                  <p className="text-[11px] font-medium text-emerald-accent">{activeTabPreview.details}</p>
+                  <h3 className="text-lg font-semibold text-ink">{activeTabPreview.headline}</h3>
+                  <p className="text-xs leading-relaxed text-ink-muted">{activeTabPreview.summary}</p>
                 </div>
 
-                <div className="grid grid-cols-5 border-t border-[#232332] bg-[#0A0A0F]">
+                <div className="grid grid-cols-5 border-t border-hairline bg-canvas">
                   {TAB_PREVIEWS.map((t) => {
                     const Icon = t.icon;
                     const active = t.id === previewTab;
@@ -1059,7 +1059,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                           setPreviewTab(t.id);
                         }}
                         className={`flex min-h-[58px] flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                          active ? 'text-[#00E5A0] bg-[#14141C]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                          active ? 'text-emerald-accent bg-surface' : 'text-ink-muted hover:text-ink'
                         }`}
                       >
                         <Icon className="h-4 w-4" strokeWidth={active ? 2.4 : 1.9} />
@@ -1076,18 +1076,18 @@ export const OnboardingExperience: React.FC<Props> = ({
           {step === 5 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#00E5A0]">Almost ready</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F6]">
+                <p className="text-xs font-medium text-emerald-accent">Almost ready</p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                   Personalize &amp; connect cloud sync.
                 </h2>
-                <p className="text-sm leading-relaxed text-[#8E8EA0]">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   Everything works offline right away. Sign in with Google whenever you want to sync with your crew.
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-[#232332] bg-[#14141C] obsidian-card p-5 space-y-5">
+              <div className="rounded-3xl border border-hairline bg-surface obsidian-card p-5 space-y-5">
                 <div>
-                  <label htmlFor="onb-name" className="block text-xs font-medium text-[#8E8EA0] mb-1.5">
+                  <label htmlFor="onb-name" className="block text-xs font-medium text-ink-muted mb-1.5">
                     Your name (shown on crew leaderboard)
                   </label>
                   <input
@@ -1097,21 +1097,21 @@ export const OnboardingExperience: React.FC<Props> = ({
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
                     placeholder="e.g. Sachin"
-                    className="min-h-[46px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-sm text-[#F4F4F6] placeholder:text-[#636375] focus:border-[#00E5A0] focus:outline-none"
+                    className="min-h-[46px] w-full rounded-xl border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-faint focus:border-emerald-accent focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="block text-xs font-medium text-[#8E8EA0] mb-1.5">Lift unit</span>
-                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                    <span className="block text-xs font-medium text-ink-muted mb-1.5">Lift unit</span>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-canvas p-1">
                       {(['kg', 'lb'] as const).map((u) => (
                         <button
                           key={u}
                           type="button"
                           onClick={() => setDraftUnit(u)}
                           className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${
-                            draftUnit === u ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                            draftUnit === u ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted'
                           }`}
                         >
                           {u}
@@ -1120,15 +1120,15 @@ export const OnboardingExperience: React.FC<Props> = ({
                     </div>
                   </div>
                   <div>
-                    <span className="block text-xs font-medium text-[#8E8EA0] mb-1.5">Training time</span>
-                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                    <span className="block text-xs font-medium text-ink-muted mb-1.5">Training time</span>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-canvas p-1">
                       {(['morning', 'evening'] as const).map((w) => (
                         <button
                           key={w}
                           type="button"
                           onClick={() => setDraftWindow(w)}
                           className={`min-h-[38px] rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-                            draftWindow === w ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                            draftWindow === w ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted'
                           }`}
                         >
                           {w}
@@ -1138,13 +1138,13 @@ export const OnboardingExperience: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#232332] space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F6]">
-                    <Cloud className="h-4 w-4 text-[#00E5A0]" />
+                <div className="pt-3 border-t border-hairline space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                    <Cloud className="h-4 w-4 text-emerald-accent" />
                     <span>Crew Cloud Sync (optional)</span>
                   </div>
                   {userSignedIn ? (
-                    <div className="flex items-center gap-2.5 rounded-xl border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-4 py-3 text-xs text-[#00E5A0]">
+                    <div className="flex items-center gap-2.5 rounded-xl border border-emerald-accent/40 bg-emerald-accent/10 px-4 py-3 text-xs text-emerald-accent">
                       <Check className="h-4 w-4 shrink-0" />
                       <span className="truncate font-medium">
                         Signed in as {userEmail || 'your Google account'}
@@ -1156,13 +1156,13 @@ export const OnboardingExperience: React.FC<Props> = ({
                         type="button"
                         disabled={signingIn}
                         onClick={onSignIn}
-                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#232332] bg-[#0A0A0F] px-4 text-sm font-semibold text-[#F4F4F6] hover:border-[#00E5A0]/50 hover:bg-[#1B1B26] disabled:opacity-60 transition-colors cursor-pointer"
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas px-4 text-sm font-semibold text-ink hover:border-emerald-accent/50 hover:bg-surface-raised disabled:opacity-60 transition-colors cursor-pointer"
                       >
-                        <LogIn className="h-4 w-4 text-[#00E5A0]" />
+                        <LogIn className="h-4 w-4 text-emerald-accent" />
                         <span>{signingIn ? 'Opening Google...' : 'Continue with Google'}</span>
                       </button>
                       {signInNote && (
-                        <p className="text-[11px] leading-relaxed text-[#F59E0B]">{signInNote}</p>
+                        <p className="text-[11px] leading-relaxed text-amber-accent">{signInNote}</p>
                       )}
                     </>
                   )}
@@ -1175,7 +1175,7 @@ export const OnboardingExperience: React.FC<Props> = ({
 
       {/* Bottom Ergonomic Thumb-Zone Navigation */}
       {step > 0 && (
-        <footer className="relative z-20 border-t border-[#232332] bg-[#0A0A0F]/95 backdrop-blur-md px-5 sm:px-8 py-4 pb-safe shrink-0">
+        <footer className="relative z-20 border-t border-hairline bg-canvas/95 backdrop-blur-md px-5 sm:px-8 py-4 pb-safe shrink-0">
           <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-4">
             <button
               type="button"
@@ -1183,7 +1183,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                 clearPendingAdvance();
                 setStep((s) => Math.max(0, s - 1));
               }}
-              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-ink-muted hover:text-ink cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Back</span>
@@ -1200,7 +1200,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                     setStep(i);
                   }}
                   className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
-                    i === step ? 'w-6 bg-[#00E5A0]' : 'w-1.5 bg-[#232332] hover:bg-[#3A3A52]'
+                    i === step ? 'w-6 bg-emerald-cta' : 'w-1.5 bg-hairline hover:bg-hairline-active'
                   }`}
                 />
               ))}
@@ -1213,7 +1213,7 @@ export const OnboardingExperience: React.FC<Props> = ({
                   clearPendingAdvance();
                   setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1));
                 }}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] active:scale-[0.98] transition-all cursor-pointer"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-emerald-cta px-5 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover active:scale-[0.98] transition-all cursor-pointer"
               >
                 <span>Next</span>
                 <ArrowRight className="h-4 w-4" />
@@ -1222,7 +1222,7 @@ export const OnboardingExperience: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleFinish}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] active:scale-[0.98] transition-all cursor-pointer"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-emerald-cta px-5 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover active:scale-[0.98] transition-all cursor-pointer"
               >
                 <span>Enter app</span>
                 <ArrowRight className="h-4 w-4" />

@@ -142,8 +142,8 @@ export const TransformView: React.FC<Props> = ({
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Pin Photo & Body Metrics Form */}
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[#F4F4F6]">Pin progress frame</h2>
+        <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6 lg:col-span-5">
+          <h2 className="text-base font-semibold text-ink">Pin progress frame</h2>
           <form onSubmit={handleSaveEntry} className="mt-4 space-y-4">
             <input
               ref={fileRef}
@@ -156,7 +156,7 @@ export const TransformView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex min-h-[140px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#232332] bg-[#0A0A0F] text-center hover:border-[#00E5A0]/60 transition-colors cursor-pointer"
+              className="flex min-h-[140px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-hairline bg-canvas text-center hover:border-emerald-accent/60 transition-colors cursor-pointer"
             >
               {previewUrl ? (
                 <img
@@ -166,31 +166,31 @@ export const TransformView: React.FC<Props> = ({
                 />
               ) : (
                 <div className="p-4">
-                  <Camera className="mx-auto h-6 w-6 text-[#00E5A0]" />
-                  <p className="mt-2 text-sm font-semibold text-[#F4F4F6]">Take or upload photo</p>
-                  <p className="mt-0.5 text-xs text-[#8E8EA0]">Tap to capture or choose a frame</p>
+                  <Camera className="mx-auto h-6 w-6 text-emerald-accent" />
+                  <p className="mt-2 text-sm font-semibold text-ink">Take or upload photo</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">Tap to capture or choose a frame</p>
                 </div>
               )}
             </button>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="photo-date">Date</label>
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="photo-date">Date</label>
                 <input
                   id="photo-date"
                   type="date"
                   value={dateKey}
                   onChange={(e) => setDateKey(e.target.value)}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-xs text-[#F4F4F6]"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-xs text-ink"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="photo-milestone">Milestone</label>
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="photo-milestone">Milestone</label>
                 <select
                   id="photo-milestone"
                   value={milestone}
                   onChange={(e) => setMilestone(e.target.value as PhotoMilestone)}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs text-[#F4F4F6]"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 text-xs text-ink"
                 >
                   {MILESTONES.map((m) => (
                     <option key={m} value={m}>{m}</option>
@@ -201,31 +201,31 @@ export const TransformView: React.FC<Props> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="photo-pose">Pose label</label>
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="photo-pose">Pose label</label>
                 <input
                   id="photo-pose"
                   type="text"
                   value={pose}
                   onChange={(e) => setPose(e.target.value)}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 text-xs text-[#F4F4F6]"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 text-xs text-ink"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8E8EA0]" htmlFor="photo-bw">Weight ({settings.weightUnit})</label>
+                <label className="mb-1 block text-xs text-ink-muted" htmlFor="photo-bw">Weight ({settings.weightUnit})</label>
                 <input
                   id="photo-bw"
                   type="number"
                   step="0.1"
                   value={metrics.bodyweight}
                   onChange={(e) => setMetrics({ ...metrics, bodyweight: Number(e.target.value) })}
-                  className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-xs tabular-nums text-[#F4F4F6]"
+                  className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-3 font-mono text-xs tabular-nums text-ink"
                 />
               </div>
             </div>
 
             {/* Required Body Metrics */}
-            <div className="border-t border-[#232332] pt-4">
-              <p className="mb-2.5 text-xs font-medium text-[#8E8EA0]">
+            <div className="border-t border-hairline pt-4">
+              <p className="mb-2.5 text-xs font-medium text-ink-muted">
                 Body metrics ({settings.bodyUnit})
               </p>
               <div className="grid grid-cols-3 gap-2.5">
@@ -237,7 +237,7 @@ export const TransformView: React.FC<Props> = ({
                   { key: 'thighs', label: 'Thighs' },
                 ] as const).map((field) => (
                   <div key={field.key}>
-                    <label className="mb-1 block text-[11px] text-[#8E8EA0]" htmlFor={`m-${field.key}`}>
+                    <label className="mb-1 block text-[11px] text-ink-muted" htmlFor={`m-${field.key}`}>
                       {field.label}
                     </label>
                     <input
@@ -249,7 +249,7 @@ export const TransformView: React.FC<Props> = ({
                       onChange={(e) =>
                         setMetrics({ ...metrics, [field.key]: Number(e.target.value) || 0 })
                       }
-                      className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 font-mono text-xs tabular-nums text-[#F4F4F6]"
+                      className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas px-2.5 font-mono text-xs tabular-nums text-ink"
                     />
                   </div>
                 ))}
@@ -259,7 +259,7 @@ export const TransformView: React.FC<Props> = ({
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[46px] w-full rounded-xl bg-[#00E5A0] text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-50 cursor-pointer"
+              className="min-h-[46px] w-full rounded-xl bg-emerald-cta text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'Saving locally...' : 'Save frame & metrics'}
             </button>
@@ -267,15 +267,15 @@ export const TransformView: React.FC<Props> = ({
         </section>
 
         {/* Right: Interactive Side-by-Side & Slider Comparison Studio */}
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6 lg:col-span-7">
+        <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[#F4F4F6]">Timeline comparison</h2>
-            <div className="inline-flex rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+            <h2 className="text-base font-semibold text-ink">Timeline comparison</h2>
+            <div className="inline-flex rounded-xl border border-hairline bg-canvas p-1">
               <button
                 type="button"
                 onClick={() => setCompareMode('slider')}
                 className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-medium cursor-pointer ${
-                  compareMode === 'slider' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                  compareMode === 'slider' ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -285,7 +285,7 @@ export const TransformView: React.FC<Props> = ({
                 type="button"
                 onClick={() => setCompareMode('side')}
                 className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-medium cursor-pointer ${
-                  compareMode === 'side' ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                  compareMode === 'side' ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                 }`}
               >
                 <Columns2 className="h-3.5 w-3.5" />
@@ -295,10 +295,10 @@ export const TransformView: React.FC<Props> = ({
           </div>
 
           {photos.length === 0 ? (
-            <div className="mt-6 flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#232332] bg-[#0A0A0F] p-8 text-center">
-              <Camera className="h-7 w-7 text-[#8E8EA0]" />
-              <p className="mt-3 text-sm font-medium text-[#F4F4F6]">No local progress photos yet</p>
-              <p className="mt-1 max-w-sm text-xs text-[#8E8EA0]">
+            <div className="mt-6 flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-hairline bg-canvas p-8 text-center">
+              <Camera className="h-7 w-7 text-ink-muted" />
+              <p className="mt-3 text-sm font-medium text-ink">No local progress photos yet</p>
+              <p className="mt-1 max-w-sm text-xs text-ink-muted">
                 Pin at least two frames with your bicep, chest, waist, tummy, and thigh measurements to unlock interactive side-by-side and slider comparisons.
               </p>
             </div>
@@ -306,11 +306,11 @@ export const TransformView: React.FC<Props> = ({
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="min-w-0">
-                  <label className="mb-1 block text-[11px] text-[#8E8EA0]">Before</label>
+                  <label className="mb-1 block text-[11px] text-ink-muted">Before</label>
                   <select
                     value={beforeId}
                     onChange={(e) => setBeforeId(e.target.value)}
-                    className="min-h-[40px] w-full truncate rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6]"
+                    className="min-h-[40px] w-full truncate rounded-xl border border-hairline bg-canvas px-2.5 text-xs text-ink"
                   >
                     {photos.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -320,11 +320,11 @@ export const TransformView: React.FC<Props> = ({
                   </select>
                 </div>
                 <div className="min-w-0">
-                  <label className="mb-1 block text-[11px] text-[#8E8EA0]">After</label>
+                  <label className="mb-1 block text-[11px] text-ink-muted">After</label>
                   <select
                     value={afterId}
                     onChange={(e) => setAfterId(e.target.value)}
-                    className="min-h-[40px] w-full truncate rounded-xl border border-[#232332] bg-[#0A0A0F] px-2.5 text-xs text-[#F4F4F6]"
+                    className="min-h-[40px] w-full truncate rounded-xl border border-hairline bg-canvas px-2.5 text-xs text-ink"
                   >
                     {photos.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -337,7 +337,7 @@ export const TransformView: React.FC<Props> = ({
 
               {beforePhoto && afterPhoto && compareMode === 'slider' && (
                 <div className="space-y-2">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#232332] bg-[#0A0A0F] select-none">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-hairline bg-canvas select-none">
                     <img
                       src={afterPhoto.dataUrl}
                       alt={`After ${afterPhoto.dateKey}`}
@@ -354,13 +354,13 @@ export const TransformView: React.FC<Props> = ({
                       />
                     </div>
                     <div
-                      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#00E5A0]"
+                      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-emerald-cta"
                       style={{ left: `${sliderPos}%` }}
                     />
-                    <span className="absolute top-3 left-3 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-[#F4F4F6]">
+                    <span className="absolute top-3 left-3 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-white">
                       {beforePhoto.dateKey}
                     </span>
-                    <span className="absolute top-3 right-3 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-[#00E5A0]">
+                    <span className="absolute top-3 right-3 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-emerald-accent">
                       {afterPhoto.dateKey}
                     </span>
                     <input
@@ -378,15 +378,15 @@ export const TransformView: React.FC<Props> = ({
 
               {beforePhoto && afterPhoto && compareMode === 'side' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[#232332] bg-[#0A0A0F]">
+                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-hairline bg-canvas">
                     <img src={beforePhoto.dataUrl} alt={beforePhoto.dateKey} className="h-full w-full object-cover" />
-                    <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-[#F4F4F6]">
+                    <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-white">
                       {beforePhoto.dateKey}
                     </span>
                   </div>
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[#232332] bg-[#0A0A0F]">
+                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-hairline bg-canvas">
                     <img src={afterPhoto.dataUrl} alt={afterPhoto.dateKey} className="h-full w-full object-cover" />
-                    <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-[#00E5A0]">
+                    <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] text-emerald-accent">
                       {afterPhoto.dateKey}
                     </span>
                   </div>
@@ -395,7 +395,7 @@ export const TransformView: React.FC<Props> = ({
 
               {/* Delta Strip */}
               {beforePhoto && afterPhoto && (
-                <div className="grid grid-cols-5 gap-1.5 sm:gap-2 border-t border-[#232332] pt-4 text-center">
+                <div className="grid grid-cols-5 gap-1.5 sm:gap-2 border-t border-hairline pt-4 text-center">
                   {([
                     { key: 'bicep', label: 'Bicep' },
                     { key: 'chest', label: 'Chest' },
@@ -406,14 +406,14 @@ export const TransformView: React.FC<Props> = ({
                     const delta = metricDelta(m.key);
                     return (
                       <div key={m.key} className="min-w-0">
-                        <p className="text-[10px] sm:text-[11px] text-[#8E8EA0]">{m.label}</p>
-                        <p className="mt-0.5 font-mono text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F6]">
+                        <p className="text-[10px] sm:text-[11px] text-ink-muted">{m.label}</p>
+                        <p className="mt-0.5 font-mono text-xs sm:text-sm font-semibold tabular-nums text-ink">
                           {afterPhoto.metrics[m.key]}
                         </p>
                         {delta !== null && (
                           <p
                             className={`font-mono text-[11px] tabular-nums ${
-                              delta === 0 ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                              delta === 0 ? 'text-ink-muted' : 'text-emerald-accent'
                             }`}
                           >
                             {delta > 0 ? `+${delta}` : delta}
@@ -431,26 +431,26 @@ export const TransformView: React.FC<Props> = ({
 
       {/* Body Metrics Progression Chart + Milestone Gallery */}
       {metricChartData.length >= 2 && (
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
-          <h3 className="text-base font-semibold text-[#F4F4F6]">Body measurement trend ({settings.bodyUnit})</h3>
+        <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6">
+          <h3 className="text-base font-semibold text-ink">Body measurement trend ({settings.bodyUnit})</h3>
           <div className="mt-4 h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={metricChartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                <XAxis dataKey="date" stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#8E8EA0" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis dataKey="date" stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="var(--ic-ink-muted)" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#14141C',
+                    backgroundColor: 'var(--ic-surface)',
                     borderColor: '#232332',
                     borderRadius: '12px',
                     fontSize: '12px',
-                    color: '#F4F4F6',
+                    color: 'var(--ic-ink)',
                   }}
                 />
-                <Line type="monotone" dataKey="chest" name="Chest" stroke="#00E5A0" strokeWidth={2} />
-                <Line type="monotone" dataKey="waist" name="Waist" stroke="#F4F4F6" strokeWidth={2} />
-                <Line type="monotone" dataKey="tummy" name="Tummy" stroke="#F59E0B" strokeWidth={1.75} />
-                <Line type="monotone" dataKey="thighs" name="Thighs" stroke="#8E8EA0" strokeWidth={1.75} />
+                <Line type="monotone" dataKey="chest" name="Chest" stroke="var(--ic-emerald)" strokeWidth={2} />
+                <Line type="monotone" dataKey="waist" name="Waist" stroke="var(--ic-ink)" strokeWidth={2} />
+                <Line type="monotone" dataKey="tummy" name="Tummy" stroke="var(--ic-amber)" strokeWidth={1.75} />
+                <Line type="monotone" dataKey="thighs" name="Thighs" stroke="var(--ic-ink-muted)" strokeWidth={1.75} />
                 <Line type="monotone" dataKey="bicep" name="Bicep" stroke="#38BDF8" strokeWidth={1.75} />
               </LineChart>
             </ResponsiveContainer>
@@ -459,17 +459,17 @@ export const TransformView: React.FC<Props> = ({
       )}
 
       {photos.length > 0 && (
-        <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
+        <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-base font-semibold text-[#F4F4F6]">Saved frames ({filteredPhotos.length})</h3>
-            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+            <h3 className="text-base font-semibold text-ink">Saved frames ({filteredPhotos.length})</h3>
+            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-hairline bg-canvas p-1">
               {(['All', ...MILESTONES] as const).map((tag) => (
                 <button
                   key={tag}
                   type="button"
                   onClick={() => setMilestoneFilter(tag)}
                   className={`min-h-[34px] rounded-lg px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                    milestoneFilter === tag ? 'bg-[#1B1B26] text-[#F4F4F6]' : 'text-[#8E8EA0]'
+                    milestoneFilter === tag ? 'bg-surface-raised text-ink' : 'text-ink-muted'
                   }`}
                 >
                   {tag}
@@ -480,24 +480,24 @@ export const TransformView: React.FC<Props> = ({
 
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {filteredPhotos.map((p) => (
-              <article key={p.id} className="overflow-hidden rounded-2xl border border-[#232332] bg-[#0A0A0F]">
+              <article key={p.id} className="overflow-hidden rounded-2xl border border-hairline bg-canvas">
                 <img src={p.dataUrl} alt={`${p.milestone} ${p.dateKey}`} className="aspect-[3/4] w-full object-cover" />
                 <div className="p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-semibold tabular-nums text-[#F4F4F6]">{p.dateKey}</p>
-                      <p className="text-[11px] leading-snug text-[#8E8EA0]">{p.milestone} · {p.pose}</p>
+                      <p className="font-mono text-xs font-semibold tabular-nums text-ink">{p.dateKey}</p>
+                      <p className="text-[11px] leading-snug text-ink-muted">{p.milestone} · {p.pose}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => onDeletePhoto(p.id)}
                       aria-label={`Delete ${p.dateKey} frame`}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8E8EA0] hover:text-[#F59E0B] cursor-pointer"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-amber-accent cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <p className="mt-2 font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                  <p className="mt-2 font-mono text-[11px] tabular-nums text-ink-muted">
                     B{p.metrics.bicep} · C{p.metrics.chest} · W{p.metrics.waist} · T{p.metrics.tummy} · Th{p.metrics.thighs}
                   </p>
                 </div>

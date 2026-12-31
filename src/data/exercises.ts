@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   stepTarget: 10000,
   restAlertEnabled: true,
   auditAlertEnabled: true,
+  theme: 'dark',
 };
 
 export const STARTER_ROUTINES: RoutineTemplate[] = [
