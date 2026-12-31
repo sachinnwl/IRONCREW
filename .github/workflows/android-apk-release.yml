@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.2.2)'
+        description: 'Release version (e.g. 1.3.0)'
         required: false
-        default: '1.2.2'
+        default: '1.3.0'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Realistic rounded warm-up and cool-down weights, Replace existing option when saving routines, and directly editable Sets, Reps & Target weights.'
+        default: '520+ Indian/Nashik/QSR foods, 420+ exercises, swipeable Routine Deck, native Poster Preview & Save/Share, auto-silencing +1 hr retry streak alerts, and flagship Crew Hub with IronRank & Rivalry crowns.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.2.2}"
+          RAW_VER="${RAW_VER:-1.3.0}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.2.2}"
+          RAW_VER="${RAW_VER:-1.3.0}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-2}; PATCH=${PATCH:-2}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-3}; PATCH=${PATCH:-0}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Realistic rounded warm-up and cool-down weights, Replace existing option when saving routines, and directly editable Sets, Reps & Target weights."
+            NOTES="520+ Indian/Nashik/QSR foods, 420+ exercises, swipeable Routine Deck, native Poster Preview & Save/Share, auto-silencing +1 hr retry streak alerts, and flagship Crew Hub with IronRank & Rivalry crowns."
           fi
           {
             echo "version=$RAW_VER"

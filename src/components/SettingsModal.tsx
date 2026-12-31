@@ -23,6 +23,7 @@ import {
   getNotificationPermissionStatus,
   isNativePlatform,
   requestNotificationPermission,
+  sendTestStreakAlert,
   type RemoteVersionInfo,
 } from '../lib/nativeBridge';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -41,6 +42,8 @@ interface Props {
   onImportBackup: (file: File) => Promise<void>;
   onReplayGuide?: () => void;
   onUpdateFound?: (info: RemoteVersionInfo) => void;
+  missingAlertLabels?: string[];
+  onNotify?: (text: string, tone?: 'success' | 'info' | 'warn') => void;
 }
 
 export const SettingsModal: React.FC<Props> = ({
@@ -57,12 +60,15 @@ export const SettingsModal: React.FC<Props> = ({
   onImportBackup,
   onReplayGuide,
   onUpdateFound,
+  missingAlertLabels,
+  onNotify,
 }) => {
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [includePhotos, setIncludePhotos] = useState(false);
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'web'>('web');
+  const [testingAlert, setTestingAlert] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [showChangelog, setShowChangelog] = useState(false);
@@ -466,22 +472,77 @@ export const SettingsModal: React.FC<Props> = ({
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setDraft({ ...draft, auditAlertEnabled: draft.auditAlertEnabled === false ? true : false })
-                }
-                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
-              >
-                <span className="text-sm text-[#F4F4F6]">Evening streak audit (skips Sunday)</span>
-                <span
-                  className={`font-mono text-xs font-medium ${
-                    draft.auditAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
-                  }`}
+              <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({ ...draft, auditAlertEnabled: draft.auditAlertEnabled === false ? true : false })
+                  }
+                  className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left cursor-pointer"
                 >
-                  {draft.auditAlertEnabled === false ? 'Off' : `${draft.auditHour}:00`}
-                </span>
-              </button>
+                  <div className="min-w-0">
+                    <span className="block text-sm font-medium text-[#F4F4F6]">Evening streak audit</span>
+                    <span className="block text-[11px] text-[#8E8EA0]">
+                      Auto-offs once Water, Food &amp; Workout are done · +1 hr retry · skips Sunday
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-medium shrink-0 ${
+                      draft.auditAlertEnabled === false ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'
+                    }`}
+                  >
+                    {draft.auditAlertEnabled === false
+                      ? 'Off'
+                      : `${draft.auditHour}:00 + ${Math.min(23, draft.auditHour + 1)}:00`}
+                  </span>
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#232332] pt-2.5">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="audit-hour-select" className="text-xs text-[#8E8EA0]">
+                      Hour
+                    </label>
+                    <select
+                      id="audit-hour-select"
+                      value={Math.min(22, Math.max(12, draft.auditHour))}
+                      onChange={(e) => setDraft({ ...draft, auditHour: Number(e.target.value) })}
+                      className="min-h-[34px] rounded-lg border border-[#232332] bg-[#14141C] px-2.5 font-mono text-xs text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    >
+                      {[17, 18, 19, 20, 21, 22].map((hr) => (
+                        <option key={hr} value={hr}>
+                          {hr}:00
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={testingAlert}
+                    onClick={async () => {
+                      setTestingAlert(true);
+                      try {
+                        const result = await sendTestStreakAlert(missingAlertLabels);
+                        if (result === 'scheduled') {
+                          setNotifPerm('granted');
+                          onNotify?.('Test alert fires in 2 seconds', 'success');
+                        } else if (result === 'denied') {
+                          setNotifPerm('denied');
+                          onNotify?.('Enable Android notifications permission first', 'warn');
+                        } else {
+                          onNotify?.('Test alerts run inside the installed Android APK', 'info');
+                        }
+                      } finally {
+                        setTestingAlert(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                    <span>{testingAlert ? 'Sending...' : 'Send test alert'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

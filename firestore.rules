@@ -171,7 +171,7 @@ service cloud.firestore {
         data.keys().hasOnly(['authorId', 'targetId', 'kind', 'createdAt']) &&
         data.authorId == request.auth.uid &&
         data.targetId is string && isValidId(data.targetId) &&
-        data.kind in ['fistbump', 'fire'] &&
+        data.kind in ['fistbump', 'fire', 'hype', 'nudge'] &&
         data.createdAt is timestamp;
     }
 

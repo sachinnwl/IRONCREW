@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { MuscleGroup, RoutineExerciseSpec, RoutineTemplate } from '../types';
 import { EXERCISE_CATALOG } from '../data/exercises';
+import { matchesMultiWordQuery } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
 
 interface Props {
@@ -62,17 +63,18 @@ export const RoutineEditorModal: React.FC<Props> = ({
   }, [open, routine]);
 
   const filteredCatalog = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return EXERCISE_CATALOG.filter((item) => {
       if (muscleFilter !== 'All' && item.muscleGroup !== muscleFilter) return false;
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.muscleGroup.toLowerCase().includes(q) ||
-        item.equipment.toLowerCase().includes(q) ||
-        (item.aliases ?? []).some((a) => a.toLowerCase().includes(q))
+      if (!searchQuery.trim()) return true;
+      return matchesMultiWordQuery(
+        searchQuery,
+        item.name,
+        item.muscleGroup,
+        item.equipment,
+        ...(item.aliases ?? []),
+        ...(item.secondaryMuscles ?? []),
       );
-    }).slice(0, 140);
+    }).slice(0, 250);
   }, [muscleFilter, searchQuery]);
 
   if (!open || !routine) return null;
@@ -258,7 +260,7 @@ export const RoutineEditorModal: React.FC<Props> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search 350+ lifts (e.g. single arm tricep pushdown)"
+                    placeholder={`Search ${EXERCISE_CATALOG.length}+ lifts (e.g. cable fly, neck curl, deadlift)`}
                     className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#14141C] pl-9 pr-3 text-sm text-[#F4F4F6] placeholder:text-[#636375] focus:border-[#00E5A0] focus:outline-none"
                   />
                 </div>

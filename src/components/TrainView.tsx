@@ -49,6 +49,7 @@ import {
   getPreviousSessionMap,
   getSmartRestSeconds,
   isWithinTrainingWindow,
+  matchesMultiWordQuery,
   roundToGymWeight,
 } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
@@ -188,6 +189,18 @@ export const TrainView: React.FC<Props> = ({
   const settleTimerRef = useRef<number | null>(null);
   const programmaticScrollRef = useRef(false);
 
+  const [routineViewMode, setRoutineViewMode] = useState<'deck' | 'list'>(() => {
+    try {
+      return localStorage.getItem('ironcrew_routine_view_mode') === 'list' ? 'list' : 'deck';
+    } catch {
+      return 'deck';
+    }
+  });
+  const [routineIndex, setRoutineIndex] = useState(0);
+  const routineDeckScrollRef = useRef<HTMLDivElement | null>(null);
+  const routineRailScrollRef = useRef<HTMLDivElement | null>(null);
+  const routineProgrammaticRef = useRef(false);
+
   const setAndPersistViewMode = (mode: 'deck' | 'list') => {
     setViewMode(mode);
     try {
@@ -196,6 +209,69 @@ export const TrainView: React.FC<Props> = ({
       // ignore storage quota
     }
   };
+
+  const setAndPersistRoutineViewMode = (mode: 'deck' | 'list') => {
+    setRoutineViewMode(mode);
+    try {
+      localStorage.setItem('ironcrew_routine_view_mode', mode);
+    } catch {
+      // ignore storage quota
+    }
+  };
+
+  const scrollRoutineDeckToIndex = useCallback((idx: number, smooth = true) => {
+    const container = routineDeckScrollRef.current;
+    if (!container) return;
+    const child = container.children[idx] as HTMLElement | undefined;
+    if (!child) return;
+    routineProgrammaticRef.current = true;
+    const left = Math.max(0, child.offsetLeft - container.offsetLeft - (container.clientWidth - child.clientWidth) / 2);
+    container.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+    window.setTimeout(() => {
+      routineProgrammaticRef.current = false;
+    }, smooth ? 420 : 60);
+  }, []);
+
+  const jumpToRoutine = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(routines.length - 1, idx));
+      setRoutineIndex(clamped);
+      scrollRoutineDeckToIndex(clamped, true);
+      const rail = routineRailScrollRef.current;
+      const pill = rail?.children[clamped] as HTMLElement | undefined;
+      if (pill && typeof pill.scrollIntoView === 'function') {
+        pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    },
+    [routines.length, scrollRoutineDeckToIndex],
+  );
+
+  const handleRoutineDeckScroll = useCallback(() => {
+    if (routineProgrammaticRef.current) return;
+    const container = routineDeckScrollRef.current;
+    if (!container) return;
+    const center = container.scrollLeft + container.clientWidth / 2;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < container.children.length; i += 1) {
+      const child = container.children[i] as HTMLElement;
+      const childCenter = child.offsetLeft - container.offsetLeft + child.clientWidth / 2;
+      const dist = Math.abs(childCenter - center);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    setRoutineIndex((prev) => (prev === bestIdx ? prev : bestIdx));
+  }, []);
+
+  useEffect(() => {
+    if (routines.length === 0) {
+      setRoutineIndex(0);
+    } else if (routineIndex >= routines.length) {
+      setRoutineIndex(routines.length - 1);
+    }
+  }, [routines.length, routineIndex]);
 
   const cancelAutoAdvance = useCallback(() => {
     if (advanceTimerRef.current !== null) {
@@ -383,7 +459,6 @@ export const TrainView: React.FC<Props> = ({
   }, [swapExercise, fullCatalog]);
 
   const filteredCatalog = useMemo(() => {
-    const q = exerciseSearch.trim().toLowerCase();
     return fullCatalog
       .filter((e) => {
         if (muscleFilter !== 'All' && e.muscleGroup !== muscleFilter) return false;
@@ -395,16 +470,17 @@ export const TrainView: React.FC<Props> = ({
             return false;
           }
         }
-        if (!q) return true;
-        return (
-          e.name.toLowerCase().includes(q) ||
-          e.muscleGroup.toLowerCase().includes(q) ||
-          e.equipment.toLowerCase().includes(q) ||
-          (e.aliases ?? []).some((a) => a.toLowerCase().includes(q)) ||
-          (e.secondaryMuscles ?? []).some((m) => m.toLowerCase().includes(q))
+        if (!exerciseSearch.trim()) return true;
+        return matchesMultiWordQuery(
+          exerciseSearch,
+          e.name,
+          e.muscleGroup,
+          e.equipment,
+          ...(e.aliases ?? []),
+          ...(e.secondaryMuscles ?? []),
         );
       })
-      .slice(0, 140);
+      .slice(0, 250);
   }, [fullCatalog, exerciseSearch, muscleFilter, equipFilter]);
 
   const updateSet = (
@@ -1377,81 +1453,288 @@ export const TrainView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {routines.map((rt) => (
-              <article
-                key={rt.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2 text-xs text-[#8E8EA0]">
-                    <span className="min-w-0 leading-snug">{rt.focus}</span>
-                    <span className="font-mono tabular-nums shrink-0">{rt.cloneCount} clones</span>
+          {/* Routine Deck / List Toolbar */}
+          {routines.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 flex items-center gap-2 text-xs text-[#8E8EA0]">
+                <span className="font-mono font-semibold tabular-nums text-[#F4F4F6]">
+                  {routines.length} {routines.length === 1 ? 'routine' : 'routines'}
+                </span>
+                {routineViewMode === 'deck' && routines.length > 1 && (
+                  <span className="hidden sm:inline">· Swipe or tap jump rail to switch</span>
+                )}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-[#232332] bg-[#14141C] p-1">
+                <button
+                  type="button"
+                  onClick={() => setAndPersistRoutineViewMode('deck')}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium cursor-pointer ${
+                    routineViewMode === 'deck' ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Deck</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAndPersistRoutineViewMode('list')}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium cursor-pointer ${
+                    routineViewMode === 'list' ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                  }`}
+                >
+                  <LayoutList className="h-3.5 w-3.5" />
+                  <span>List</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {routineViewMode === 'deck' && routines.length > 0 ? (() => {
+            const safeIdx = Math.min(routineIndex, routines.length - 1);
+            return (
+              <div className="space-y-3.5">
+                {/* Jump Rail */}
+                <div className="flex items-center gap-2">
+                  <div
+                    ref={routineRailScrollRef}
+                    className="flex flex-1 gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+                  >
+                    {routines.map((rt, idx) => {
+                      const active = idx === safeIdx;
+                      return (
+                        <button
+                          key={rt.id}
+                          type="button"
+                          onClick={() => jumpToRoutine(idx)}
+                          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
+                              : 'border-[#232332] bg-[#14141C] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                          }`}
+                        >
+                          <span className="font-mono text-[10px] opacity-80">{String(idx + 1).padStart(2, '0')}</span>
+                          <span>{rt.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <h3 className="mt-1.5 text-lg font-semibold leading-snug text-[#F4F4F6]">{rt.name}</h3>
-                  <ul className="mt-4 divide-y divide-[#232332] border-t border-[#232332]">
-                    {rt.exercises.map((ex, i) => (
-                      <li key={`${rt.id}-${i}`} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
-                        <span className="min-w-0 leading-snug text-[#F4F4F6]">{ex.name}</span>
-                        <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
-                          {ex.workingCount}×{ex.defaultReps}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="hidden sm:flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={safeIdx === 0}
+                      onClick={() => jumpToRoutine(safeIdx - 1)}
+                      aria-label="Previous routine"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safeIdx >= routines.length - 1}
+                      onClick={() => jumpToRoutine(safeIdx + 1)}
+                      aria-label="Next routine"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#232332] bg-[#14141C] text-[#F4F4F6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="mt-5 flex items-center gap-2 pt-3 border-t border-[#232332]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      cancelAutoAdvance();
-                      setActiveIndex(0);
-                      onStartRoutine(rt);
-                      setSubTab('session');
-                    }}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                {/* Horizontal Scroll-Snap Card Deck */}
+                <div className="relative">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-10 -top-2 h-24 rounded-full bg-[#00E5A0]/[0.05] blur-3xl"
+                  />
+                  <div
+                    ref={routineDeckScrollRef}
+                    onScroll={handleRoutineDeckScroll}
+                    className="relative flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
                   >
-                    <Play className="h-4 w-4 fill-current" />
-                    <span>Load</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyRoutineCode(rt)}
-                    aria-label={`Share ${rt.name}`}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#232332] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Share</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setEditingRoutine(rt);
-                    }}
-                    aria-label={`Edit ${rt.name}`}
-                    title="Edit routine"
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#C4C4D2] hover:border-[#00E5A0]/50 hover:text-[#00E5A0] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setDeleteRoutineTarget(rt);
-                    }}
-                    aria-label={`Delete ${rt.name}`}
-                    title="Delete routine"
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#8E8EA0] hover:border-[#F43F5E]/50 hover:text-[#FB7185] hover:bg-[#F43F5E]/10 shrink-0 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    {routines.map((rt, idx) => (
+                      <article
+                        key={rt.id}
+                        className={`snap-center shrink-0 flex flex-col justify-between rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 transition-opacity duration-200 ${
+                          routines.length === 1
+                            ? 'w-full'
+                            : 'w-[91%] sm:w-[74%] lg:w-[58%] xl:w-[46%]'
+                        } ${idx === safeIdx ? 'opacity-100' : 'opacity-80'}`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2 text-xs text-[#8E8EA0]">
+                            <span className="min-w-0 leading-snug">{rt.focus}</span>
+                            <span className="font-mono tabular-nums shrink-0">{rt.exercises.length} lifts</span>
+                          </div>
+                          <h3 className="mt-1.5 text-xl font-bold tracking-tight leading-snug text-[#F4F4F6]">
+                            {rt.name}
+                          </h3>
+                          <ul className="mt-4 divide-y divide-[#232332] border-t border-[#232332]">
+                            {rt.exercises.map((ex, i) => (
+                              <li key={`${rt.id}-${i}`} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
+                                <span className="min-w-0 leading-snug text-[#F4F4F6]">{ex.name}</span>
+                                <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
+                                  {ex.workingCount}×{ex.defaultReps}
+                                  {ex.defaultWeight > 0 ? ` · ${ex.defaultWeight} ${settings.weightUnit}` : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="mt-5 flex items-center gap-2 pt-3 border-t border-[#232332]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cancelAutoAdvance();
+                              setActiveIndex(0);
+                              onStartRoutine(rt);
+                              setSubTab('session');
+                            }}
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                          >
+                            <Play className="h-4 w-4 fill-current" />
+                            <span>Load</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyRoutineCode(rt)}
+                            aria-label={`Share ${rt.name}`}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#232332] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Share</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setEditingRoutine(rt);
+                            }}
+                            aria-label={`Edit ${rt.name}`}
+                            title="Edit routine"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#C4C4D2] hover:border-[#00E5A0]/50 hover:text-[#00E5A0] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setDeleteRoutineTarget(rt);
+                            }}
+                            aria-label={`Delete ${rt.name}`}
+                            title="Delete routine"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#8E8EA0] hover:border-[#F43F5E]/50 hover:text-[#FB7185] hover:bg-[#F43F5E]/10 shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 </div>
-              </article>
-            ))}
-          </div>
+
+                {/* Dot Counter & Hint */}
+                {routines.length > 1 && (
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-1.5">
+                      {routines.map((rt, idx) => (
+                        <button
+                          key={`dot-${rt.id}`}
+                          type="button"
+                          onClick={() => jumpToRoutine(idx)}
+                          aria-label={`Go to ${rt.name}`}
+                          className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                            idx === safeIdx ? 'w-5 bg-[#00E5A0]' : 'w-1.5 bg-[#2A2A3B] hover:bg-[#8E8EA0]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#8E8EA0]">
+                      {safeIdx + 1} / {routines.length}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })() : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {routines.map((rt) => (
+                <article
+                  key={rt.id}
+                  className="flex flex-col justify-between rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 text-xs text-[#8E8EA0]">
+                      <span className="min-w-0 leading-snug">{rt.focus}</span>
+                      <span className="font-mono tabular-nums shrink-0">{rt.cloneCount} clones</span>
+                    </div>
+                    <h3 className="mt-1.5 text-lg font-semibold leading-snug text-[#F4F4F6]">{rt.name}</h3>
+                    <ul className="mt-4 divide-y divide-[#232332] border-t border-[#232332]">
+                      {rt.exercises.map((ex, i) => (
+                        <li key={`${rt.id}-${i}`} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
+                          <span className="min-w-0 leading-snug text-[#F4F4F6]">{ex.name}</span>
+                          <span className="font-mono text-xs tabular-nums text-[#8E8EA0] shrink-0">
+                            {ex.workingCount}×{ex.defaultReps}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-5 flex items-center gap-2 pt-3 border-t border-[#232332]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        cancelAutoAdvance();
+                        setActiveIndex(0);
+                        onStartRoutine(rt);
+                        setSubTab('session');
+                      }}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00E5A0] px-3.5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>Load</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyRoutineCode(rt)}
+                      aria-label={`Share ${rt.name}`}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#232332] px-3 text-xs font-medium text-[#F4F4F6] hover:bg-[#1B1B26] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Share</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        setEditingRoutine(rt);
+                      }}
+                      aria-label={`Edit ${rt.name}`}
+                      title="Edit routine"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#C4C4D2] hover:border-[#00E5A0]/50 hover:text-[#00E5A0] hover:bg-[#1B1B26] shrink-0 cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        setDeleteRoutineTarget(rt);
+                      }}
+                      aria-label={`Delete ${rt.name}`}
+                      title="Delete routine"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#232332] text-[#8E8EA0] hover:border-[#F43F5E]/50 hover:text-[#FB7185] hover:bg-[#F43F5E]/10 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

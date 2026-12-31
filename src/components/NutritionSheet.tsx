@@ -26,7 +26,7 @@ import type {
   UserSettings,
 } from '../types';
 import { DEFAULT_SUPPLEMENTS, FOOD_CATEGORIES, FOOD_DATABASE } from '../data/foods';
-import { computeCreatineStreak } from '../lib/analytics';
+import { computeCreatineStreak, matchesMultiWordQuery } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
 
 export type NutritionSheetTab = 'food' | 'supplements' | 'water';
@@ -115,6 +115,7 @@ export const NutritionSheet: React.FC<Props> = ({
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<'All' | 'Favorites' | 'Recent' | FoodCategory>('All');
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [visibleCount, setVisibleCount] = useState<number>(60);
   const [showCustomFood, setShowCustomFood] = useState(false);
   const [showComboSave, setShowComboSave] = useState(false);
   const [comboName, setComboName] = useState('');
@@ -161,32 +162,40 @@ export const NutritionSheet: React.FC<Props> = ({
     return list;
   }, [allDays]);
 
-  const filteredFoods = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  React.useEffect(() => {
+    setVisibleCount(search.trim() ? 120 : 60);
+  }, [search, catFilter]);
+
+  const matchingFoods = useMemo(() => {
     const favSet = new Set(favoriteFoodIds);
     const recSet = new Set(recentFoodIds);
 
-    return allFoods
-      .filter((item) => {
-        if (catFilter === 'Favorites' && !favSet.has(item.id)) return false;
-        if (catFilter === 'Recent' && !recSet.has(item.id)) return false;
-        if (
-          catFilter !== 'All' &&
-          catFilter !== 'Favorites' &&
-          catFilter !== 'Recent' &&
-          item.category !== catFilter
-        ) {
-          return false;
-        }
-        if (!q) return true;
-        return (
-          item.name.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          (item.aliases ?? []).some((a) => a.toLowerCase().includes(q))
-        );
-      })
-      .slice(0, q ? 60 : 40);
+    return allFoods.filter((item) => {
+      if (catFilter === 'Favorites' && !favSet.has(item.id)) return false;
+      if (catFilter === 'Recent' && !recSet.has(item.id)) return false;
+      if (
+        catFilter !== 'All' &&
+        catFilter !== 'Favorites' &&
+        catFilter !== 'Recent' &&
+        item.category !== catFilter
+      ) {
+        return false;
+      }
+      if (!search.trim()) return true;
+      return matchesMultiWordQuery(
+        search,
+        item.name,
+        item.category,
+        item.servingLabel,
+        ...(item.aliases ?? []),
+      );
+    });
   }, [allFoods, search, catFilter, favoriteFoodIds, recentFoodIds]);
+
+  const filteredFoods = useMemo(
+    () => matchingFoods.slice(0, visibleCount),
+    [matchingFoods, visibleCount],
+  );
 
   const totals = useMemo(() => {
     let calories = 0;
@@ -705,7 +714,7 @@ export const NutritionSheet: React.FC<Props> = ({
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      placeholder={`Search ${allFoods.length}+ Indian dishes, tea, packaged...`}
+                      placeholder={`Search ${allFoods.length}+ foods (McD, Domino's, vada pav, misal...)`}
                       className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] pl-9 pr-3 text-sm text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
                     />
                   </div>
@@ -742,11 +751,26 @@ export const NutritionSheet: React.FC<Props> = ({
                   ))}
                 </div>
 
+                <div className="flex items-center justify-between px-1 text-[11px] font-mono tabular-nums text-[#8E8EA0]">
+                  <span>
+                    Showing {filteredFoods.length} of {matchingFoods.length} {catFilter === 'All' ? 'foods' : `${catFilter.toLowerCase()} items`}
+                  </span>
+                  {search.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="text-[#00E5A0] hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
                 {/* Dense obsidian rows — zero food emojis */}
                 <div className="divide-y divide-[#232332] rounded-xl border border-[#232332] bg-[#0A0A0F]/60">
                   {filteredFoods.length === 0 ? (
                     <p className="p-5 text-center text-xs text-[#8E8EA0]">
-                      No matching foods found. Try &quot;roti&quot;, &quot;dosa&quot;, &quot;chai&quot;, or add a custom dish.
+                      No matching foods found. Try &quot;vada pav&quot;, &quot;misal&quot;, &quot;domino&quot;, &quot;mcspicy&quot;, or add a custom dish.
                     </p>
                   ) : (
                     filteredFoods.map((item) => {
@@ -793,6 +817,16 @@ export const NutritionSheet: React.FC<Props> = ({
                     })
                   )}
                 </div>
+
+                {matchingFoods.length > filteredFoods.length && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 80)}
+                    className="min-h-[42px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] text-xs font-semibold text-[#00E5A0] hover:border-[#00E5A0]/50 hover:bg-[#1B1B26] cursor-pointer"
+                  >
+                    Show more ({matchingFoods.length - filteredFoods.length} left)
+                  </button>
+                )}
               </div>
             </>
           )}

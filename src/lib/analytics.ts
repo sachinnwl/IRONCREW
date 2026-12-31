@@ -1,8 +1,14 @@
 import type {
+  BiometricDayRecord,
+  CrewChallengeSummary,
+  CrewMemberSummary,
   DailyLogRecord,
   ExerciseCatalogItem,
+  IronRankSummary,
+  IronRankTierName,
   MuscleGroup,
   NutritionDayState,
+  ReactionRecord,
   SessionExercise,
   TransformationPhoto,
   UserSettings,
@@ -338,10 +344,8 @@ export function formatRestClock(totalSec: number): string {
 }
 
 export function formatShortVolume(vol: number, unit: 'kg' | 'lb' = 'kg'): string {
-  if (vol >= 1000) {
-    return `${(vol / 1000).toFixed(1)}k ${unit}`;
-  }
-  return `${Math.round(vol)} ${unit}`;
+  const rounded = Math.max(0, Math.round(Number.isFinite(vol) ? vol : 0));
+  return `${rounded.toLocaleString('en-US')} ${unit}`;
 }
 
 export function filterExpiredPosters(logs: DailyLogRecord[], nowMs: number = Date.now()): DailyLogRecord[] {
@@ -777,3 +781,168 @@ export function computeCreatineStreak(
   return { streak, last7 };
 }
 
+/**
+ * Case-insensitive multi-word token matching across arbitrary searchable strings.
+ * Ensures queries like "vada pav", "mcspicy paneer", or "tarri misal" match regardless of word order.
+ */
+export function matchesMultiWordQuery(
+  query: string,
+  ...fields: (string | undefined)[]
+): boolean {
+  const cleaned = query.trim().toLowerCase();
+  if (!cleaned) return true;
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  const haystack = fields.filter(Boolean).join(' ').toLowerCase();
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
+const IRON_RANK_TIERS: { name: IronRankTierName; minXp: number }[] = [
+  { name: 'Bronze', minXp: 0 },
+  { name: 'Silver', minXp: 400 },
+  { name: 'Gold', minXp: 1100 },
+  { name: 'Obsidian', minXp: 2400 },
+  { name: 'Apex', minXp: 4500 },
+];
+
+/**
+ * Computes transparent IronRank XP, Tier progression, and earned 6-day Cycle Streak Shields
+ * strictly from real logged workouts, PRs, completed daily cycles, wearable syncs, and crew cheers.
+ */
+export function computeIronRank(
+  myWorkouts: WorkoutRecord[],
+  myDailyLogs: DailyLogRecord[],
+  myBiometricsMap: Record<string, BiometricDayRecord>,
+  myReactionsGiven: ReactionRecord[],
+  currentStreak: number,
+): IronRankSummary {
+  const workoutXp = myWorkouts.length * 60;
+  const totalPrs = myWorkouts.reduce((acc, w) => acc + Math.max(0, w.prCount || 0), 0);
+  const prXp = totalPrs * 45;
+  const perfectDays = myDailyLogs.filter(
+    (d) => d.waterDone && d.foodDone && d.workoutDone,
+  ).length;
+  const perfectDayXp = perfectDays * 50;
+  const syncCount = Object.values(myBiometricsMap).filter(
+    (b) => b.steps > 0 || b.sleepMinutes > 0 || b.restingHr !== null,
+  ).length;
+  const syncXp = Math.min(syncCount, 365) * 15;
+  const crewSupportXp = Math.min(myReactionsGiven.length, 200) * 10;
+
+  const xp = workoutXp + prXp + perfectDayXp + syncXp + crewSupportXp;
+
+  let currentIdx = 0;
+  for (let i = IRON_RANK_TIERS.length - 1; i >= 0; i -= 1) {
+    if (xp >= IRON_RANK_TIERS[i].minXp) {
+      currentIdx = i;
+      break;
+    }
+  }
+  const currentTier = IRON_RANK_TIERS[currentIdx];
+  const next = IRON_RANK_TIERS[currentIdx + 1] ?? null;
+  const span = next ? next.minXp - currentTier.minXp : 1;
+  const progressPct = next
+    ? Math.max(0, Math.min(100, Math.round(((xp - currentTier.minXp) / span) * 100)))
+    : 100;
+
+  const shieldsEarned = Math.floor(Math.max(0, currentStreak) / 6);
+  const cycleProgressDays = Math.max(0, currentStreak) % 6;
+
+  return {
+    xp,
+    tier: currentTier.name,
+    nextTier: next?.name ?? null,
+    tierFloorXp: currentTier.minXp,
+    nextTierXp: next?.minXp ?? currentTier.minXp,
+    progressPct,
+    shieldsEarned,
+    cycleProgressDays,
+    xpBreakdown: {
+      workouts: workoutXp,
+      prs: prXp,
+      perfectDays: perfectDayXp,
+      syncs: syncXp,
+      crewSupport: crewSupportXp,
+    },
+  };
+}
+
+/**
+ * Generates contextual, human daily coaching copy based on clock hour and remaining targets.
+ */
+export function getDailyMomentumCopy(
+  waterDone: boolean,
+  foodDone: boolean,
+  workoutDone: boolean,
+  streakDays: number,
+  waterLeftMl: number,
+  missingMealLabels: string[],
+): string {
+  const hr = new Date().getHours();
+  if (waterDone && foodDone && workoutDone) {
+    return streakDays > 0
+      ? `All 3 rings locked · Day ${streakDays} protected & alerts silenced.`
+      : 'All 3 rings locked · Today’s poster is live in Crew Hub.';
+  }
+  const parts: string[] = [];
+  if (!workoutDone) parts.push('Workout');
+  if (!foodDone) {
+    parts.push(
+      missingMealLabels.length > 0 ? missingMealLabels.slice(0, 2).join(' & ') : 'Meals',
+    );
+  }
+  if (!waterDone) parts.push(`${Math.max(0, waterLeftMl).toLocaleString('en-US')} ml water`);
+
+  const prefix =
+    hr < 12 ? 'Strong morning start' : hr < 17 ? 'Afternoon check-in' : 'Evening push';
+  return `${prefix} · ${parts.join(' · ')} left to close today.`;
+}
+
+/**
+ * Computes the shared Weekly Crew Challenge scoreboard & podium crowns (current Mon–Sat window).
+ */
+export function computeCrewChallenge(
+  workouts: WorkoutRecord[],
+  dailyLogs: DailyLogRecord[],
+  leaderboard: CrewMemberSummary[],
+  memberCount: number,
+  unit: 'kg' | 'lb' = 'kg',
+): CrewChallengeSummary {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMon = (day + 6) % 7;
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - diffToMon);
+  const weekStartKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+
+  const weekWorkouts = workouts.filter((w) => w.dateKey >= weekStartKey);
+  const weekPerfectLogs = dailyLogs.filter(
+    (l) => l.dateKey >= weekStartKey && l.waterDone && l.foodDone && l.workoutDone,
+  );
+
+  const squad = Math.max(1, memberCount);
+  const sessionGoal = squad * 4;
+  const volumeGoal = unit === 'lb' ? squad * 28000 : squad * 12500;
+  const perfectDayGoal = squad * 4;
+
+  const totalSessions = weekWorkouts.length;
+  const totalVolume = Math.round(weekWorkouts.reduce((acc, w) => acc + w.totalVolume, 0));
+  const perfectDays = weekPerfectLogs.length;
+
+  const byVol = [...leaderboard].filter((m) => m.volume > 0).sort((a, b) => b.volume - a.volume);
+  const byPr = [...leaderboard].filter((m) => m.prCount > 0).sort((a, b) => b.prCount - a.prCount);
+  const byStreak = [...leaderboard].filter((m) => m.streak > 0).sort((a, b) => b.streak - a.streak);
+
+  return {
+    weekStartKey,
+    totalSessions,
+    sessionGoal,
+    totalVolume,
+    volumeGoal,
+    perfectDays,
+    perfectDayGoal,
+    volumeCrownUid: byVol[0]?.uid ?? null,
+    prCrownUid: byPr[0]?.uid ?? null,
+    streakCrownUid: byStreak[0]?.uid ?? null,
+  };
+}

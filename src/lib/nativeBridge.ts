@@ -6,16 +6,20 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 
 const REST_NOTIFICATION_ID = 1001;
 const AUDIT_NOTIFICATION_ID = 1002;
+const AUDIT_RETRY_NOTIFICATION_ID = 1003;
 const REST_CHANNEL_ID = 'ironcrew-rest-alerts';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit';
+const CREW_CHANNEL_ID = 'ironcrew-crew-alerts';
 
-export const APP_VERSION = '1.2.2';
-export const APP_VERSION_CODE = 10202;
+export const APP_VERSION = '1.3.0';
+export const APP_VERSION_CODE = 10300;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Realistic rounded warm-up ramps and cool-down weights (no more odd values like 9 kg or 18.5 kg, and 0 kg for bodyweight)',
-  'Save workout modal now supports both creating a new routine and replacing any existing routine',
-  'Directly editable numeric inputs for Sets, Reps, and Target weight inside the Routine Editor and smoother decimal weight typing during workouts',
-  'Fixed starter Incline Dumbbell Press weight (25 kg), seeded warm-ups, and smart defaults when adding warm-up, cool-down, or isolation sets',
+  '520+ foods: McDonald\'s, Domino\'s, Pizza Hut, KFC, Burger King, Subway, Starbucks India, Nashik & Maharashtrian home & street food, Punjabi, South Indian, and Indian packaged snacks',
+  '420+ unique exercises with multi-word search and expanded pagination so every lift and food is instantly reachable',
+  'Exact comma lifting volume everywhere (4,250 kg / 40,000 kg) and swipeable card deck inside the Routines tab',
+  'Full-screen Daily Summary Poster preview with native Android Save (Documents/IronCrew) & Share, plus top-of-Crew poster showcase',
+  'Smart auto-silencing streak audit alert (+1 hr retry, skips Sunday, cancels immediately once Water, Food & Workout are done) plus Test Alert button',
+  'Flagship Crew Hub with IronRank XP tiers, earned Streak Shields, Weekly Crew Challenge, Rivalry Podium crowns, Alert Bell, Hype cheers & Streak Nudges',
 ];
 
 export function isNativeAndroid(): boolean {
@@ -82,6 +86,15 @@ export async function initNativeShell(): Promise<void> {
         description: 'Gentle reminder to close your daily Water, Food, and Workout cycle',
         importance: 3,
         vibration: true,
+        sound: 'default',
+      });
+      await LocalNotifications.createChannel({
+        id: CREW_CHANNEL_ID,
+        name: 'Crew PRs & Nudges',
+        description: 'Live alerts when teammates hit PRs, unlock daily posters, or send streak nudges',
+        importance: 4,
+        vibration: true,
+        sound: 'default',
       });
     } catch {
       // ignore channel errors on older OS versions
@@ -151,42 +164,192 @@ export async function cancelRestNotification(): Promise<void> {
   }
 }
 
+function formatMissingAuditBody(missingLabels?: string[]): string {
+  const clean = (missingLabels ?? []).map((s) => s.trim()).filter(Boolean);
+  if (clean.length === 0) {
+    return 'Finish Water, Food, and Workout to keep your 6-day cycle alive.';
+  }
+  if (clean.length === 1) {
+    return `Still open today: ${clean[0]}. Log it before midnight to keep your streak alive.`;
+  }
+  const last = clean[clean.length - 1];
+  return `Still open today: ${clean.slice(0, -1).join(', ')} & ${last}. Close your rings to protect your streak.`;
+}
+
+function nextTrainingDayAt(hour: number, skipToday: boolean): Date {
+  const clamped = Math.min(22, Math.max(12, hour));
+  const target = new Date();
+  target.setHours(clamped, 0, 0, 0);
+  if (skipToday || target.getTime() <= Date.now() + 60_000) {
+    target.setDate(target.getDate() + 1);
+  }
+  // Skip Sunday rest day
+  if (target.getDay() === 0) {
+    target.setDate(target.getDate() + 1);
+  }
+  return target;
+}
+
 /**
- * Schedules the evening pre-sleep streak audit reminder for the next valid training day
- * (automatically skips Sundays).
+ * Schedules the evening pre-sleep streak audit reminder at `auditHour:00` plus a 1-hour
+ * follow-up retry at `(auditHour + 1):00`. Automatically skips Sundays and immediately
+ * cancels both alerts for today the moment Water, Food, and Workout are all completed.
  */
 export async function scheduleEveningAuditReminder(
   auditHour: number,
   enabled: boolean,
   allDoneToday: boolean,
+  missingLabels?: string[],
 ): Promise<void> {
   if (!isNativePlatform()) return;
   try {
-    await LocalNotifications.cancel({ notifications: [{ id: AUDIT_NOTIFICATION_ID }] });
+    await LocalNotifications.cancel({
+      notifications: [{ id: AUDIT_NOTIFICATION_ID }, { id: AUDIT_RETRY_NOTIFICATION_ID }],
+    });
     if (!enabled) return;
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') return;
 
-    const target = new Date();
-    target.setHours(Math.min(23, Math.max(12, auditHour)), 0, 0, 0);
+    const clampedHour = Math.min(22, Math.max(12, auditHour));
+    const retryHour = Math.min(23, clampedHour + 1);
+    const now = Date.now();
+    const isSundayToday = new Date().getDay() === 0;
 
-    // Move to tomorrow if past today's audit hour or already completed
-    if (target.getTime() <= Date.now() + 60_000 || allDoneToday) {
-      target.setDate(target.getDate() + 1);
-    }
-    // Skip Sunday rest day
-    if (target.getDay() === 0) {
-      target.setDate(target.getDate() + 1);
+    if (allDoneToday || isSundayToday) {
+      // Quiet for the rest of today — schedule clean reminder for the next training day
+      const tomorrowTarget = nextTrainingDayAt(clampedHour, true);
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: AUDIT_NOTIFICATION_ID,
+            title: 'Evening streak check',
+            body: 'Finish Water, Food, and Workout to keep your 6-day cycle alive.',
+            channelId: AUDIT_CHANNEL_ID,
+            sound: 'default',
+            schedule: { at: tomorrowTarget, allowWhileIdle: true },
+          },
+        ],
+      });
+      return;
     }
 
+    const bodyText = formatMissingAuditBody(missingLabels);
+    const primaryToday = new Date();
+    primaryToday.setHours(clampedHour, 0, 0, 0);
+    const retryToday = new Date();
+    retryToday.setHours(retryHour, 0, 0, 0);
+
+    const notifications: Array<{
+      id: number;
+      title: string;
+      body: string;
+      channelId: string;
+      sound: string;
+      schedule: { at: Date; allowWhileIdle: boolean };
+    }> = [];
+
+    if (primaryToday.getTime() > now + 60_000) {
+      notifications.push({
+        id: AUDIT_NOTIFICATION_ID,
+        title: 'Evening streak check',
+        body: bodyText,
+        channelId: AUDIT_CHANNEL_ID,
+        sound: 'default',
+        schedule: { at: primaryToday, allowWhileIdle: true },
+      });
+    }
+
+    if (retryHour > clampedHour && retryToday.getTime() > now + 60_000) {
+      notifications.push({
+        id: AUDIT_RETRY_NOTIFICATION_ID,
+        title: 'Last call — protect your streak',
+        body: bodyText,
+        channelId: AUDIT_CHANNEL_ID,
+        sound: 'default',
+        schedule: { at: retryToday, allowWhileIdle: true },
+      });
+    }
+
+    // If both today's primary & retry have already passed, queue the next training day
+    if (notifications.length === 0) {
+      notifications.push({
+        id: AUDIT_NOTIFICATION_ID,
+        title: 'Evening streak check',
+        body: 'Finish Water, Food, and Workout to keep your 6-day cycle alive.',
+        channelId: AUDIT_CHANNEL_ID,
+        sound: 'default',
+        schedule: { at: nextTrainingDayAt(clampedHour, true), allowWhileIdle: true },
+      });
+    }
+
+    await LocalNotifications.schedule({ notifications });
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Fires a live test streak-audit notification in ~2 seconds so users can verify Android OS delivery.
+ */
+export async function sendTestStreakAlert(
+  missingLabels?: string[],
+): Promise<'scheduled' | 'denied' | 'web'> {
+  if (!isNativePlatform()) return 'web';
+  try {
+    let perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') {
+      perm = await LocalNotifications.requestPermissions();
+    }
+    if (perm.display !== 'granted') return 'denied';
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: AUDIT_NOTIFICATION_ID,
-          title: 'Evening streak check',
-          body: 'Finish Water, Food, and Workout to keep your 6-day cycle alive.',
+          id: 1999,
+          title: 'IronCrew · Streak Alert Test',
+          body: formatMissingAuditBody(missingLabels),
           channelId: AUDIT_CHANNEL_ID,
-          schedule: { at: target, allowWhileIdle: true },
+          sound: 'default',
+          schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
+        },
+      ],
+    });
+    return 'scheduled';
+  } catch {
+    return 'denied';
+  }
+}
+
+function stableNotificationId(key: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return 2000 + (Math.abs(hash) % 7000);
+}
+
+/**
+ * Fires a native Android notification when live crew data receives a new teammate PR,
+ * unlocked daily poster, or streak nudge.
+ */
+export async function sendCrewAlertNotification(
+  idKey: string,
+  title: string,
+  body: string,
+): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: stableNotificationId(idKey),
+          title,
+          body,
+          channelId: CREW_CHANNEL_ID,
+          sound: 'default',
+          schedule: { at: new Date(Date.now() + 400), allowWhileIdle: true },
         },
       ],
     });

@@ -96,7 +96,7 @@ export interface DailyLogRecord {
   updatedAtMs: number;
 }
 
-export type ReactionKind = 'fistbump' | 'fire';
+export type ReactionKind = 'fistbump' | 'fire' | 'hype' | 'nudge';
 
 export interface ReactionRecord {
   id: string;
@@ -190,9 +190,11 @@ export interface CrewMemberSummary {
 
 export type FoodCategory =
   | 'Homemade'
+  | 'Maharashtrian'
   | 'South Indian'
   | 'Punjabi'
   | 'Street'
+  | 'Brands'
   | 'Restaurant'
   | 'Drinks'
   | 'Packaged'
@@ -278,3 +280,45 @@ export interface BiometricDayRecord {
   manualFields?: string[];
 }
 
+export type IronRankTierName = 'Bronze' | 'Silver' | 'Gold' | 'Obsidian' | 'Apex';
+
+export interface IronRankSummary {
+  xp: number;
+  tier: IronRankTierName;
+  nextTier: IronRankTierName | null;
+  tierFloorXp: number;
+  nextTierXp: number;
+  progressPct: number;
+  shieldsEarned: number;
+  cycleProgressDays: number;
+  xpBreakdown: {
+    workouts: number;
+    prs: number;
+    perfectDays: number;
+    syncs: number;
+    crewSupport: number;
+  };
+}
+
+export interface CrewAlertItem {
+  id: string;
+  kind: 'pr' | 'poster' | 'hype' | 'nudge' | 'milestone';
+  title: string;
+  subtitle: string;
+  authorName: string;
+  createdAtMs: number;
+  targetId?: string;
+}
+
+export interface CrewChallengeSummary {
+  weekStartKey: string;
+  totalSessions: number;
+  sessionGoal: number;
+  totalVolume: number;
+  volumeGoal: number;
+  perfectDays: number;
+  perfectDayGoal: number;
+  volumeCrownUid: string | null;
+  prCrownUid: string | null;
+  streakCrownUid: string | null;
+}

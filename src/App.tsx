@@ -11,6 +11,7 @@ import {
 import type {
   AppTab,
   BiometricDayRecord,
+  CrewAlertItem,
   CrewInfo,
   DailyLogRecord,
   ExerciseCatalogItem,
@@ -38,12 +39,15 @@ import {
 } from './data/exercises';
 import {
   buildWarmupSets,
+  computeIronRank,
   computeStreaks,
   computeWorkoutMetrics,
   countNewPRs,
   EIGHT_DAYS_MS,
   filterExpiredPosters,
+  formatShortVolume,
   generateCooldownWeight,
+  getDailyMomentumCopy,
   getSmartRestSeconds,
   isWithinTrainingWindow,
   roundToGymWeight,
@@ -94,6 +98,7 @@ import {
   registerHardwareBackButton,
   scheduleEveningAuditReminder,
   scheduleRestNotification,
+  sendCrewAlertNotification,
   type RemoteVersionInfo,
 } from './lib/nativeBridge';
 import { AuditView } from './components/AuditView';
@@ -103,6 +108,7 @@ import { InviteJoinModal } from './components/InviteJoinModal';
 import { NutritionSheet, type NutritionSheetTab } from './components/NutritionSheet';
 import { OnboardingExperience } from './components/OnboardingExperience';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PosterPreviewModal } from './components/PosterPreviewModal';
 import { ProgressView } from './components/ProgressView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SessionCompleteModal } from './components/SessionCompleteModal';
@@ -129,6 +135,7 @@ const STORAGE_KEYS = {
   hiddenSupplements: 'ironcrew_hidden_supplements_v1',
   dismissedUpdate: 'ironcrew_dismissed_update_v1',
   lastSeenVersionCode: 'ironcrew_last_seen_version_code_v1',
+  lastSeenCrewAlertMs: 'ironcrew_last_seen_crew_alert_ms_v1',
   onboardingDone: 'ironcrew_onboarding_done_v1',
 };
 
@@ -267,6 +274,16 @@ export default function App() {
 
   const [nutritionSheetOpen, setNutritionSheetOpen] = useState(false);
   const [nutritionSheetTab, setNutritionSheetTab] = useState<NutritionSheetTab>('food');
+  const [previewPosterLog, setPreviewPosterLog] = useState<DailyLogRecord | null>(null);
+  const [lastSeenCrewAlertMs, setLastSeenCrewAlertMs] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(STORAGE_KEYS.lastSeenCrewAlertMs) || '0');
+      return Number.isFinite(saved) ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const seenLiveEventIdsRef = useRef<Set<string> | null>(null);
 
   // Guided ?join=CODE crew invite onboarding
   const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(() => {
@@ -646,8 +663,26 @@ export default function App() {
   // Live Crew real-time Firestore listeners (powered by persistent offline cache)
   useEffect(() => {
     if (!fbUser || !crew) return;
+    seenLiveEventIdsRef.current = null;
     const unsub = subscribeCrewData(crew.id, fbUser.uid, crew.ownerId, {
       onWorkouts: (cloudWorkouts) => {
+        if (seenLiveEventIdsRef.current === null) {
+          seenLiveEventIdsRef.current = new Set(cloudWorkouts.map((w) => `pr-${w.id}`));
+        } else {
+          for (const w of cloudWorkouts) {
+            const key = `pr-${w.id}`;
+            if (!seenLiveEventIdsRef.current.has(key)) {
+              seenLiveEventIdsRef.current.add(key);
+              if (w.authorId !== fbUser.uid && w.prCount > 0) {
+                sendCrewAlertNotification(
+                  key,
+                  `${w.authorName} hit ${w.prCount} PR${w.prCount > 1 ? 's' : ''}!`,
+                  `${w.title} · ${formatShortVolume(w.totalVolume, settings.weightUnit)}`,
+                ).catch(() => {});
+              }
+            }
+          }
+        }
         setWorkouts((prev) => {
           const map = new Map<string, WorkoutRecord>();
           for (const w of cloudWorkouts) map.set(w.id, w);
@@ -664,6 +699,25 @@ export default function App() {
         if (cloudRoutines.length > 0) setRoutines(cloudRoutines);
       },
       onDailyLogs: (cloudLogs) => {
+        if (seenLiveEventIdsRef.current !== null) {
+          for (const l of cloudLogs) {
+            const key = `poster-${l.id}`;
+            if (
+              l.authorId !== fbUser.uid &&
+              l.waterDone &&
+              l.foodDone &&
+              l.workoutDone &&
+              !seenLiveEventIdsRef.current.has(key)
+            ) {
+              seenLiveEventIdsRef.current.add(key);
+              sendCrewAlertNotification(
+                key,
+                `${l.authorName} closed today's cycle!`,
+                `${l.streakDay}d streak · Daily poster is live in Crew Hub.`,
+              ).catch(() => {});
+            }
+          }
+        }
         setDailyLogs((prev) => {
           const map = new Map<string, DailyLogRecord>();
           for (const l of cloudLogs) map.set(l.id, l);
@@ -676,11 +730,30 @@ export default function App() {
         });
       },
       onReactions: (cloudReactions) => {
+        if (seenLiveEventIdsRef.current !== null) {
+          for (const r of cloudReactions) {
+            const key = `rx-${r.id}`;
+            if (!seenLiveEventIdsRef.current.has(key)) {
+              seenLiveEventIdsRef.current.add(key);
+              if (
+                r.kind === 'nudge' &&
+                r.authorId !== fbUser.uid &&
+                r.targetId === `nudge-${todayKey}-${fbUser.uid}`
+              ) {
+                sendCrewAlertNotification(
+                  key,
+                  'Crew streak nudge!',
+                  'A teammate nudged you to close your Water, Food & Workout rings today.',
+                ).catch(() => {});
+              }
+            }
+          }
+        }
         setReactions(cloudReactions);
       },
     });
     return unsub;
-  }, [fbUser, crew]);
+  }, [fbUser, crew, settings.weightUnit, todayKey]);
 
   // Session stopwatch ticker (local state only)
   useEffect(() => {
@@ -736,13 +809,17 @@ export default function App() {
         setPendingInviteCode(null);
         return true;
       }
+      if (previewPosterLog) {
+        setPreviewPosterLog(null);
+        return true;
+      }
       if (activeTab !== 'train') {
         setActiveTab('train');
         return true;
       }
       return false;
     });
-  }, [onboardingOpen, nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, activeTab]);
+  }, [onboardingOpen, nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, previewPosterLog, activeTab]);
 
   const yesterdayKey = useMemo(() => {
     const d = new Date(`${todayKey}T12:00:00`);
@@ -843,13 +920,142 @@ export default function App() {
     todayPosterReady,
   ]);
 
-  // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays & completed days)
+  const missingAlertLabels = useMemo(() => {
+    const items: string[] = [];
+    if (!todayLog.workoutDone) items.push('Workout');
+    if (!todayLog.foodDone) {
+      const mealNames = missingMainMeals.map((m) => m.charAt(0).toUpperCase() + m.slice(1));
+      items.push(mealNames.length > 0 ? mealNames.join(' & ') : 'Meals');
+    }
+    if (!todayLog.waterDone) {
+      const left = Math.max(0, (settings.waterTargetMl ?? 3500) - todayIntakeRaw.waterMl);
+      items.push(`${left.toLocaleString('en-US')} ml water`);
+    }
+    return items;
+  }, [todayLog.workoutDone, todayLog.foodDone, todayLog.waterDone, missingMainMeals, settings.waterTargetMl, todayIntakeRaw.waterMl]);
+
+  const myStreaks = useMemo(
+    () =>
+      computeStreaks(
+        workouts.filter((w) => w.authorId === currentUid),
+        dailyLogs.filter((d) => d.authorId === currentUid),
+      ),
+    [workouts, dailyLogs, currentUid],
+  );
+
+  const ironRank = useMemo(
+    () =>
+      computeIronRank(
+        workouts.filter((w) => w.authorId === currentUid),
+        dailyLogs.filter((d) => d.authorId === currentUid),
+        biometricsMap,
+        reactions.filter((r) => r.authorId === currentUid),
+        myStreaks.currentStreak,
+      ),
+    [workouts, dailyLogs, biometricsMap, reactions, currentUid, myStreaks.currentStreak],
+  );
+
+  const momentumCopy = useMemo(
+    () =>
+      getDailyMomentumCopy(
+        todayLog.waterDone,
+        todayLog.foodDone,
+        todayLog.workoutDone,
+        myStreaks.currentStreak,
+        Math.max(0, (settings.waterTargetMl ?? 3500) - todayIntakeRaw.waterMl),
+        missingMainMeals.map((m) => m.charAt(0).toUpperCase() + m.slice(1)),
+      ),
+    [
+      todayLog.waterDone,
+      todayLog.foodDone,
+      todayLog.workoutDone,
+      myStreaks.currentStreak,
+      settings.waterTargetMl,
+      todayIntakeRaw.waterMl,
+      missingMainMeals,
+    ],
+  );
+
+  const crewAlerts = useMemo<CrewAlertItem[]>(() => {
+    const items: CrewAlertItem[] = [];
+    for (const w of workouts) {
+      if (w.prCount > 0) {
+        items.push({
+          id: `pr-${w.id}`,
+          kind: 'pr',
+          title: `${w.authorName} hit ${w.prCount} PR${w.prCount > 1 ? 's' : ''}`,
+          subtitle: `${w.title} · ${formatShortVolume(w.totalVolume, settings.weightUnit)}`,
+          authorName: w.authorName,
+          createdAtMs: w.createdAtMs,
+          targetId: w.authorId,
+        });
+      }
+    }
+    for (const l of filterExpiredPosters(dailyLogs)) {
+      if (l.waterDone && l.foodDone && l.workoutDone) {
+        items.push({
+          id: `poster-${l.id}`,
+          kind: 'poster',
+          title: `${l.authorName} unlocked a daily poster`,
+          subtitle: `${l.dateKey} · ${l.streakDay}d streak · ${formatShortVolume(l.totalVolume, settings.weightUnit)}`,
+          authorName: l.authorName,
+          createdAtMs: l.updatedAtMs,
+          targetId: l.authorId,
+        });
+      }
+    }
+    for (const r of reactions) {
+      if (r.kind === 'nudge' && r.targetId === `nudge-${todayKey}-${currentUid}` && r.authorId !== currentUid) {
+        items.push({
+          id: `rx-${r.id}`,
+          kind: 'nudge',
+          title: 'Teammate streak nudge',
+          subtitle: 'Close your Water, Food & Workout rings before midnight!',
+          authorName: 'Crew teammate',
+          createdAtMs: r.createdAtMs,
+          targetId: r.authorId,
+        });
+      } else if (r.kind === 'hype' && r.authorId !== currentUid) {
+        items.push({
+          id: `rx-${r.id}`,
+          kind: 'hype',
+          title: 'Crew hype reaction',
+          subtitle: 'Someone hyped a milestone in the locker room.',
+          authorName: 'Crew teammate',
+          createdAtMs: r.createdAtMs,
+          targetId: r.authorId,
+        });
+      }
+    }
+    return items.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 20);
+  }, [workouts, dailyLogs, reactions, settings.weightUnit, todayKey, currentUid]);
+
+  const unreadAlertCount = useMemo(
+    () =>
+      crewAlerts.filter(
+        (a) => a.createdAtMs > lastSeenCrewAlertMs && a.targetId !== currentUid,
+      ).length,
+    [crewAlerts, lastSeenCrewAlertMs, currentUid],
+  );
+
+  const handleMarkAlertsRead = useCallback(() => {
+    const now = Date.now();
+    setLastSeenCrewAlertMs(now);
+    try {
+      localStorage.setItem(STORAGE_KEYS.lastSeenCrewAlertMs, String(now));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays, auto-offs when all 3 done, +1 hr retry)
   useEffect(() => {
     const allDone = todayLog.waterDone && todayLog.foodDone && todayLog.workoutDone;
     scheduleEveningAuditReminder(
       settings.auditHour,
       settings.auditAlertEnabled !== false,
       allDone,
+      missingAlertLabels,
     ).catch(() => {});
   }, [
     settings.auditHour,
@@ -857,6 +1063,7 @@ export default function App() {
     todayLog.waterDone,
     todayLog.foodDone,
     todayLog.workoutDone,
+    missingAlertLabels,
     todayKey,
   ]);
 
@@ -895,7 +1102,13 @@ export default function App() {
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
       if (goalMet && !todayLog.foodDone) {
-        notify('Breakfast, Lunch & Dinner logged', 'success');
+        triggerHaptic([30, 20, 40]);
+        notify(
+          updated.posterReady
+            ? 'All 3 rings closed · +50 XP & Daily Poster unlocked!'
+            : 'Food ring locked · All 3 main meals logged',
+          'success',
+        );
       }
     }
   };
@@ -931,7 +1144,15 @@ export default function App() {
       );
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
-      if (goalMet && !todayLog.waterDone) notify('Hydration target reached', 'success');
+      if (goalMet && !todayLog.waterDone) {
+        triggerHaptic([30, 20, 40]);
+        notify(
+          updated.posterReady
+            ? 'All 3 rings closed · +50 XP & Daily Poster unlocked!'
+            : 'Hydration ring locked · Target reached',
+          'success',
+        );
+      }
     }
   };
 
@@ -1402,6 +1623,16 @@ export default function App() {
         // Keep local optimistic state; offline queue will reconcile on reconnect
       }
     }
+  };
+
+  const handleNudgeMember = async (memberUid: string, memberName: string) => {
+    const targetId = `nudge-${todayKey}-${memberUid}`;
+    const already = reactions.some(
+      (r) => r.targetId === targetId && r.authorId === currentUid && r.kind === 'nudge',
+    );
+    if (already) return;
+    await handleReact(targetId, 'nudge');
+    notify(`Sent a streak nudge to ${memberName}`, 'success');
   };
 
   const purgeLocalSeedRows = () => {
@@ -1896,8 +2127,11 @@ export default function App() {
             workouts={workouts}
             dailyLogs={dailyLogs}
             todayLog={todayLog}
+            todayKey={todayKey}
             reactions={reactions}
             onReact={handleReact}
+            onNudgeMember={handleNudgeMember}
+            onOpenPoster={(log) => setPreviewPosterLog(log)}
             currentUid={currentUid}
             onNotify={notify}
             todayIntake={todayIntake}
@@ -1908,6 +2142,11 @@ export default function App() {
             supplementsDoneCount={todayNutrition.supplementsDone.length}
             onOpenNutrition={openNutrition}
             onJumpToTrain={() => setActiveTab('train')}
+            ironRank={ironRank}
+            momentumCopy={momentumCopy}
+            crewAlerts={crewAlerts}
+            unreadAlertCount={unreadAlertCount}
+            onMarkAlertsRead={handleMarkAlertsRead}
           />
         )}
 
@@ -2005,6 +2244,8 @@ export default function App() {
           setRemoteUpdate(info);
           setSettingsOpen(false);
         }}
+        missingAlertLabels={missingAlertLabels}
+        onNotify={notify}
       />
 
       <OnboardingExperience
@@ -2065,6 +2306,15 @@ export default function App() {
         onHideSupplement={handleHideSupplement}
         onRestoreHiddenSupplements={handleRestoreHiddenSupplements}
         onChangeWater={handleChangeWater}
+        onNotify={notify}
+      />
+
+      <PosterPreviewModal
+        log={previewPosterLog}
+        crewName={crew?.name || 'IronCrew'}
+        unit={settings.weightUnit}
+        tierLabel={`${ironRank.tier} · ${ironRank.xp.toLocaleString('en-US')} XP`}
+        onClose={() => setPreviewPosterLog(null)}
         onNotify={notify}
       />
 

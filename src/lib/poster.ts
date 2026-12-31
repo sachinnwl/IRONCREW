@@ -1,11 +1,28 @@
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import type { DailyLogRecord } from '../types';
 import { getTtlDaysRemaining } from './analytics';
+import { isNativeAndroid } from './nativeBridge';
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Could not encode PNG'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 export async function renderSummaryPosterBlob(
   log: DailyLogRecord,
   crewName: string,
   unit: 'kg' | 'lb',
   backdropSrc?: string,
+  tierLabel?: string,
 ): Promise<Blob> {
   const width = 900;
   const height = 1200;
@@ -72,7 +89,11 @@ export async function renderSummaryPosterBlob(
 
   ctx.fillStyle = '#8E8EA0';
   ctx.font = '500 28px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(`${log.authorName} · ${crewName}`, 96, 322);
+  ctx.fillText(
+    tierLabel ? `${log.authorName} · ${crewName} · ${tierLabel}` : `${log.authorName} · ${crewName}`,
+    96,
+    322,
+  );
 
   // Horizontal hairline
   ctx.strokeStyle = '#232332';
@@ -90,12 +111,24 @@ export async function renderSummaryPosterBlob(
   ctx.font = '700 132px "JetBrains Mono", monospace';
   ctx.fillText(`${log.streakDay}d`, 96, 590);
 
-  // Stat cards row
+  // Stat cards row — exact comma volume, dash when wearable metric absent
   const stats = [
-    { label: 'Working Volume', value: `${Math.round(log.totalVolume).toLocaleString()} ${unit}` },
-    { label: 'Recovery', value: `${log.recoveryScore}%` },
-    { label: 'Resting HR', value: `${log.restingHr} bpm` },
-    { label: 'Sleep Quality', value: `${log.sleepQuality}%` },
+    {
+      label: 'Working Volume',
+      value: `${Math.round(log.totalVolume).toLocaleString('en-US')} ${unit}`,
+    },
+    {
+      label: 'Recovery',
+      value: log.recoveryScore > 0 ? `${Math.round(log.recoveryScore)}%` : '—',
+    },
+    {
+      label: 'Resting HR',
+      value: log.restingHr > 0 ? `${Math.round(log.restingHr)} bpm` : '—',
+    },
+    {
+      label: 'Sleep Quality',
+      value: log.sleepQuality > 0 ? `${Math.round(log.sleepQuality)}%` : '—',
+    },
   ];
 
   stats.forEach((item, idx) => {
@@ -140,8 +173,79 @@ export async function renderSummaryPosterBlob(
   });
 }
 
-export async function downloadOrSharePoster(blob: Blob, dateKey: string): Promise<'shared' | 'downloaded'> {
-  const file = new File([blob], `ironcrew-${dateKey}.png`, { type: 'image/png' });
+function triggerWebDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Saves the poster PNG to user-accessible storage on Android (`Documents/IronCrew/...`)
+ * using Capacitor Filesystem so it never silently fails inside Android WebView.
+ */
+export async function savePosterToDevice(
+  blob: Blob,
+  dateKey: string,
+): Promise<{ mode: 'saved' | 'downloaded'; location: string }> {
+  const fileName = `ironcrew-${dateKey}.png`;
+  if (isNativeAndroid()) {
+    const base64 = await blobToBase64(blob);
+    const path = `IronCrew/${fileName}`;
+    await Filesystem.writeFile({
+      path,
+      data: base64,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    return { mode: 'saved', location: `Documents/${path}` };
+  }
+  triggerWebDownload(blob, fileName);
+  return { mode: 'downloaded', location: fileName };
+}
+
+/**
+ * Shares the rendered poster PNG via native Android Share sheet (Cache URI + @capacitor/share),
+ * falling back to Web Share API or direct download on browsers.
+ */
+export async function downloadOrSharePoster(
+  blob: Blob,
+  dateKey: string,
+): Promise<'shared' | 'downloaded'> {
+  const fileName = `ironcrew-${dateKey}.png`;
+
+  if (isNativeAndroid()) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const cachePath = `posters/${fileName}`;
+      await Filesystem.writeFile({
+        path: cachePath,
+        data: base64,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      const { uri } = await Filesystem.getUri({
+        path: cachePath,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title: `IronCrew · ${dateKey}`,
+        text: 'Daily cycle closed.',
+        files: [uri],
+        dialogTitle: 'Share IronCrew poster',
+      });
+      return 'shared';
+    } catch {
+      const saved = await savePosterToDevice(blob, dateKey);
+      return saved.mode === 'saved' ? 'downloaded' : 'downloaded';
+    }
+  }
+
+  const file = new File([blob], fileName, { type: 'image/png' });
   if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({
@@ -154,13 +258,6 @@ export async function downloadOrSharePoster(blob: Blob, dateKey: string): Promis
       // User dismissed or share unavailable; fall through to download
     }
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `ironcrew-${dateKey}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  triggerWebDownload(blob, fileName);
   return 'downloaded';
 }
