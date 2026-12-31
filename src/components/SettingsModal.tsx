@@ -9,6 +9,7 @@ import {
   LogOut,
   RefreshCw,
   RotateCcw,
+  Scale,
   Sparkles,
   Upload,
   Volume2,
@@ -16,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import type { UserSettings } from '../types';
+import { computeBodyPlan } from '../lib/analytics';
+import { playRestCompleteChime, triggerHaptic } from '../lib/feedback';
 import {
   APP_VERSION,
   CURRENT_RELEASE_NOTES,
@@ -41,6 +44,7 @@ interface Props {
   onExportBackup: (includePhotos: boolean) => Promise<void> | void;
   onImportBackup: (file: File) => Promise<void>;
   onReplayGuide?: () => void;
+  onOpenBodyProfile?: () => void;
   onUpdateFound?: (info: RemoteVersionInfo) => void;
   missingAlertLabels?: string[];
   onNotify?: (text: string, tone?: 'success' | 'info' | 'warn') => void;
@@ -59,6 +63,7 @@ export const SettingsModal: React.FC<Props> = ({
   onExportBackup,
   onImportBackup,
   onReplayGuide,
+  onOpenBodyProfile,
   onUpdateFound,
   missingAlertLabels,
   onNotify,
@@ -72,12 +77,14 @@ export const SettingsModal: React.FC<Props> = ({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [showChangelog, setShowChangelog] = useState(false);
+  const [showCreatorNote, setShowCreatorNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const native = isNativePlatform();
 
   useEffect(() => {
     if (open) {
       setDraft(settings);
+      setShowCreatorNote(false);
       getNotificationPermissionStatus().then(setNotifPerm).catch(() => {});
     }
   }, [open, settings]);
@@ -273,9 +280,38 @@ export const SettingsModal: React.FC<Props> = ({
 
           {/* Daily targets & rest audio */}
           <div className="space-y-4 pt-4 border-t border-[#232332]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
-              <Droplets className="h-4 w-4 text-[#00E5A0]" />
-              <span>Daily targets &amp; rest chime</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F6]">
+                <Droplets className="h-4 w-4 text-[#00E5A0]" />
+                <span>Daily targets &amp; rest chime</span>
+              </div>
+              {onOpenBodyProfile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenBodyProfile();
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#00E5A0]/40 bg-[#00E5A0]/10 px-3 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 cursor-pointer"
+                >
+                  <Scale className="h-3.5 w-3.5" />
+                  <span>
+                    {draft.heightCm && draft.weightKg
+                      ? (() => {
+                          const p = computeBodyPlan({
+                            heightCm: draft.heightCm,
+                            weightKg: draft.weightKg,
+                            age: draft.age,
+                            sex: draft.sex,
+                            activityLevel: draft.activityLevel,
+                            fitnessGoal: draft.fitnessGoal,
+                          });
+                          return p ? `BMI ${p.bmi.toFixed(1)} · Recalculate` : 'BMI calculator';
+                        })()
+                      : 'Calculate BMI & targets'}
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
@@ -411,23 +447,51 @@ export const SettingsModal: React.FC<Props> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setDraft({ ...draft, restSoundMuted: !draft.restSoundMuted })}
-              className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 text-left hover:bg-[#1B1B26] cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 text-sm text-[#F4F4F6]">
-                {draft.restSoundMuted ? (
-                  <VolumeX className="h-4 w-4 text-[#8E8EA0]" />
-                ) : (
-                  <Volume2 className="h-4 w-4 text-[#00E5A0]" />
-                )}
-                <span>Rest timer completion chime</span>
-              </span>
-              <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'}`}>
-                {draft.restSoundMuted ? 'Muted' : 'On'}
-              </span>
-            </button>
+            <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-3.5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, restSoundMuted: !draft.restSoundMuted })}
+                className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 text-sm text-[#F4F4F6]">
+                  {draft.restSoundMuted ? (
+                    <VolumeX className="h-4 w-4 text-[#8E8EA0]" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 text-[#00E5A0]" />
+                  )}
+                  <span>Rest timer completion chime</span>
+                </span>
+                <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-[#8E8EA0]' : 'text-[#00E5A0]'}`}>
+                  {draft.restSoundMuted ? 'Muted' : `${Math.round((draft.restSoundVolume ?? 0.85) * 100)}%`}
+                </span>
+              </button>
+
+              {!draft.restSoundMuted && (
+                <div className="flex items-center gap-3 border-t border-[#232332] pt-2.5">
+                  <input
+                    type="range"
+                    aria-label="Rest chime volume"
+                    min={0.25}
+                    max={1}
+                    step={0.05}
+                    value={draft.restSoundVolume ?? 0.85}
+                    onChange={(e) => setDraft({ ...draft, restSoundVolume: Number(e.target.value) })}
+                    className="h-2 flex-1 accent-[#00E5A0] cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playRestCompleteChime(false, draft.restSoundVolume ?? 0.85);
+                      triggerHaptic([120, 50, 120]);
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#232332] bg-[#14141C] px-3 text-xs font-medium text-[#00E5A0] hover:border-[#00E5A0]/50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>Test chime</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Native Android Alerts */}
@@ -483,7 +547,7 @@ export const SettingsModal: React.FC<Props> = ({
                   <div className="min-w-0">
                     <span className="block text-sm font-medium text-[#F4F4F6]">Evening streak audit</span>
                     <span className="block text-[11px] text-[#8E8EA0]">
-                      Auto-offs once Water, Food &amp; Workout are done · +1 hr retry · skips Sunday
+                      Loud heads-up alert · auto-offs once done · +1 hr retry · skips Sunday
                     </span>
                   </div>
                   <span
@@ -733,6 +797,24 @@ export const SettingsModal: React.FC<Props> = ({
             >
               Save preferences
             </button>
+          </div>
+
+          <div className="pt-3 border-t border-[#232332]/60 text-center space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(12);
+                setShowCreatorNote((v) => !v);
+              }}
+              className="text-[11px] font-mono tracking-wide text-[#6E6E82] hover:text-[#C8C8D4] transition-colors cursor-pointer"
+            >
+              IronCrew v{APP_VERSION} · Crafted by <span className="text-[#9E9EB2]">Sachin Nawale</span>
+            </button>
+            {showCreatorNote && (
+              <p className="text-[11px] text-[#00E5A0]/90">
+                Built for the crew. Show up daily, lift heavy. Happy New Year.
+              </p>
+            )}
           </div>
         </form>
       </div>

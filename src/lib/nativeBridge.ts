@@ -1,5 +1,6 @@
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -7,19 +8,27 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 const REST_NOTIFICATION_ID = 1001;
 const AUDIT_NOTIFICATION_ID = 1002;
 const AUDIT_RETRY_NOTIFICATION_ID = 1003;
-const REST_CHANNEL_ID = 'ironcrew-rest-alerts';
-const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit';
-const CREW_CHANNEL_ID = 'ironcrew-crew-alerts';
 
-export const APP_VERSION = '1.3.0';
-export const APP_VERSION_CODE = 10300;
+// Android permanently locks channel importance & sound once created — bump to -v2 so existing
+// installs immediately get heads-up banners and full mobile-volume notification sounds.
+const LEGACY_CHANNEL_IDS = [
+  'ironcrew-rest-alerts',
+  'ironcrew-daily-audit',
+  'ironcrew-crew-alerts',
+];
+const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
+const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
+const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
+
+export const APP_VERSION = '1.4.0';
+export const APP_VERSION_CODE = 10400;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  '520+ foods: McDonald\'s, Domino\'s, Pizza Hut, KFC, Burger King, Subway, Starbucks India, Nashik & Maharashtrian home & street food, Punjabi, South Indian, and Indian packaged snacks',
-  '420+ unique exercises with multi-word search and expanded pagination so every lift and food is instantly reachable',
-  'Exact comma lifting volume everywhere (4,250 kg / 40,000 kg) and swipeable card deck inside the Routines tab',
-  'Full-screen Daily Summary Poster preview with native Android Save (Documents/IronCrew) & Share, plus top-of-Crew poster showcase',
-  'Smart auto-silencing streak audit alert (+1 hr retry, skips Sunday, cancels immediately once Water, Food & Workout are done) plus Test Alert button',
-  'Flagship Crew Hub with IronRank XP tiers, earned Streak Shields, Weekly Crew Challenge, Rivalry Podium crowns, Alert Bell, Hype cheers & Streak Nudges',
+  'Exact Crew invite code copy (code only, zero URL junk) with Android-safe clipboard fallback',
+  'Compact 5-slot live Crew Roster strip inside the Crew Hub header with today ring dot, streak days, captain crown, dashed + Invite slots & 1-tap Nudge',
+  'Personal Body Profile & Blueprint Reveal popup: BMI vs ideal BMI, ideal weight range, realistic goal timeline, motivating punch line, and auto-updated Calories, Protein, Carbs, Fat & Water targets',
+  'Fixed in-app Android APK updater with a dedicated Update Sheet and native system-browser download trigger',
+  'Loud rest timer chime (volume slider 25%–100% + Test Chime) and high-priority v2 Android notification channels',
+  'Improved Google Sign-In sheet and 562 unique foods including 6 edamame dishes (searchable as edamame or edmame), tofu, tempeh, quinoa, seeds, Greek yogurt & skyr',
 ];
 
 export function isNativeAndroid(): boolean {
@@ -72,33 +81,76 @@ export async function initNativeShell(): Promise<void> {
   }
   if (isNativeAndroid()) {
     try {
+      for (const oldId of LEGACY_CHANNEL_IDS) {
+        await LocalNotifications.deleteChannel({ id: oldId }).catch(() => {});
+      }
       await LocalNotifications.createChannel({
         id: REST_CHANNEL_ID,
-        name: 'Rest Timer Alerts',
-        description: 'Notifies when your smart rest countdown finishes',
-        importance: 4,
+        name: 'Rest Timer Alerts (Loud)',
+        description: 'High-priority alert with sound & vibration when your rest countdown finishes',
+        importance: 5,
+        visibility: 1,
         vibration: true,
+        lights: true,
+        lightColor: '#00E5A0',
         sound: 'default',
       });
       await LocalNotifications.createChannel({
         id: AUDIT_CHANNEL_ID,
-        name: 'Evening Streak Audit',
-        description: 'Gentle reminder to close your daily Water, Food, and Workout cycle',
-        importance: 3,
+        name: 'Evening Streak Audit (Loud)',
+        description: 'High-priority heads-up reminder to close your daily Water, Food, and Workout cycle',
+        importance: 5,
+        visibility: 1,
         vibration: true,
+        lights: true,
+        lightColor: '#F59E0B',
         sound: 'default',
       });
       await LocalNotifications.createChannel({
         id: CREW_CHANNEL_ID,
-        name: 'Crew PRs & Nudges',
-        description: 'Live alerts when teammates hit PRs, unlock daily posters, or send streak nudges',
-        importance: 4,
+        name: 'Crew PRs & Nudges (Loud)',
+        description: 'High-priority live alerts when teammates hit PRs, unlock posters, or send streak nudges',
+        importance: 5,
+        visibility: 1,
         vibration: true,
+        lights: true,
+        lightColor: '#00E5A0',
         sound: 'default',
       });
     } catch {
       // ignore channel errors on older OS versions
     }
+  }
+}
+
+/**
+ * Opens an external URL (direct APK downloads, GitHub Releases, docs) reliably in Chrome /
+ * Android system browser using `@capacitor/browser`. Avoids silent WebView `<a target="_blank">`
+ * failures that bounce users back to the home screen.
+ */
+export async function openExternalUrl(url: string): Promise<boolean> {
+  if (!url) return false;
+  if (isNativePlatform()) {
+    try {
+      await Browser.open({ url, presentationStyle: 'popover' });
+      return true;
+    } catch {
+      try {
+        window.location.href = url;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  try {
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      window.location.href = url;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -401,6 +453,9 @@ export interface RemoteVersionInfo {
   version: string;
   versionCode: number;
   releaseUrl: string;
+  releasesPageUrl?: string;
+  assetName?: string;
+  assetSizeBytes?: number;
   notes: string;
   highlights?: string[];
 }
@@ -451,7 +506,7 @@ export async function checkForApkUpdateDetailed(): Promise<UpdateCheckResult> {
         tag_name?: string;
         html_url?: string;
         body?: string;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
+        assets?: Array<{ name?: string; size?: number; browser_download_url?: string }>;
       };
       if (typeof rel.tag_name === 'string') {
         const cleanVer = rel.tag_name.replace(/^v/i, '');
@@ -467,12 +522,16 @@ export async function checkForApkUpdateDetailed(): Promise<UpdateCheckResult> {
             typeof rel.body === 'string' && rel.body.trim()
               ? rel.body.split('\n\n**Install / Update')[0].trim().slice(0, 320)
               : 'Latest IronCrew Android APK release.';
+          const pageUrl = rel.html_url || GITHUB_RELEASES_PAGE_URL;
           return {
             status: 'update',
             update: {
               version: cleanVer,
               versionCode: code,
-              releaseUrl: apkAsset?.browser_download_url || rel.html_url || GITHUB_RELEASES_PAGE_URL,
+              releaseUrl: apkAsset?.browser_download_url || pageUrl,
+              releasesPageUrl: pageUrl,
+              assetName: apkAsset?.name,
+              assetSizeBytes: typeof apkAsset?.size === 'number' ? apkAsset.size : undefined,
               notes: cleanBody,
             },
           };

@@ -946,3 +946,189 @@ export function computeCrewChallenge(
     streakCrownUid: byStreak[0]?.uid ?? null,
   };
 }
+
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
+export type FitnessGoal = 'lose' | 'maintain' | 'gain';
+export type BiologicalSex = 'male' | 'female' | 'other';
+
+export interface BodyPlanInput {
+  heightCm: number;
+  weightKg: number;
+  age?: number;
+  sex?: BiologicalSex;
+  activityLevel?: ActivityLevel;
+  fitnessGoal?: FitnessGoal;
+}
+
+export interface BodyPlanResult {
+  bmi: number;
+  idealBmi: number;
+  bmiCategory: 'Underweight' | 'Healthy' | 'Overweight' | 'Obese';
+  idealWeightMinKg: number;
+  idealWeightMaxKg: number;
+  idealWeightKg: number;
+  weightDiffKg: number; // positive = above ideal, negative = below ideal
+  bmr: number;
+  tdee: number;
+  targetCalories: number;
+  dailyDelta: number; // negative = deficit, positive = surplus
+  weeklyRateKg: number; // realistic kg/week toward goal (0 if maintaining or at target)
+  estimatedWeeksToIdeal: number;
+  estimatedGoalDateLabel: string | null;
+  proteinTargetG: number;
+  carbsTargetG: number;
+  fatTargetG: number;
+  waterTargetMl: number;
+  recommendedGoal: FitnessGoal;
+}
+
+const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  active: 1.725,
+  athlete: 1.9,
+};
+
+/**
+ * Computes BMI, WHO healthy weight range, Devine ideal weight, Mifflin-St Jeor TDEE,
+ * safe calorie deficit/surplus, realistic timeline, and daily Protein / Carbs / Fat / Water targets.
+ */
+export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
+  const heightCm = Number(input.heightCm);
+  const weightKg = Number(input.weightKg);
+  if (
+    !Number.isFinite(heightCm) ||
+    !Number.isFinite(weightKg) ||
+    heightCm < 120 ||
+    heightCm > 240 ||
+    weightKg < 30 ||
+    weightKg > 250
+  ) {
+    return null;
+  }
+
+  const age = Math.min(90, Math.max(14, Math.round(Number(input.age) || 26)));
+  const sex: BiologicalSex = input.sex ?? 'male';
+  const activity: ActivityLevel = input.activityLevel ?? 'moderate';
+
+  const hM = heightCm / 100;
+  const bmi = Math.round((weightKg / (hM * hM)) * 10) / 10;
+  const bmiCategory: BodyPlanResult['bmiCategory'] =
+    bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy' : bmi < 30 ? 'Overweight' : 'Obese';
+
+  // WHO healthy range (BMI 18.5–24.9)
+  const idealWeightMinKg = Math.round(18.5 * hM * hM * 10) / 10;
+  const idealWeightMaxKg = Math.round(24.9 * hM * hM * 10) / 10;
+
+  // Devine formula blended with BMI 22.0 midpoint, strictly clamped inside healthy range
+  const heightInches = heightCm / 2.54;
+  const over60 = Math.max(0, heightInches - 60);
+  const devineRaw =
+    sex === 'female'
+      ? 45.5 + 2.3 * over60
+      : sex === 'male'
+        ? 50 + 2.3 * over60
+        : 47.75 + 2.3 * over60;
+  const midBmi = 22.0 * hM * hM;
+  const idealWeightKg =
+    Math.round(
+      Math.min(idealWeightMaxKg - 1, Math.max(idealWeightMinKg + 1, (devineRaw + midBmi) / 2)) * 10,
+    ) / 10;
+  const idealBmi = Math.round((idealWeightKg / (hM * hM)) * 10) / 10;
+
+  const weightDiffKg = Math.round((weightKg - idealWeightKg) * 10) / 10;
+  const recommendedGoal: FitnessGoal =
+    bmi >= 24.5 || weightDiffKg > 2.5 ? 'lose' : bmi < 19.5 ? 'gain' : 'maintain';
+  const goal: FitnessGoal = input.fitnessGoal ?? recommendedGoal;
+
+  // Mifflin-St Jeor BMR & TDEE
+  const sexOffset = sex === 'female' ? -161 : sex === 'male' ? 5 : -78;
+  const bmr = Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + sexOffset);
+  const tdee = Math.round(bmr * ACTIVITY_MULTIPLIERS[activity]);
+
+  const minSafeCalories = sex === 'female' ? 1200 : sex === 'male' ? 1500 : 1350;
+  let dailyDelta = 0;
+  if (goal === 'lose') {
+    // Sustainable ~0.3–0.5 kg/week deficit; tapers smoothly as user nears ideal weight
+    dailyDelta = weightDiffKg > 10 ? -550 : weightDiffKg > 4 ? -450 : -350;
+  } else if (goal === 'gain') {
+    dailyDelta = 280;
+  }
+
+  const targetCalories = Math.max(
+    minSafeCalories,
+    Math.round((tdee + dailyDelta) / 10) * 10,
+  );
+  const actualDelta = targetCalories - tdee;
+
+  const absDiff = Math.abs(weightDiffKg);
+  const movingTowardIdeal =
+    absDiff >= 0.8 &&
+    ((goal === 'lose' && weightDiffKg > 0 && actualDelta < 0) ||
+      (goal === 'gain' && weightDiffKg < 0 && actualDelta > 0));
+
+  // 1 kg body tissue ~ 7,700 kcal; clamp pace to safe realistic bounds
+  const rawWeeklyRate = movingTowardIdeal ? (Math.abs(actualDelta) * 7) / 7700 : 0;
+  const weeklyRateKg = movingTowardIdeal
+    ? Math.round(Math.min(0.85, Math.max(0.2, rawWeeklyRate)) * 100) / 100
+    : 0;
+  const estimatedWeeksToIdeal =
+    movingTowardIdeal && weeklyRateKg > 0
+      ? Math.max(1, Math.min(156, Math.ceil(absDiff / weeklyRateKg)))
+      : 0;
+
+  let estimatedGoalDateLabel: string | null = null;
+  if (estimatedWeeksToIdeal > 0) {
+    const targetDate = new Date();
+    targetDate.setDate(targetDate.getDate() + estimatedWeeksToIdeal * 7);
+    estimatedGoalDateLabel = targetDate.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: targetDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+    });
+  }
+
+  // Macro targets anchored to lean reference weight so cutting preserves muscle
+  const refWeight =
+    goal === 'lose'
+      ? Math.max(idealWeightKg, Math.min(weightKg, idealWeightKg * 1.12))
+      : weightKg;
+  const proteinPerKg = goal === 'lose' ? 2.0 : goal === 'gain' ? 1.8 : 1.7;
+  const proteinTargetG = Math.min(260, Math.max(75, Math.round((refWeight * proteinPerKg) / 5) * 5));
+
+  const fatKcal = Math.max(Math.round(targetCalories * 0.27), 40 * 9);
+  const fatTargetG = Math.min(160, Math.max(40, Math.round(fatKcal / 9 / 5) * 5));
+
+  const remainingKcal = Math.max(240, targetCalories - proteinTargetG * 4 - fatTargetG * 9);
+  const carbsTargetG = Math.max(60, Math.round(remainingKcal / 4 / 5) * 5);
+
+  // Hydration: 35 ml/kg + activity bonus, cleanly rounded to 250 ml increments
+  const activityWaterBonus =
+    activity === 'athlete' ? 750 : activity === 'active' ? 500 : activity === 'moderate' ? 350 : 200;
+  const rawWater = weightKg * 35 + activityWaterBonus;
+  const waterTargetMl = Math.min(6000, Math.max(2000, Math.round(rawWater / 250) * 250));
+
+  return {
+    bmi,
+    idealBmi,
+    bmiCategory,
+    idealWeightMinKg,
+    idealWeightMaxKg,
+    idealWeightKg,
+    weightDiffKg,
+    bmr,
+    tdee,
+    targetCalories,
+    dailyDelta: actualDelta,
+    weeklyRateKg,
+    estimatedWeeksToIdeal,
+    estimatedGoalDateLabel,
+    proteinTargetG,
+    carbsTargetG,
+    fatTargetG,
+    waterTargetMl,
+    recommendedGoal,
+  };
+}
+

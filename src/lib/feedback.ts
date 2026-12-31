@@ -4,7 +4,9 @@ let audioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
   if (!audioCtx) audioCtx = new Ctx();
   if (audioCtx.state === 'suspended') {
@@ -14,30 +16,63 @@ function getAudioContext(): AudioContext | null {
 }
 
 /**
- * Plays a subtle, warm two-tone chime synthesized completely offline via Web Audio API.
+ * Plays a loud, crisp three-note ascending chime with harmonic overtones and a limiter/compressor
+ * so it cuts clearly through gym noise and matches standard mobile notification volume.
  */
-export function playRestCompleteChime(muted: boolean): void {
+export function playRestCompleteChime(muted: boolean, volume: number = 0.85): void {
   if (muted) return;
+  const level = Math.max(0.15, Math.min(1, Number.isFinite(volume) ? volume : 0.85));
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-12, now);
+    compressor.knee.setValueAtTime(16, now);
+    compressor.ratio.setValueAtTime(6, now);
+    compressor.attack.setValueAtTime(0.003, now);
+    compressor.release.setValueAtTime(0.18, now);
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(level * 0.92, now);
+    compressor.connect(master);
+    master.connect(ctx.destination);
+
+    // Three-tone bright alert (E5 -> G#5 -> B5) with subtle second-strike pulse
     const notes = [
-      { freq: 659.25, start: 0, dur: 0.24 },
-      { freq: 880, start: 0.14, dur: 0.36 },
+      { freq: 659.25, start: 0.0, dur: 0.24 },
+      { freq: 830.61, start: 0.14, dur: 0.26 },
+      { freq: 987.77, start: 0.28, dur: 0.42 },
+      { freq: 1318.51, start: 0.54, dur: 0.45 },
     ];
+
     for (const n of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.freq, now + n.start);
-      gain.gain.setValueAtTime(0.0001, now + n.start);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + n.start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + n.start);
-      osc.stop(now + n.start + n.dur + 0.02);
+      // Fundamental triangle wave for crisp phone-speaker punch
+      const oscMain = ctx.createOscillator();
+      const gainMain = ctx.createGain();
+      oscMain.type = 'triangle';
+      oscMain.frequency.setValueAtTime(n.freq, now + n.start);
+      gainMain.gain.setValueAtTime(0.0001, now + n.start);
+      gainMain.gain.exponentialRampToValueAtTime(0.68, now + n.start + 0.015);
+      gainMain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      oscMain.connect(gainMain);
+      gainMain.connect(compressor);
+      oscMain.start(now + n.start);
+      oscMain.stop(now + n.start + n.dur + 0.03);
+
+      // Clean sine harmonic one octave up for mobile bell clarity
+      const oscHarm = ctx.createOscillator();
+      const gainHarm = ctx.createGain();
+      oscHarm.type = 'sine';
+      oscHarm.frequency.setValueAtTime(n.freq * 2, now + n.start);
+      gainHarm.gain.setValueAtTime(0.0001, now + n.start);
+      gainHarm.gain.exponentialRampToValueAtTime(0.28, now + n.start + 0.012);
+      gainHarm.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur * 0.85);
+      oscHarm.connect(gainHarm);
+      gainHarm.connect(compressor);
+      oscHarm.start(now + n.start);
+      oscHarm.stop(now + n.start + n.dur + 0.02);
     }
   } catch {
     // Audio playback blocked or unavailable

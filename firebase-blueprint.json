@@ -106,6 +106,38 @@
       },
       "required": ["name", "inviteCode", "ownerId", "memberIds", "createdAt", "updatedAt"]
     },
+    "CrewMember": {
+      "title": "CrewMember",
+      "description": "Zero-PII crew roster badge storing display name and avatar initial so every joined member appears immediately before logging a workout.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "avatarInitial": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "avatarInitial", "joinedAt", "updatedAt"]
+    },
     "InviteLookup": {
       "title": "InviteLookup",
       "description": "Short invite code pointer enabling direct lookup by code without listing all crews.",
@@ -321,7 +353,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["fistbump", "fire"]
+          "enum": ["fistbump", "fire", "hype", "nudge"]
         },
         "createdAt": {
           "type": "string",
@@ -358,7 +390,11 @@
     },
     "/crews/{crewId}/reactions/{reactionId}": {
       "schema": { "$ref": "#/entities/Reaction" },
-      "description": "Live fist-bump and fire reactions between crew members."
+      "description": "Live fist-bump, fire, hype, and nudge reactions between crew members."
+    },
+    "/crews/{crewId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/CrewMember" },
+      "description": "Bounded 5-member crew roster badges (displayName and avatarInitial only, zero PII)."
     }
   }
 }

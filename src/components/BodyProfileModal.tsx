@@ -1,0 +1,627 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, Droplets, Flame, Scale, Sparkles, Target, X } from 'lucide-react';
+import type { UserSettings } from '../types';
+import {
+  computeBodyPlan,
+  type ActivityLevel,
+  type BiologicalSex,
+  type FitnessGoal,
+} from '../lib/analytics';
+
+interface Props {
+  open: boolean;
+  settings: UserSettings;
+  onApply: (patch: Partial<UserSettings>) => void;
+  onSkip?: () => void;
+  onClose: () => void;
+}
+
+const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string; hint: string }[] = [
+  { id: 'sedentary', label: 'Light desk', hint: 'Minimal exercise' },
+  { id: 'light', label: '1–3 days', hint: 'Light workouts' },
+  { id: 'moderate', label: '4–5 days', hint: 'Regular gym' },
+  { id: 'active', label: '6 days', hint: 'Hard training' },
+  { id: 'athlete', label: 'Athlete', hint: '2x daily / physical' },
+];
+
+const GOAL_OPTIONS: { id: FitnessGoal; label: string }[] = [
+  { id: 'lose', label: 'Lose fat' },
+  { id: 'maintain', label: 'Maintain' },
+  { id: 'gain', label: 'Lean gain' },
+];
+
+export const BodyProfileModal: React.FC<Props> = ({
+  open,
+  settings,
+  onApply,
+  onSkip,
+  onClose,
+}) => {
+  const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>(settings.bodyUnit === 'in' ? 'ft' : 'cm');
+  const [heightCm, setHeightCm] = useState<string>(settings.heightCm ? String(settings.heightCm) : '175');
+  const [feet, setFeet] = useState<string>(() => {
+    const cm = settings.heightCm ?? 175;
+    return String(Math.floor(cm / 30.48));
+  });
+  const [inches, setInches] = useState<string>(() => {
+    const cm = settings.heightCm ?? 175;
+    const totalIn = cm / 2.54;
+    return String(Math.round(totalIn % 12));
+  });
+  const [weightKg, setWeightKg] = useState<string>(settings.weightKg ? String(settings.weightKg) : '78');
+  const [age, setAge] = useState<string>(settings.age ? String(settings.age) : '27');
+  const [sex, setSex] = useState<BiologicalSex>(settings.sex ?? 'male');
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(settings.activityLevel ?? 'moderate');
+  const [goalOverride, setGoalOverride] = useState<FitnessGoal | null>(settings.fitnessGoal ?? null);
+  const [step, setStep] = useState<'form' | 'reveal'>('form');
+
+  useEffect(() => {
+    if (!open) return;
+    const cm = settings.heightCm ?? 175;
+    const totalIn = cm / 2.54;
+    setHeightCm(String(cm));
+    setFeet(String(Math.floor(totalIn / 12)));
+    setInches(String(Math.round(totalIn % 12)));
+    setWeightKg(settings.weightKg ? String(settings.weightKg) : '78');
+    setAge(settings.age ? String(settings.age) : '27');
+    setSex(settings.sex ?? 'male');
+    setActivityLevel(settings.activityLevel ?? 'moderate');
+    setGoalOverride(settings.fitnessGoal ?? null);
+    setStep('form');
+  }, [open, settings]);
+
+  const handleSwitchHeightUnit = (nextUnit: 'cm' | 'ft') => {
+    if (nextUnit === heightUnit) return;
+    if (nextUnit === 'ft') {
+      const cm = Number(heightCm) || 175;
+      const totalIn = cm / 2.54;
+      let ft = Math.floor(totalIn / 12);
+      let inc = Math.round(totalIn % 12);
+      if (inc === 12) {
+        ft += 1;
+        inc = 0;
+      }
+      setFeet(String(Math.min(7, Math.max(4, ft))));
+      setInches(String(Math.min(11, Math.max(0, inc))));
+    } else {
+      const ft = Number(feet) || 5;
+      const inc = Number(inches) || 9;
+      const cm = Math.round((ft * 12 + inc) * 2.54);
+      setHeightCm(String(Math.min(240, Math.max(120, cm))));
+    }
+    setHeightUnit(nextUnit);
+  };
+
+  const resolvedHeightCm = useMemo(() => {
+    if (heightUnit === 'cm') return Number(heightCm) || 0;
+    const ft = Number(feet) || 0;
+    const inc = Number(inches) || 0;
+    return Math.round((ft * 12 + inc) * 2.54 * 10) / 10;
+  }, [heightUnit, heightCm, feet, inches]);
+
+  const resolvedWeightKg = Number(weightKg) || 0;
+
+  const plan = useMemo(
+    () =>
+      computeBodyPlan({
+        heightCm: resolvedHeightCm,
+        weightKg: resolvedWeightKg,
+        age: Number(age) || 26,
+        sex,
+        activityLevel,
+        fitnessGoal: goalOverride ?? undefined,
+      }),
+    [resolvedHeightCm, resolvedWeightKg, age, sex, activityLevel, goalOverride],
+  );
+
+  if (!open) return null;
+
+  const activeGoal: FitnessGoal = goalOverride ?? plan?.recommendedGoal ?? 'lose';
+
+  // Position marker along BMI scale 15..35
+  const bmiMarkerPct = plan ? Math.max(2, Math.min(98, ((plan.bmi - 15) / 20) * 100)) : 50;
+  const bmiTone =
+    !plan
+      ? 'text-[#8E8EA0]'
+      : plan.bmiCategory === 'Healthy'
+        ? 'text-[#00E5A0]'
+        : plan.bmiCategory === 'Overweight'
+          ? 'text-[#F59E0B]'
+          : 'text-[#F87171]';
+
+  const handleApply = () => {
+    if (!plan) return;
+    onApply({
+      heightCm: Math.round(resolvedHeightCm * 10) / 10,
+      weightKg: Math.round(resolvedWeightKg * 10) / 10,
+      age: Math.min(90, Math.max(14, Math.round(Number(age) || 26))),
+      sex,
+      activityLevel,
+      fitnessGoal: activeGoal,
+      goalWeightKg: plan.idealWeightKg,
+      calorieTarget: plan.targetCalories,
+      proteinTargetG: plan.proteinTargetG,
+      carbsTargetG: plan.carbsTargetG,
+      fatTargetG: plan.fatTargetG,
+      waterTargetMl: plan.waterTargetMl,
+      bodyProfileSkipped: false,
+    });
+    setStep('reveal');
+  };
+
+  if (step === 'reveal' && plan) {
+    const absDiff = Math.abs(plan.weightDiffKg);
+    const goalPhrase =
+      activeGoal === 'lose'
+        ? 'get lean and lose fat'
+        : activeGoal === 'gain'
+          ? 'build lean muscle cleanly'
+          : 'maintain your healthy physique';
+
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="blueprint-reveal-title"
+      >
+        <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#00E5A0]/35 bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in space-y-5">
+          <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00E5A0]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Targets updated</span>
+              </p>
+              <h2 id="blueprint-reveal-title" className="text-2xl font-bold tracking-tight text-[#F4F4F6]">
+                Your Blueprint Is Locked In
+              </h2>
+              <p className="text-xs leading-relaxed text-[#C8C8D4]">
+                IronCrew has recalibrated your daily food (Protein, Carbs &amp; Fat) and Water targets so you can{' '}
+                <span className="font-semibold text-[#F4F4F6]">{goalPhrase}</span> sustainably.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close blueprint summary"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* BMI & Ideal Weight Comparison */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-[#232332] bg-[#0A0A0F] p-4 space-y-1">
+              <p className="text-[11px] font-medium text-[#8E8EA0]">Your BMI → Ideal BMI</p>
+              <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+                <span className="text-xl font-bold text-[#F4F4F6]">{plan.bmi.toFixed(1)}</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#8E8EA0]" />
+                <span className="text-xl font-bold text-[#00E5A0]">{plan.idealBmi.toFixed(1)}</span>
+              </div>
+              <p className={`text-[11px] font-semibold ${bmiTone}`}>
+                {plan.bmiCategory} · Healthy 18.5–24.9
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#232332] bg-[#0A0A0F] p-4 space-y-1">
+              <p className="text-[11px] font-medium text-[#8E8EA0]">Weight → Ideal Weight</p>
+              <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+                <span className="text-xl font-bold text-[#F4F4F6]">{resolvedWeightKg}</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#8E8EA0]" />
+                <span className="text-xl font-bold text-[#00E5A0]">{plan.idealWeightKg} kg</span>
+              </div>
+              <p className="text-[11px] text-[#8E8EA0] tabular-nums">
+                {absDiff < 0.8
+                  ? 'Right inside your ideal range'
+                  : plan.weightDiffKg > 0
+                    ? `${plan.weightDiffKg.toFixed(1)} kg to lose`
+                    : `${absDiff.toFixed(1)} kg to gain`}
+              </p>
+            </div>
+          </div>
+
+          {/* Realistic Timeline Card */}
+          <div className="rounded-2xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.06] p-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+              Estimated Timeline
+            </p>
+            {plan.estimatedWeeksToIdeal > 0 ? (
+              <>
+                <p className="text-lg font-bold tracking-tight text-[#F4F4F6] tabular-nums">
+                  ~{plan.estimatedWeeksToIdeal} week{plan.estimatedWeeksToIdeal === 1 ? '' : 's'}
+                  {plan.estimatedGoalDateLabel ? (
+                    <span className="ml-2 text-sm font-medium text-[#C8C8D4]">
+                      (around {plan.estimatedGoalDateLabel})
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-xs leading-relaxed text-[#C8C8D4] tabular-nums">
+                  Stay near <span className="font-semibold text-[#F4F4F6]">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
+                  (a steady {Math.abs(plan.dailyDelta)} kcal/day {plan.dailyDelta < 0 ? 'deficit' : 'surplus'} · ~{plan.weeklyRateKg.toFixed(2)} kg/week)
+                  to reach <span className="font-semibold text-[#00E5A0]">{plan.idealWeightKg} kg</span> safely without losing muscle.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm leading-relaxed text-[#C8C8D4] tabular-nums">
+                You&apos;re already in a strong zone! Fuel around{' '}
+                <span className="font-semibold text-[#F4F4F6]">{plan.targetCalories.toLocaleString('en-US')} kcal/day</span>{' '}
+                and focus on progressive strength &amp; daily consistency.
+              </p>
+            )}
+          </div>
+
+          {/* New Daily Targets Strip */}
+          <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#232332] bg-[#0A0A0F] p-3.5 text-center">
+            <div>
+              <p className="text-[10px] text-[#8E8EA0]">Calories</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F4F4F6]">
+                {plan.targetCalories.toLocaleString('en-US')}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-[#8E8EA0]">Protein</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#00E5A0]">
+                {plan.proteinTargetG}g
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-[#8E8EA0]">Carbs / Fat</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#F4F4F6]">
+                {plan.carbsTargetG}/{plan.fatTargetG}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-[#8E8EA0]">Water</p>
+              <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#00E5A0]">
+                {(plan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')}L
+              </p>
+            </div>
+          </div>
+
+          {/* Crisp Motivating Punch Line */}
+          <div className="border-t border-[#232332] pt-4 text-center space-y-1">
+            <p className="text-sm font-bold tracking-tight text-[#F4F4F6]">
+              Built day by day. Earned rep by rep.
+            </p>
+            <p className="text-xs leading-relaxed text-[#8E8EA0]">
+              Train with intent, log every lift and meal, and let your daily numbers prove the work.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] shadow-[0_8px_24px_rgba(0,229,160,0.22)] cursor-pointer"
+          >
+            <Check className="h-4 w-4" />
+            <span>Let&apos;s get to work</span>
+          </button>
+          <p className="text-center text-[10px] text-[#8E8EA0]">
+            Estimate for general fitness guidance · Adjust anytime in Preferences
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="body-profile-title"
+    >
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-6 pb-safe sm:pb-6 animate-sheet-in">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#232332] sm:hidden" />
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-xs font-medium text-[#00E5A0]">Body profile &amp; daily targets</p>
+            <h2 id="body-profile-title" className="text-xl font-bold tracking-tight text-[#F4F4F6]">
+              Calculate BMI &amp; ideal macros
+            </h2>
+            <p className="text-xs text-[#8E8EA0]">
+              Stored privately on your phone. Auto-updates Calories, Protein, Carbs, Fat &amp; Water.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close body profile"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-5">
+          {/* Height & Weight */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#8E8EA0]">Height</span>
+              <div className="flex items-center gap-1 rounded-lg border border-[#232332] bg-[#0A0A0F] p-0.5">
+                {(['cm', 'ft'] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => handleSwitchHeightUnit(u)}
+                    className={`min-h-[28px] rounded-md px-2.5 text-[11px] font-medium cursor-pointer ${
+                      heightUnit === u ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                    }`}
+                  >
+                    {u === 'cm' ? 'cm' : 'ft / in'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {heightUnit === 'cm' ? (
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-[#8E8EA0]">Height (cm)</span>
+                  <input
+                    type="number"
+                    min={120}
+                    max={240}
+                    value={heightCm}
+                    onChange={(e) => setHeightCm(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                  />
+                </label>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-[#8E8EA0]">Feet</span>
+                    <input
+                      type="number"
+                      min={4}
+                      max={7}
+                      value={feet}
+                      onChange={(e) => setFeet(e.target.value)}
+                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-[#8E8EA0]">Inches</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={11}
+                      value={inches}
+                      onChange={(e) => setInches(e.target.value)}
+                      className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Current weight (kg)</span>
+                <input
+                  type="number"
+                  min={30}
+                  max={250}
+                  step={0.5}
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Age</span>
+                <input
+                  type="number"
+                  min={14}
+                  max={90}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 font-mono text-sm tabular-nums text-[#F4F4F6] focus:border-[#00E5A0] focus:outline-none"
+                />
+              </label>
+              <div>
+                <span className="mb-1 block text-[11px] text-[#8E8EA0]">Sex</span>
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                  {(['male', 'female', 'other'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSex(s)}
+                      className={`min-h-[34px] rounded-lg text-xs font-medium capitalize cursor-pointer ${
+                        sex === s ? 'bg-[#1B1B26] text-[#00E5A0]' : 'text-[#8E8EA0]'
+                      }`}
+                    >
+                      {s === 'other' ? 'Other' : s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Activity & Goal */}
+          <div className="space-y-3 border-t border-[#232332] pt-4">
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-[#8E8EA0]">Training frequency</span>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {ACTIVITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setActivityLevel(opt.id)}
+                    className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      activityLevel === opt.id
+                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/12 text-[#00E5A0]'
+                        : 'border-[#232332] bg-[#0A0A0F] text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-medium text-[#8E8EA0]">Daily goal</span>
+                {plan && (
+                  <span className="text-[11px] text-[#00E5A0]">
+                    Recommended: {GOAL_OPTIONS.find((g) => g.id === plan.recommendedGoal)?.label}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#232332] bg-[#0A0A0F] p-1">
+                {GOAL_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setGoalOverride(opt.id)}
+                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activeGoal === opt.id
+                        ? 'bg-[#1B1B26] text-[#00E5A0]'
+                        : 'text-[#8E8EA0] hover:text-[#F4F4F6]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Live Calculated Plan */}
+          {plan && (
+            <div className="space-y-4 rounded-2xl border border-[#00E5A0]/25 bg-[#0A0A0F] p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs text-[#8E8EA0]">Body Mass Index</p>
+                  <div className="flex items-baseline gap-2 mt-0.5">
+                    <span className="font-mono text-2xl font-bold tabular-nums text-[#F4F4F6]">
+                      {plan.bmi.toFixed(1)}
+                    </span>
+                    <span className={`text-xs font-semibold ${bmiTone}`}>{plan.bmiCategory}</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-[#8E8EA0]">Ideal weight</p>
+                  <p className="font-mono text-lg font-bold tabular-nums text-[#00E5A0] mt-0.5">
+                    {plan.idealWeightKg} kg
+                  </p>
+                  <p className="text-[11px] font-mono tabular-nums text-[#8E8EA0]">
+                    Range {plan.idealWeightMinKg}–{plan.idealWeightMaxKg} kg
+                  </p>
+                </div>
+              </div>
+
+              {/* BMI Gauge Bar */}
+              <div className="space-y-1">
+                <div className="relative h-2 w-full overflow-hidden rounded-full bg-gradient-to-r from-[#60A5FA] via-[#00E5A0] via-50% via-[#F59E0B] to-[#F87171]">
+                  <span
+                    className="absolute top-1/2 h-3.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#F4F4F6] ring-2 ring-[#0A0A0F]"
+                    style={{ left: `${bmiMarkerPct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between font-mono text-[10px] tabular-nums text-[#8E8EA0]">
+                  <span>15</span>
+                  <span>18.5</span>
+                  <span>25</span>
+                  <span>30</span>
+                  <span>35</span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#232332] pt-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[#C8C8D4]">
+                  <Scale className="h-3.5 w-3.5 text-[#00E5A0]" />
+                  {plan.weightDiffKg > 0.8
+                    ? `${plan.weightDiffKg} kg above ideal`
+                    : plan.weightDiffKg < -0.8
+                      ? `${Math.abs(plan.weightDiffKg)} kg below ideal`
+                      : 'Right inside your ideal zone'}
+                </span>
+                {plan.estimatedWeeksToIdeal > 0 && (
+                  <span className="font-mono tabular-nums text-[#F59E0B]">
+                    ~{plan.estimatedWeeksToIdeal} wks at {Math.abs(plan.dailyDelta)} kcal/day{' '}
+                    {plan.dailyDelta < 0 ? 'deficit' : 'surplus'}
+                  </span>
+                )}
+              </div>
+
+              {/* Auto-calculated Daily Targets */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-t border-[#232332] pt-3">
+                <div>
+                  <p className="inline-flex items-center gap-1 text-[11px] text-[#8E8EA0]">
+                    <Flame className="h-3 w-3 text-[#F59E0B]" />
+                    Calories
+                  </p>
+                  <p className="font-mono text-base font-bold tabular-nums text-[#F4F4F6]">
+                    {plan.targetCalories.toLocaleString('en-US')}
+                  </p>
+                  <p className="text-[10px] text-[#8E8EA0]">TDEE {plan.tdee.toLocaleString('en-US')}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[#8E8EA0]">Protein</p>
+                  <p className="font-mono text-base font-bold tabular-nums text-[#00E5A0]">
+                    {plan.proteinTargetG} g
+                  </p>
+                  <p className="text-[10px] text-[#8E8EA0]">Lean muscle</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[#8E8EA0]">Carbs / Fat</p>
+                  <p className="font-mono text-base font-bold tabular-nums text-[#F4F4F6]">
+                    {plan.carbsTargetG} / {plan.fatTargetG} g
+                  </p>
+                  <p className="text-[10px] text-[#8E8EA0]">Daily split</p>
+                </div>
+                <div>
+                  <p className="inline-flex items-center gap-1 text-[11px] text-[#8E8EA0]">
+                    <Droplets className="h-3 w-3 text-[#00E5A0]" />
+                    Water
+                  </p>
+                  <p className="font-mono text-base font-bold tabular-nums text-[#00E5A0]">
+                    {(plan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')} L
+                  </p>
+                  <p className="text-[10px] text-[#8E8EA0]">Training day</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 pt-1">
+            {onSkip && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSkip();
+                  onClose();
+                }}
+                className="min-h-[44px] w-full sm:w-auto rounded-xl px-4 text-xs font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+              >
+                Maybe later
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!plan}
+              onClick={handleApply}
+              className="inline-flex min-h-[46px] flex-1 w-full items-center justify-center gap-2 rounded-xl bg-[#00E5A0] px-5 text-sm font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] disabled:opacity-50 cursor-pointer"
+            >
+              <Check className="h-4 w-4" />
+              <span>Apply daily targets</span>
+            </button>
+          </div>
+          <p className="text-center text-[11px] text-[#8E8EA0] flex items-center justify-center gap-1.5">
+            <Target className="h-3 w-3 text-[#8E8EA0]" />
+            <span>General fitness estimate — adjust anytime in Preferences</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};

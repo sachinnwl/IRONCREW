@@ -21,6 +21,7 @@ import {
 import type {
   CrewAlertItem,
   CrewInfo,
+  CrewMemberProfile,
   CrewMemberSummary,
   DailyLogRecord,
   IronRankSummary,
@@ -46,6 +47,7 @@ interface Props {
   userSignedIn: boolean;
   onSignIn: () => void;
   crew: CrewInfo | null;
+  crewMembers?: CrewMemberProfile[];
   onCreateCrew: (name: string) => Promise<void>;
   onJoinCrew: (code: string) => Promise<void>;
   onLeaveCrew: () => Promise<void>;
@@ -62,6 +64,8 @@ interface Props {
   todayIntake: DailyIntake;
   onChangeWater: (deltaMl: number) => void;
   caloriesLogged?: number;
+  carbsLogged?: number;
+  fatLogged?: number;
   mealCount?: number;
   missingMainMeals?: MealSlot[];
   supplementsDoneCount?: number;
@@ -97,6 +101,7 @@ export const CrewView: React.FC<Props> = ({
   userSignedIn,
   onSignIn,
   crew,
+  crewMembers = [],
   onCreateCrew,
   onJoinCrew,
   onLeaveCrew,
@@ -113,6 +118,8 @@ export const CrewView: React.FC<Props> = ({
   todayIntake,
   onChangeWater,
   caloriesLogged = 0,
+  carbsLogged = 0,
+  fatLogged = 0,
   mealCount = 0,
   missingMainMeals = [],
   supplementsDoneCount,
@@ -130,6 +137,8 @@ export const CrewView: React.FC<Props> = ({
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [selectedMemberUid, setSelectedMemberUid] = useState<string | null>(null);
 
   const streakData = useMemo(
     () =>
@@ -234,14 +243,129 @@ export const CrewView: React.FC<Props> = ({
   const allDailyComplete = todayLog.waterDone && todayLog.foodDone && todayLog.workoutDone;
   const podium = leaderboard.slice(0, 3);
 
+  // Build unified 5-slot Crew Roster uniting crew.memberIds, crewMembers, workouts, and today's dailyLogs
+  const crewRoster = useMemo(() => {
+    if (!crew) return [];
+    const uidOrder = Array.from(new Set([crew.ownerId, ...crew.memberIds]));
+    const memberDocMap = new Map(crewMembers.map((m) => [m.uid, m]));
+
+    // Latest display name fallback from workouts / dailyLogs (for teammates on older APK)
+    const nameFallback = new Map<string, string>();
+    for (const w of workouts) {
+      if (w.authorName && !nameFallback.has(w.authorId)) nameFallback.set(w.authorId, w.authorName);
+    }
+    for (const l of dailyLogs) {
+      if (l.authorName && !nameFallback.has(l.authorId)) nameFallback.set(l.authorId, l.authorName);
+    }
+
+    const todayLogByUid = new Map<string, DailyLogRecord>();
+    for (const l of dailyLogs) {
+      if (l.dateKey === todayKey) todayLogByUid.set(l.authorId, l);
+    }
+    todayLogByUid.set(currentUid, todayLog);
+
+    const workoutDatesByUid = new Map<string, Set<string>>();
+    for (const w of workouts) {
+      const set = workoutDatesByUid.get(w.authorId) ?? new Set<string>();
+      set.add(w.dateKey);
+      workoutDatesByUid.set(w.authorId, set);
+    }
+
+    const items = uidOrder.slice(0, 5).map((uid) => {
+      const isMe = uid === currentUid;
+      const isOwner = uid === crew.ownerId;
+      const docMeta = memberDocMap.get(uid);
+      const rawName = isMe
+        ? settings.displayName
+        : docMeta?.displayName || nameFallback.get(uid) || 'Teammate';
+      const displayName = rawName.trim() || 'Teammate';
+      const firstName = displayName.split(/\s+/)[0] || displayName;
+      const initial = (
+        (isMe ? settings.avatarInitial : docMeta?.avatarInitial) ||
+        displayName.slice(0, 1) ||
+        'T'
+      )
+        .trim()
+        .toUpperCase()
+        .slice(0, 2);
+
+      const logToday = todayLogByUid.get(uid);
+      const waterDone = Boolean(logToday?.waterDone);
+      const foodDone = Boolean(logToday?.foodDone);
+      const workoutDone = Boolean(logToday?.workoutDone);
+      const allDoneToday = waterDone && foodDone && workoutDone;
+      const streak = isMe
+        ? streakData.currentStreak
+        : logToday?.streakDay && logToday.streakDay > 0
+          ? logToday.streakDay
+          : Math.min(workoutDatesByUid.get(uid)?.size ?? 0, 6);
+
+      return {
+        uid,
+        displayName,
+        firstName,
+        initial,
+        isMe,
+        isOwner,
+        waterDone,
+        foodDone,
+        workoutDone,
+        allDoneToday,
+        streak,
+      };
+    });
+
+    // Sort: Captain first, then You, then highest streak
+    return items.sort((a, b) => {
+      if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+      if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+      return b.streak - a.streak;
+    });
+  }, [crew, crewMembers, workouts, dailyLogs, todayKey, currentUid, todayLog, settings.displayName, settings.avatarInitial, streakData.currentStreak]);
+
+  const selectedMember = useMemo(
+    () => (selectedMemberUid ? crewRoster.find((m) => m.uid === selectedMemberUid) ?? null : null),
+    [selectedMemberUid, crewRoster],
+  );
+
+  const openSlotCount = crew ? Math.max(0, 5 - crewRoster.length) : 0;
+
   const handleCopyInvite = async () => {
     if (!crew) return;
-    const link = `${window.location.origin}?join=${crew.inviteCode}`;
+    const code = crew.inviteCode.trim().toUpperCase();
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(link);
-      onNotify(`Invite link copied (${crew.inviteCode})`, 'success');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      }
     } catch {
-      onNotify(`Code: ${crew.inviteCode}`, 'info');
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    triggerHaptic(12);
+    if (copied) {
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+      onNotify(`Copied code ${code}`, 'success');
+    } else {
+      onNotify(`Code: ${code}`, 'info');
     }
   };
 
@@ -309,10 +433,15 @@ export const CrewView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleCopyInvite}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#00E5A0]/50 bg-[#00E5A0]/10 px-3.5 text-xs font-semibold text-[#00E5A0] hover:bg-[#00E5A0]/20 whitespace-nowrap shrink-0 cursor-pointer"
+                  aria-label={`Copy invite code ${crew.inviteCode}`}
+                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    copiedCode
+                      ? 'border-[#00E5A0] bg-[#00E5A0]/20 text-[#00E5A0]'
+                      : 'border-[#00E5A0]/50 bg-[#00E5A0]/10 text-[#00E5A0] hover:bg-[#00E5A0]/20'
+                  }`}
                 >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span className="font-mono">{crew.inviteCode}</span>
+                  {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span className="font-mono tracking-wider">{copiedCode ? 'Copied' : crew.inviteCode}</span>
                 </button>
                 {crew.ownerId !== currentUid && (
                   <button
@@ -394,11 +523,134 @@ export const CrewView: React.FC<Props> = ({
             </form>
           </div>
         ) : (
-          <div className="mt-4 flex items-center justify-between border-t border-[#232332] pt-3.5 text-xs text-[#8E8EA0]">
-            <span>{crew.memberIds.length} of 5 member slots filled</span>
-            <span className="font-medium tabular-nums text-[#F4F4F6]">
-              {5 - crew.memberIds.length} invites remaining
-            </span>
+          <div className="mt-4 border-t border-[#232332] pt-4 space-y-3">
+            <div className="flex items-center justify-between text-[11px] text-[#8E8EA0]">
+              <span className="font-medium text-[#C8C8D4]">Squad roster</span>
+              <span className="font-mono tabular-nums">{crewRoster.length}/5 filled</span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              {crewRoster.map((member) => {
+                const selected = selectedMemberUid === member.uid;
+                return (
+                  <button
+                    key={member.uid}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setSelectedMemberUid((prev) => (prev === member.uid ? null : member.uid));
+                    }}
+                    title={`${member.displayName} · ${member.streak}d streak${member.allDoneToday ? ' · All 3 closed' : ''}`}
+                    className={`flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#00E5A0]/60 bg-[#00E5A0]/10'
+                        : 'border-[#232332] bg-[#0A0A0F]/80 hover:border-[#3A3A52]'
+                    }`}
+                  >
+                    <div className="relative">
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold ${
+                          member.allDoneToday
+                            ? 'border-[#00E5A0]/65 bg-[#00E5A0]/15 text-[#00E5A0]'
+                            : 'border-[#232332] bg-[#1B1B26] text-[#F4F4F6]'
+                        }`}
+                      >
+                        {member.initial}
+                      </span>
+                      {member.isOwner && (
+                        <Crown
+                          aria-label="Crew captain"
+                          className="absolute -left-1 -top-1 h-3.5 w-3.5 text-[#F59E0B] fill-[#F59E0B]"
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#0A0A0F] ${
+                          member.allDoneToday ? 'bg-[#00E5A0]' : 'bg-[#52526B]'
+                        }`}
+                      />
+                    </div>
+                    <span className="max-w-full truncate text-[11px] font-medium leading-tight text-[#F4F4F6]">
+                      {member.isMe ? 'You' : member.firstName}
+                    </span>
+                    <span className="font-mono text-[10px] leading-none tabular-nums text-[#8E8EA0]">
+                      {member.streak}d
+                    </span>
+                  </button>
+                );
+              })}
+
+              {Array.from({ length: openSlotCount }).map((_, idx) => (
+                <button
+                  key={`open-${idx}`}
+                  type="button"
+                  onClick={handleCopyInvite}
+                  aria-label="Copy invite code to fill open slot"
+                  className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#2A2A3D] bg-[#0A0A0F]/45 px-1 py-2 text-[#8E8EA0] hover:border-[#00E5A0]/50 hover:text-[#00E5A0] transition-colors cursor-pointer"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-current/40">
+                    <UserPlus className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="text-[11px] font-medium leading-tight">Invite</span>
+                  <span className="font-mono text-[10px] leading-none tabular-nums opacity-70">
+                    #{crewRoster.length + idx + 1}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {selectedMember && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#232332] bg-[#0A0A0F] px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="truncate font-semibold text-[#F4F4F6]">
+                    {selectedMember.displayName}
+                    {selectedMember.isOwner ? ' · Captain' : ''}
+                    {selectedMember.isMe ? ' · You' : ''}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums text-[#8E8EA0]">
+                    <span className={selectedMember.waterDone ? 'text-[#00E5A0]' : ''}>
+                      Water {selectedMember.waterDone ? '✓' : '·'}
+                    </span>
+                    <span className={selectedMember.foodDone ? 'text-[#00E5A0]' : ''}>
+                      Food {selectedMember.foodDone ? '✓' : '·'}
+                    </span>
+                    <span className={selectedMember.workoutDone ? 'text-[#00E5A0]' : ''}>
+                      Lift {selectedMember.workoutDone ? '✓' : '·'}
+                    </span>
+                    <span className="font-mono">{selectedMember.streak}d streak</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!selectedMember.isMe && !selectedMember.allDoneToday && (
+                    <button
+                      type="button"
+                      disabled={hasNudgedToday(selectedMember.uid)}
+                      onClick={() => {
+                        triggerHaptic(12);
+                        onNudgeMember(selectedMember.uid, selectedMember.displayName);
+                      }}
+                      className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold cursor-pointer ${
+                        hasNudgedToday(selectedMember.uid)
+                          ? 'border-[#232332] bg-[#14141C] text-[#8E8EA0] cursor-default'
+                          : 'border-[#F59E0B]/45 bg-[#F59E0B]/10 text-[#F59E0B] hover:bg-[#F59E0B]/20'
+                      }`}
+                    >
+                      <Megaphone className="h-3 w-3" />
+                      <span>{hasNudgedToday(selectedMember.uid) ? 'Nudged' : 'Nudge'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMemberUid(null)}
+                    aria-label="Close member details"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -856,6 +1108,10 @@ export const CrewView: React.FC<Props> = ({
                   onChangeWater={onChangeWater}
                   caloriesLogged={caloriesLogged}
                   calorieTarget={settings.calorieTarget ?? 2200}
+                  carbsLogged={carbsLogged}
+                  carbsTargetG={settings.carbsTargetG ?? 240}
+                  fatLogged={fatLogged}
+                  fatTargetG={settings.fatTargetG ?? 70}
                   mealCount={mealCount}
                   supplementsDoneCount={supplementsDoneCount}
                   progressOnly

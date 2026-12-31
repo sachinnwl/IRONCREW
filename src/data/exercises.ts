@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   carbsTargetG: 240,
   fatTargetG: 70,
   restSoundMuted: false,
+  restSoundVolume: 0.85,
   smartRestEnabled: true,
   stepTarget: 10000,
   restAlertEnabled: true,

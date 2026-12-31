@@ -13,6 +13,7 @@ import type {
   BiometricDayRecord,
   CrewAlertItem,
   CrewInfo,
+  CrewMemberProfile,
   DailyLogRecord,
   ExerciseCatalogItem,
   FoodItem,
@@ -68,10 +69,11 @@ import {
   subscribeCrewData,
   toggleReactionInCloud,
   updateRoutineInCloud,
+  upsertCrewMemberProfile,
   upsertUserProfile,
 } from './lib/crewService';
 import { auth, testFirestoreConnection } from './lib/firebase';
-import { signInWithGoogleSmart, signOutSmart } from './lib/nativeAuth';
+import { signInWithGoogleSmart, signOutSmart, type SignInErrorKind } from './lib/nativeAuth';
 import { playRestCompleteChime, triggerHaptic, useWakeLock } from './lib/feedback';
 import {
   deleteLocalPhoto,
@@ -102,6 +104,8 @@ import {
   type RemoteVersionInfo,
 } from './lib/nativeBridge';
 import { AuditView } from './components/AuditView';
+import { AuthSheetModal } from './components/AuthSheetModal';
+import { BodyProfileModal } from './components/BodyProfileModal';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
 import { InviteJoinModal } from './components/InviteJoinModal';
@@ -117,6 +121,7 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { TrainView } from './components/TrainView';
 import { TransformView } from './components/TransformView';
 import { UpdateBanner } from './components/UpdateBanner';
+import { UpdateModal } from './components/UpdateModal';
 
 const STORAGE_KEYS = {
   settings: 'ironcrew_settings_v1',
@@ -233,12 +238,17 @@ export default function App() {
   });
   const [signingIn, setSigningIn] = useState(false);
   const [signInNote, setSignInNote] = useState<string | null>(null);
+  const [signInErrorKind, setSignInErrorKind] = useState<SignInErrorKind | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [bodyProfileOpen, setBodyProfileOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [crew, setCrew] = useState<CrewInfo | null>(null);
+  const [crewMembers, setCrewMembers] = useState<CrewMemberProfile[]>([]);
 
   const currentUid = fbUser?.uid ?? 'local-user';
 
@@ -662,7 +672,12 @@ export default function App() {
 
   // Live Crew real-time Firestore listeners (powered by persistent offline cache)
   useEffect(() => {
-    if (!fbUser || !crew) return;
+    if (!fbUser || !crew) {
+      setCrewMembers([]);
+      return;
+    }
+    // Auto-backfill self roster badge for existing crews (zero no-op writes if unchanged)
+    upsertCrewMemberProfile(crew.id, fbUser.uid, settings.displayName, settings.avatarInitial).catch(() => {});
     seenLiveEventIdsRef.current = null;
     const unsub = subscribeCrewData(crew.id, fbUser.uid, crew.ownerId, {
       onWorkouts: (cloudWorkouts) => {
@@ -751,6 +766,9 @@ export default function App() {
         }
         setReactions(cloudReactions);
       },
+      onMembers: (members) => {
+        setCrewMembers(members);
+      },
     });
     return unsub;
   }, [fbUser, crew, settings.weightUnit, todayKey]);
@@ -770,8 +788,8 @@ export default function App() {
     if (restRemainingSec <= 0) {
       setRestRemainingSec(null);
       cancelRestNotification().catch(() => {});
-      playRestCompleteChime(Boolean(settings.restSoundMuted));
-      triggerHaptic([110, 55, 110]);
+      playRestCompleteChime(Boolean(settings.restSoundMuted), settings.restSoundVolume ?? 0.85);
+      triggerHaptic([140, 60, 140, 60, 200]);
       notify('Rest complete — next set ready', 'info');
       return;
     }
@@ -779,11 +797,23 @@ export default function App() {
       setRestRemainingSec((prev) => (prev === null ? null : prev - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [restRemainingSec, settings.restSoundMuted, notify]);
+  }, [restRemainingSec, settings.restSoundMuted, settings.restSoundVolume, notify]);
 
   // Hardware Android back button stack (closes overlays top-down before exiting)
   useEffect(() => {
     return registerHardwareBackButton(() => {
+      if (authModalOpen) {
+        setAuthModalOpen(false);
+        return true;
+      }
+      if (updateModalOpen) {
+        setUpdateModalOpen(false);
+        return true;
+      }
+      if (bodyProfileOpen) {
+        setBodyProfileOpen(false);
+        return true;
+      }
       if (onboardingOpen) {
         try {
           localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
@@ -819,7 +849,18 @@ export default function App() {
       }
       return false;
     });
-  }, [onboardingOpen, nutritionSheetOpen, settingsOpen, sessionSummary, pendingInviteCode, previewPosterLog, activeTab]);
+  }, [
+    authModalOpen,
+    updateModalOpen,
+    bodyProfileOpen,
+    onboardingOpen,
+    nutritionSheetOpen,
+    settingsOpen,
+    sessionSummary,
+    pendingInviteCode,
+    previewPosterLog,
+    activeTab,
+  ]);
 
   const yesterdayKey = useMemo(() => {
     const d = new Date(`${todayKey}T12:00:00`);
@@ -835,11 +876,20 @@ export default function App() {
   const todayMealMacros = useMemo(() => {
     let calories = 0;
     let protein = 0;
+    let carbs = 0;
+    let fat = 0;
     for (const e of todayNutrition.entries) {
       calories += e.calories;
       protein += e.protein;
+      carbs += e.carbs ?? 0;
+      fat += e.fat ?? 0;
     }
-    return { calories: Math.round(calories), protein: Math.round(protein) };
+    return {
+      calories: Math.round(calories),
+      protein: Math.round(protein),
+      carbs: Math.round(carbs),
+      fat: Math.round(fat),
+    };
   }, [todayNutrition.entries]);
 
   const todayIntakeRaw: DailyIntake = dailyIntakeMap[todayKey] ?? { waterMl: 0, proteinG: 0 };
@@ -1640,17 +1690,31 @@ export default function App() {
     setDailyLogs((prev) => prev.filter((d) => d.authorId !== 'local-user' && d.authorId !== 'local-seed'));
   };
 
+  const handleOpenAuthSheet = () => {
+    setSignInNote(null);
+    setSignInErrorKind(null);
+    setSettingsOpen(false);
+    setAuthModalOpen(true);
+  };
+
   const handleSignIn = async () => {
     setSigningIn(true);
     setSignInNote(null);
+    setSignInErrorKind(null);
     try {
       const outcome = await signInWithGoogleSmart();
       if (outcome.ok) {
         notify('Signed in with Google', 'success');
         setSignInNote(null);
+        setSignInErrorKind(null);
+        setAuthModalOpen(false);
+        if (!onboardingOpen && (!settings.heightCm || !settings.weightKg) && !settings.bodyProfileSkipped) {
+          setBodyProfileOpen(true);
+        }
       } else {
         const msg = outcome.errorMessage || 'Google sign-in was closed or blocked';
         setSignInNote(msg);
+        setSignInErrorKind(outcome.errorKind ?? 'unknown');
         notify(msg, 'warn');
       }
     } finally {
@@ -1658,10 +1722,21 @@ export default function App() {
     }
   };
 
+  const handleApplyBodyProfile = (patch: Partial<UserSettings>) => {
+    const next = { ...settings, ...patch };
+    handleSaveSettings(next);
+    notify('BMI & daily macro targets updated', 'success');
+  };
+
+  const handleSkipBodyProfile = () => {
+    setSettings((prev) => ({ ...prev, bodyProfileSkipped: true }));
+  };
+
   const handleSignOut = async () => {
     await signOutSmart();
     setCrew(null);
     setSignInNote(null);
+    setSignInErrorKind(null);
     notify('Signed out · Continuing locally', 'info');
   };
 
@@ -1685,7 +1760,7 @@ export default function App() {
   const handleCreateCrew = async (name: string) => {
     if (!fbUser) return;
     try {
-      const created = await createCrewInCloud(fbUser.uid, name);
+      const created = await createCrewInCloud(fbUser.uid, name, settings.displayName, settings.avatarInitial);
       purgeLocalSeedRows();
       setCrew(created);
       const nextSettings = { ...settings, crewId: created.id };
@@ -1701,7 +1776,7 @@ export default function App() {
   const handleJoinCrew = async (code: string) => {
     if (!fbUser) return;
     try {
-      const joined = await joinCrewByCode(fbUser.uid, code);
+      const joined = await joinCrewByCode(fbUser.uid, code, settings.displayName, settings.avatarInitial);
       purgeLocalSeedRows();
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id };
@@ -1719,6 +1794,7 @@ export default function App() {
     try {
       await leaveCrewInCloud(fbUser.uid, crew.id);
       setCrew(null);
+      setCrewMembers([]);
       setSettings((prev) => ({ ...prev, crewId: undefined }));
       notify('Left crew', 'info');
     } catch {
@@ -1733,6 +1809,9 @@ export default function App() {
       try {
         const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
         await upsertUserProfile(fbUser.uid, next, s.currentStreak, s.bestStreak, s.monthlySessions);
+        if (crew) {
+          await upsertCrewMemberProfile(crew.id, fbUser.uid, next.displayName, next.avatarInitial);
+        }
       } catch {
         // Local copy already saved
       }
@@ -1761,7 +1840,7 @@ export default function App() {
     setJoiningInvite(true);
     setInviteError(null);
     try {
-      const joined = await joinCrewByCode(fbUser.uid, pendingInviteCode);
+      const joined = await joinCrewByCode(fbUser.uid, pendingInviteCode, settings.displayName, settings.avatarInitial);
       purgeLocalSeedRows();
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id };
@@ -2002,6 +2081,7 @@ export default function App() {
 
       <UpdateBanner
         update={remoteUpdate}
+        onOpenUpdate={() => setUpdateModalOpen(true)}
         onDismissUpdate={() => {
           if (remoteUpdate) {
             localStorage.setItem(STORAGE_KEYS.dismissedUpdate, remoteUpdate.version);
@@ -2018,6 +2098,33 @@ export default function App() {
           setWhatsNew(null);
         }}
       />
+
+      {!onboardingOpen && (!settings.heightCm || !settings.weightKg) && !settings.bodyProfileSkipped && (
+        <div className="border-b border-[#232332] bg-[#14141C]/90">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
+            <p className="text-xs text-[#C8C8D4]">
+              <span className="font-semibold text-[#F4F4F6]">Personalize your targets:</span>{' '}
+              Enter height &amp; weight to calculate BMI, ideal weight, calories, macros &amp; water.
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleSkipBodyProfile}
+                className="min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium text-[#8E8EA0] hover:text-[#F4F4F6] cursor-pointer"
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                onClick={() => setBodyProfileOpen(true)}
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-[#00E5A0] px-3 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer whitespace-nowrap"
+              >
+                Calculate BMI
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main id="top" className="mx-auto max-w-7xl px-4 py-6 pb-28 sm:px-6 md:pb-12 lg:px-8">
@@ -2119,8 +2226,9 @@ export default function App() {
           <CrewView
             settings={settings}
             userSignedIn={Boolean(fbUser)}
-            onSignIn={handleSignIn}
+            onSignIn={handleOpenAuthSheet}
             crew={crew}
+            crewMembers={crewMembers}
             onCreateCrew={handleCreateCrew}
             onJoinCrew={handleJoinCrew}
             onLeaveCrew={handleLeaveCrew}
@@ -2137,6 +2245,8 @@ export default function App() {
             todayIntake={todayIntake}
             onChangeWater={handleChangeWater}
             caloriesLogged={todayMealMacros.calories}
+            carbsLogged={todayMealMacros.carbs}
+            fatLogged={todayMealMacros.fat}
             mealCount={todayMealCount}
             missingMainMeals={missingMainMeals}
             supplementsDoneCount={todayNutrition.supplementsDone.length}
@@ -2163,6 +2273,7 @@ export default function App() {
             onUpdateTodayBiometrics={handleUpdateTodayBiometrics}
             onUpdateTodayMetrics={handleUpdateTodayMetrics}
             onJumpToTrain={() => setActiveTab('train')}
+            onOpenBodyProfile={() => setBodyProfileOpen(true)}
             onNotify={notify}
             todayIntake={todayIntake}
             onChangeWater={handleChangeWater}
@@ -2231,7 +2342,7 @@ export default function App() {
         onSave={handleSaveSettings}
         userSignedIn={Boolean(fbUser)}
         userEmail={fbUser?.email}
-        onSignIn={handleSignIn}
+        onSignIn={handleOpenAuthSheet}
         onSignOut={handleSignOut}
         onResetSampleData={handleResetSampleData}
         onExportBackup={handleExportBackup}
@@ -2240,9 +2351,14 @@ export default function App() {
           setSettingsOpen(false);
           setOnboardingOpen(true);
         }}
+        onOpenBodyProfile={() => {
+          setSettingsOpen(false);
+          setBodyProfileOpen(true);
+        }}
         onUpdateFound={(info) => {
           setRemoteUpdate(info);
           setSettingsOpen(false);
+          setUpdateModalOpen(true);
         }}
         missingAlertLabels={missingAlertLabels}
         onNotify={notify}
@@ -2315,6 +2431,31 @@ export default function App() {
         unit={settings.weightUnit}
         tierLabel={`${ironRank.tier} · ${ironRank.xp.toLocaleString('en-US')} XP`}
         onClose={() => setPreviewPosterLog(null)}
+        onNotify={notify}
+      />
+
+      <UpdateModal
+        update={remoteUpdate}
+        open={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+        onNotify={notify}
+      />
+
+      <BodyProfileModal
+        open={bodyProfileOpen}
+        settings={settings}
+        onApply={handleApplyBodyProfile}
+        onSkip={handleSkipBodyProfile}
+        onClose={() => setBodyProfileOpen(false)}
+      />
+
+      <AuthSheetModal
+        open={authModalOpen}
+        signingIn={signingIn}
+        errorMessage={signInNote}
+        errorKind={signInErrorKind}
+        onConfirmSignIn={handleSignIn}
+        onClose={() => setAuthModalOpen(false)}
         onNotify={notify}
       />
 

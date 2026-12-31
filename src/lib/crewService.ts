@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import type {
   CrewInfo,
+  CrewMemberProfile,
   DailyLogRecord,
   ReactionKind,
   ReactionRecord,
@@ -116,7 +117,48 @@ export async function fetchUserProfile(uid: string): Promise<Partial<UserSetting
   }
 }
 
-export async function createCrewInCloud(uid: string, name: string): Promise<CrewInfo> {
+export async function upsertCrewMemberProfile(
+  crewId: string,
+  uid: string,
+  displayName: string,
+  avatarInitial?: string,
+): Promise<void> {
+  const path = `crews/${crewId}/members/${uid}`;
+  const cleanName = (displayName.trim() || 'Member').slice(0, 48);
+  const cleanInitial = (avatarInitial || cleanName.slice(0, 1) || 'M').trim().toUpperCase().slice(0, 2) || 'M';
+  const ref = doc(db, 'crews', crewId, 'members', uid);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      const prev = existing.data();
+      if (prev.displayName === cleanName && prev.avatarInitial === cleanInitial) {
+        return; // Zero no-op writes
+      }
+      await updateDoc(ref, {
+        displayName: cleanName,
+        avatarInitial: cleanInitial,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid,
+        displayName: cleanName,
+        avatarInitial: cleanInitial,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-blocking: crew still works offline or while rules propagate
+  }
+}
+
+export async function createCrewInCloud(
+  uid: string,
+  name: string,
+  displayName = 'Captain',
+  avatarInitial?: string,
+): Promise<CrewInfo> {
   const crewId = makeSafeId('crew');
   const inviteCode = generateInviteCode();
   const batch = writeBatch(db);
@@ -136,13 +178,19 @@ export async function createCrewInCloud(uid: string, name: string): Promise<Crew
   });
   try {
     await batch.commit();
+    await upsertCrewMemberProfile(crewId, uid, displayName, avatarInitial);
     return { id: crewId, name: name.trim().slice(0, 48), inviteCode, ownerId: uid, memberIds: [uid] };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `crews/${crewId}`);
   }
 }
 
-export async function joinCrewByCode(uid: string, rawCode: string): Promise<CrewInfo> {
+export async function joinCrewByCode(
+  uid: string,
+  rawCode: string,
+  displayName = 'Member',
+  avatarInitial?: string,
+): Promise<CrewInfo> {
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{6,12}$/.test(code)) {
     throw new Error('Invite code must be 6 to 12 letters or digits.');
@@ -166,6 +214,7 @@ export async function joinCrewByCode(uid: string, rawCode: string): Promise<Crew
       memberIds: arrayUnion(uid),
       updatedAt: serverTimestamp(),
     });
+    await upsertCrewMemberProfile(crewId, uid, displayName, avatarInitial);
     const crewSnap = await getDoc(crewRef);
     const d = crewSnap.data()!;
     return {
@@ -218,6 +267,8 @@ export async function fetchMyCrew(uid: string, crewId?: string): Promise<CrewInf
 
 export async function leaveCrewInCloud(uid: string, crewId: string): Promise<void> {
   try {
+    // Delete member roster badge BEFORE removing UID so isCrewMember(crewId) passes
+    await deleteDoc(doc(db, 'crews', crewId, 'members', uid)).catch(() => {});
     await updateDoc(doc(db, 'crews', crewId), {
       memberIds: arrayRemove(uid),
       updatedAt: serverTimestamp(),
@@ -534,6 +585,7 @@ export function subscribeCrewData(
     onRoutines: (rows: RoutineTemplate[]) => void;
     onDailyLogs: (rows: DailyLogRecord[]) => void;
     onReactions: (rows: ReactionRecord[]) => void;
+    onMembers?: (rows: CrewMemberProfile[]) => void;
   },
 ): () => void {
   const unsubWorkouts = onSnapshot(
@@ -643,11 +695,33 @@ export function subscribeCrewData(
     () => {},
   );
 
+  const unsubMembers = callbacks.onMembers
+    ? onSnapshot(
+        query(collection(db, `crews/${crewId}/members`), limit(5)),
+        (snaps) => {
+          callbacks.onMembers?.(
+            snaps.docs.map((s) => {
+              const d = s.data();
+              return {
+                uid: String(d.uid || s.id),
+                displayName: String(d.displayName || 'Teammate'),
+                avatarInitial: String(d.avatarInitial || 'T').slice(0, 2).toUpperCase(),
+                joinedAtMs: toMs(d.joinedAt),
+                updatedAtMs: toMs(d.updatedAt),
+              };
+            }),
+          );
+        },
+        () => {},
+      )
+    : () => {};
+
   return () => {
     unsubWorkouts();
     unsubRoutines();
     unsubLogs();
     unsubReactions();
+    unsubMembers();
   };
 }
 

@@ -161,9 +161,13 @@ export async function renderSummaryPosterBlob(
   ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(checks, 96, 1026);
 
+  ctx.fillStyle = '#6E6E82';
+  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.fillText('Daily proof · Auto-expires in 8d', 96, 1094);
+  const creditText = 'by Sachin Nawale';
+  const creditW = ctx.measureText(creditText).width;
   ctx.fillStyle = '#8E8EA0';
-  ctx.font = '400 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('Auto-purges from cloud metadata after 8 days · Zero photo bloat', 96, 1094);
+  ctx.fillText(creditText, width - 96 - creditW, 1094);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {

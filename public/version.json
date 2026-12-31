@@ -1,14 +1,14 @@
 {
-  "version": "1.3.0",
-  "versionCode": 10300,
+  "version": "1.4.0",
+  "versionCode": 10400,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Massive Indian/Nashik/QSR food database (520+ items), 420+ exercises, swipeable Routine Deck, live Poster Preview & native Android Save/Share, auto-silencing +1 hr retry streak alerts, and flagship competitive Crew Hub.",
+  "notes": "Exact crew invite code copy, live 5-slot crew roster strip, BMI & ideal weight blueprint popup with auto-updated macros/water, fixed in-app APK updater, loud rest chime & high-priority alerts, improved Google Sign-In, and 562+ foods including edamame.",
   "highlights": [
-    "520+ foods: McDonald's, Domino's, Pizza Hut, KFC, Burger King, Subway, Starbucks India, Nashik & Maharashtrian home & street food, Punjabi, South Indian, and packaged snacks",
-    "420+ unique exercises with multi-word search and expanded pagination",
-    "Exact comma lifting volume everywhere (4,250 kg / 40,000 kg) and swipeable card deck inside the Routines tab",
-    "Full-screen Daily Summary Poster preview with native Android Save (Documents/IronCrew) & Share, plus top-of-Crew poster showcase",
-    "Smart auto-silencing streak audit alert (+1 hr retry, skips Sunday, cancels once Water, Food & Workout are done) plus Test Alert button",
-    "Flagship Crew Hub with IronRank XP tiers, Streak Shields, Weekly Crew Challenge, Rivalry Podium crowns, Alert Bell, Hype cheers & Streak Nudges"
+    "Exact Crew invite code copy (code only, zero URL junk) with Android-safe clipboard fallback",
+    "Compact 5-slot live Crew Roster strip inside the Crew Hub header with today ring dot, streak days, captain crown, dashed + Invite slots & 1-tap Nudge",
+    "Personal Body Profile & Blueprint Reveal popup: BMI vs ideal BMI, ideal weight range, realistic goal timeline, motivating punch line, and auto-updated Calories, Protein, Carbs, Fat & Water targets",
+    "Fixed in-app Android APK updater with a dedicated Update Sheet and native system-browser download trigger",
+    "Loud rest timer chime (volume slider 25%–100% + Test Chime) and high-priority v2 Android notification channels",
+    "Improved Google Sign-In sheet and 562 unique foods including 6 edamame dishes (searchable as edamame or edmame), tofu, tempeh, quinoa, seeds, Greek yogurt & skyr"
   ]
 }

@@ -76,6 +76,14 @@ export interface CrewInfo {
   memberIds: string[];
 }
 
+export interface CrewMemberProfile {
+  uid: string;
+  displayName: string;
+  avatarInitial: string;
+  joinedAtMs: number;
+  updatedAtMs: number;
+}
+
 export interface DailyLogRecord {
   id: string;
   authorId: string;
@@ -137,6 +145,15 @@ export interface UserSettings {
   stepTarget?: number;
   restAlertEnabled?: boolean;
   auditAlertEnabled?: boolean;
+  restSoundVolume?: number; // 0.2 to 1.0 (default 0.85)
+  heightCm?: number;
+  weightKg?: number;
+  age?: number;
+  sex?: 'male' | 'female' | 'other';
+  activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
+  fitnessGoal?: 'lose' | 'maintain' | 'gain';
+  goalWeightKg?: number;
+  bodyProfileSkipped?: boolean;
 }
 
 export type PhotoMilestone = 'Weekly' | 'Monthly' | 'Semi-Annual' | 'Annual';

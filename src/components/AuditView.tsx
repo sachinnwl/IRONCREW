@@ -8,6 +8,7 @@ import {
   HeartPulse,
   Moon,
   RefreshCw,
+  Scale,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
@@ -32,7 +33,7 @@ import type {
   UserSettings,
   WorkoutRecord,
 } from '../types';
-import { computeMuscleRecovery } from '../lib/analytics';
+import { computeBodyPlan, computeMuscleRecovery } from '../lib/analytics';
 import {
   checkHealthConnectAvailability,
   computeEstimatedRecovery,
@@ -59,6 +60,7 @@ interface Props {
   ) => void;
   onToggleDailyTask?: never;
   onJumpToTrain: () => void;
+  onOpenBodyProfile?: () => void;
   onNotify: (text: string, tone?: 'success' | 'info' | 'warn') => void;
   todayIntake: DailyIntake;
   onChangeWater: (deltaMl: number) => void;
@@ -101,6 +103,7 @@ export const AuditView: React.FC<Props> = ({
   onUpdateTodayBiometrics,
   onUpdateTodayMetrics,
   onJumpToTrain,
+  onOpenBodyProfile,
   onNotify,
   todayIntake,
   missingMainMeals = [],
@@ -822,9 +825,48 @@ export const AuditView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Tab 2: Body — Muscle Readiness + Suggested Focus + Hybrid Manual Backup */}
+      {/* Tab 2: Body — BMI & Targets + Muscle Readiness + Hybrid Manual Backup */}
       {activeTab === 'body' && (
         <div className="space-y-5">
+          {onOpenBodyProfile && (() => {
+            const bodyPlan =
+              settings.heightCm && settings.weightKg
+                ? computeBodyPlan({
+                    heightCm: settings.heightCm,
+                    weightKg: settings.weightKg,
+                    age: settings.age ?? 26,
+                    sex: settings.sex ?? 'male',
+                    activityLevel: settings.activityLevel ?? 'moderate',
+                    fitnessGoal: settings.fitnessGoal,
+                  })
+                : null;
+            return (
+              <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#00E5A0]/30 bg-[#00E5A0]/10">
+                    <Scale className="h-4 w-4 text-[#00E5A0]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-[#F4F4F6]">
+                      {bodyPlan ? `BMI ${bodyPlan.bmi.toFixed(1)} · ${bodyPlan.bmiCategory}` : 'Body Profile & BMI'}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#8E8EA0] tabular-nums">
+                      {bodyPlan
+                        ? `Ideal ${bodyPlan.idealWeightKg} kg · Target ${bodyPlan.targetCalories.toLocaleString('en-US')} kcal · ${bodyPlan.proteinTargetG}P / ${bodyPlan.carbsTargetG}C / ${bodyPlan.fatTargetG}F · ${(bodyPlan.waterTargetMl / 1000).toFixed(2).replace(/\.00$/, '')} L`
+                        : 'Enter height & weight to compute ideal weight, calories, macros & water.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenBodyProfile}
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#00E5A0] px-4 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  {bodyPlan ? 'Update profile' : 'Calculate BMI'}
+                </button>
+              </section>
+            );
+          })()}
           <section className="rounded-2xl border border-[#232332] bg-[#14141C] obsidian-card p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

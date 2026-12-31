@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, ChevronDown, ChevronUp, Download, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Sparkles, X } from 'lucide-react';
 import type { RemoteVersionInfo } from '../lib/nativeBridge';
 
 interface Props {
   update: RemoteVersionInfo | null;
+  onOpenUpdate?: () => void;
   onDismissUpdate: () => void;
   whatsNew?: { version: string; highlights: string[] } | null;
   onDismissWhatsNew?: () => void;
@@ -11,6 +12,7 @@ interface Props {
 
 export const UpdateBanner: React.FC<Props> = ({
   update,
+  onOpenUpdate,
   onDismissUpdate,
   whatsNew,
   onDismissWhatsNew,
@@ -35,20 +37,19 @@ export const UpdateBanner: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={update.releaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#00E5A0] px-3 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0]"
+                <button
+                  type="button"
+                  onClick={onOpenUpdate}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00E5A0] px-3.5 text-xs font-semibold text-[#0A0A0F] hover:bg-[#19f0b0] cursor-pointer whitespace-nowrap"
                 >
-                  <span>Download APK</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Install update</span>
+                </button>
                 <button
                   type="button"
                   onClick={onDismissUpdate}
                   aria-label="Dismiss update banner"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#8E8EA0] hover:bg-[#1B1B26] hover:text-[#F4F4F6] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>

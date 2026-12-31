@@ -544,6 +544,10 @@ export const OnboardingExperience: React.FC<Props> = ({
                   Skip to app
                 </button>
               </div>
+
+              <p className="pt-1 text-center sm:text-left text-[11px] font-mono tracking-wide text-[#6E6E82]">
+                Crafted by Sachin Nawale
+              </p>
             </div>
           )}
 

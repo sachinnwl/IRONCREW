@@ -15,6 +15,10 @@ interface Props {
   progressOnly?: boolean;
   caloriesLogged?: number;
   calorieTarget?: number;
+  carbsLogged?: number;
+  carbsTargetG?: number;
+  fatLogged?: number;
+  fatTargetG?: number;
   mealCount?: number;
   supplementsDoneCount?: number;
   onOpenNutrition?: (initialTab?: 'food' | 'supplements' | 'water') => void;
@@ -29,6 +33,10 @@ export const DailyTargetsCard: React.FC<Props> = ({
   progressOnly = false,
   caloriesLogged = 0,
   calorieTarget = 2200,
+  carbsLogged = 0,
+  carbsTargetG = 240,
+  fatLogged = 0,
+  fatTargetG = 70,
   mealCount = 0,
   supplementsDoneCount,
   onOpenNutrition,
@@ -36,6 +44,8 @@ export const DailyTargetsCard: React.FC<Props> = ({
   const waterPct = Math.min(100, Math.round((intake.waterMl / Math.max(1, waterTargetMl)) * 100));
   const proteinPct = Math.min(100, Math.round((intake.proteinG / Math.max(1, proteinTargetG)) * 100));
   const calPct = Math.min(100, Math.round((caloriesLogged / Math.max(1, calorieTarget)) * 100));
+  const carbsPct = Math.min(100, Math.round((carbsLogged / Math.max(1, carbsTargetG)) * 100));
+  const fatPct = Math.min(100, Math.round((fatLogged / Math.max(1, fatTargetG)) * 100));
   const waterL = (intake.waterMl / 1000).toFixed(2).replace(/\.00$/, '');
   const targetL = (waterTargetMl / 1000).toFixed(1);
   const mealsReady = mealCount >= 3;
@@ -92,6 +102,10 @@ export const DailyTargetsCard: React.FC<Props> = ({
             </div>
           );
         })}
+        <div className="flex items-center justify-between gap-3 pt-1 text-[11px] font-mono tabular-nums text-[#8E8EA0]">
+          <span>Carbs {carbsLogged}/{carbsTargetG}g</span>
+          <span>Fat {fatLogged}/{fatTargetG}g</span>
+        </div>
       </div>
     );
   }
@@ -191,6 +205,34 @@ export const DailyTargetsCard: React.FC<Props> = ({
             }`}
             style={{ width: `${calPct}%` }}
           />
+        </div>
+      </div>
+
+      {/* Carbs & Fat split */}
+      <div className="grid grid-cols-2 gap-3 pt-0.5">
+        <div>
+          <div className="flex items-center justify-between text-[11px] text-[#8E8EA0]">
+            <span>Carbs</span>
+            <span className="font-mono tabular-nums text-[#C8C8D4]">{carbsLogged}/{carbsTargetG}g</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
+            <div
+              className="h-full rounded-full bg-[#60A5FA]/85 transition-[width] duration-500 ease-out"
+              style={{ width: `${carbsPct}%` }}
+            />
+          </div>
+        </div>
+        <div>
+          <div className="flex items-center justify-between text-[11px] text-[#8E8EA0]">
+            <span>Fat</span>
+            <span className="font-mono tabular-nums text-[#C8C8D4]">{fatLogged}/{fatTargetG}g</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#0A0A0F]">
+            <div
+              className="h-full rounded-full bg-[#F59E0B]/80 transition-[width] duration-500 ease-out"
+              style={{ width: `${fatPct}%` }}
+            />
+          </div>
         </div>
       </div>
 
