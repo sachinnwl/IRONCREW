@@ -1,4 +1,4 @@
-export type AppTab = 'train' | 'crew' | 'audit' | 'progress' | 'transform';
+export type AppTab = 'train' | 'fuel' | 'crew' | 'audit' | 'progress';
 
 export type MuscleGroup =
   | 'Chest'

@@ -36,10 +36,11 @@ import {
   computeStreaks,
   filterExpiredPosters,
   formatShortVolume,
+  getPosterSessionSummary,
   getTtlDaysRemaining,
+  isPlaceholderDisplayName,
 } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
-import { DailyTargetsCard, type DailyIntake } from './DailyTargetsCard';
 import posterTextureImg from '../assets/images/ironcrew_poster_texture_1798554706057.jpg';
 
 interface Props {
@@ -61,7 +62,7 @@ interface Props {
   onOpenPoster: (log: DailyLogRecord) => void;
   currentUid: string;
   onNotify: (text: string, tone?: 'success' | 'info' | 'warn') => void;
-  todayIntake: DailyIntake;
+  todayIntake: { waterMl: number; proteinG: number };
   onChangeWater: (deltaMl: number) => void;
   caloriesLogged?: number;
   carbsLogged?: number;
@@ -71,6 +72,7 @@ interface Props {
   supplementsDoneCount?: number;
   onOpenNutrition?: (initialTab?: 'food' | 'supplements' | 'water') => void;
   onJumpToTrain?: () => void;
+  onJumpToFuel?: () => void;
   ironRank: IronRankSummary;
   momentumCopy: string;
   crewAlerts: CrewAlertItem[];
@@ -116,15 +118,11 @@ export const CrewView: React.FC<Props> = ({
   currentUid,
   onNotify,
   todayIntake,
-  onChangeWater,
   caloriesLogged = 0,
-  carbsLogged = 0,
-  fatLogged = 0,
-  mealCount = 0,
   missingMainMeals = [],
-  supplementsDoneCount,
   onOpenNutrition,
   onJumpToTrain,
+  onJumpToFuel,
   ironRank,
   momentumCopy,
   crewAlerts,
@@ -249,13 +247,17 @@ export const CrewView: React.FC<Props> = ({
     const uidOrder = Array.from(new Set([crew.ownerId, ...crew.memberIds]));
     const memberDocMap = new Map(crewMembers.map((m) => [m.uid, m]));
 
-    // Latest display name fallback from workouts / dailyLogs (for teammates on older APK)
+    // Latest real display name fallback from workouts / dailyLogs (skipping generic placeholders)
     const nameFallback = new Map<string, string>();
     for (const w of workouts) {
-      if (w.authorName && !nameFallback.has(w.authorId)) nameFallback.set(w.authorId, w.authorName);
+      if (w.authorName && !isPlaceholderDisplayName(w.authorName) && !nameFallback.has(w.authorId)) {
+        nameFallback.set(w.authorId, w.authorName.trim());
+      }
     }
     for (const l of dailyLogs) {
-      if (l.authorName && !nameFallback.has(l.authorId)) nameFallback.set(l.authorId, l.authorName);
+      if (l.authorName && !isPlaceholderDisplayName(l.authorName) && !nameFallback.has(l.authorId)) {
+        nameFallback.set(l.authorId, l.authorName.trim());
+      }
     }
 
     const todayLogByUid = new Map<string, DailyLogRecord>();
@@ -271,19 +273,25 @@ export const CrewView: React.FC<Props> = ({
       workoutDatesByUid.set(w.authorId, set);
     }
 
-    const items = uidOrder.slice(0, 5).map((uid) => {
+    const items = uidOrder.slice(0, 5).map((uid, idx) => {
       const isMe = uid === currentUid;
       const isOwner = uid === crew.ownerId;
       const docMeta = memberDocMap.get(uid);
-      const rawName = isMe
-        ? settings.displayName
-        : docMeta?.displayName || nameFallback.get(uid) || 'Teammate';
-      const displayName = rawName.trim() || 'Teammate';
+      const docName = docMeta?.displayName && !isPlaceholderDisplayName(docMeta.displayName)
+        ? docMeta.displayName.trim()
+        : '';
+      const fallbackName = nameFallback.get(uid) || '';
+      const myName = !isPlaceholderDisplayName(settings.displayName)
+        ? settings.displayName.trim()
+        : docName || fallbackName || 'You';
+      const displayName = isMe
+        ? myName
+        : docName || fallbackName || `Member ${idx + 1}`;
       const firstName = displayName.split(/\s+/)[0] || displayName;
       const initial = (
         (isMe ? settings.avatarInitial : docMeta?.avatarInitial) ||
         displayName.slice(0, 1) ||
-        'T'
+        'M'
       )
         .trim()
         .toUpperCase()
@@ -560,7 +568,7 @@ export const CrewView: React.FC<Props> = ({
                       {member.isOwner && (
                         <Crown
                           aria-label="Crew captain"
-                          className="absolute -left-1 -top-1 h-3.5 w-3.5 text-amber-accent fill-amber-accent"
+                          className="absolute -left-1.5 -top-2 h-3.5 w-3.5 -rotate-12 text-amber-accent fill-amber-accent drop-shadow-sm"
                         />
                       )}
                       <span
@@ -571,7 +579,7 @@ export const CrewView: React.FC<Props> = ({
                       />
                     </div>
                     <span className="max-w-full truncate text-[11px] font-medium leading-tight text-ink">
-                      {member.isMe ? 'You' : member.firstName}
+                      {member.firstName}
                     </span>
                     <span className="font-mono text-[10px] leading-none tabular-nums text-ink-muted">
                       {member.streak}d
@@ -668,45 +676,67 @@ export const CrewView: React.FC<Props> = ({
             </span>
           </div>
 
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
-            {activePosters.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onOpenPoster(p)}
-                className="group relative w-[206px] shrink-0 overflow-hidden rounded-2xl border border-hairline bg-surface text-left transition-colors hover:border-emerald-accent/55 cursor-pointer"
-              >
-                <img
-                  src={posterTextureImg}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover opacity-22 transition-transform duration-300 group-hover:scale-105"
-                />
-                <div className="relative bg-gradient-to-b from-canvas/80 via-surface/78 to-canvas/95 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold tracking-wider text-emerald-accent">
-                      CLOSED
-                    </span>
-                    <span className="font-mono text-[10px] tabular-nums text-ink-muted">
-                      TTL {getTtlDaysRemaining(p.expiresAtMs)}d
-                    </span>
-                  </div>
+          <div
+            className={
+              activePosters.length === 1
+                ? 'grid grid-cols-1 sm:max-w-md'
+                : 'flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0'
+            }
+          >
+            {activePosters.map((p) => {
+              const sessionMeta = getPosterSessionSummary(p, workouts);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onOpenPoster(p)}
+                  className={`group relative overflow-hidden rounded-2xl border border-hairline bg-surface obsidian-card text-left transition-colors hover:border-emerald-accent/55 cursor-pointer ${
+                    activePosters.length === 1 ? 'w-full' : 'w-[244px] shrink-0'
+                  }`}
+                >
+                  <img
+                    src={posterTextureImg}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover opacity-22 transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <div className="relative bg-gradient-to-b from-canvas/80 via-surface/78 to-canvas/95 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold tracking-wider text-emerald-accent">
+                        CLOSED
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-ink-muted">
+                        TTL {getTtlDaysRemaining(p.expiresAtMs)}d
+                      </span>
+                    </div>
 
-                  <div>
-                    <p className="truncate text-sm font-bold text-ink">{p.authorName}</p>
-                    <p className="font-mono text-[11px] tabular-nums text-ink-muted">{p.dateKey}</p>
-                  </div>
+                    <div className="space-y-0.5">
+                      <p className="truncate text-sm font-bold text-ink">{p.authorName}</p>
+                      <p className="font-mono text-[11px] tabular-nums text-ink-muted">{p.dateKey}</p>
+                      {sessionMeta.combinedLabel && (
+                        <p className="truncate pt-0.5 text-xs font-medium text-emerald-accent">
+                          {sessionMeta.combinedLabel}
+                        </p>
+                      )}
+                    </div>
 
-                  <div className="flex items-baseline justify-between border-t border-hairline pt-2.5">
-                    <span className="font-mono text-2xl font-bold tabular-nums text-emerald-accent">
-                      {p.streakDay}d
-                    </span>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-ink">
-                      {formatShortVolume(p.totalVolume, settings.weightUnit)}
-                    </span>
+                    <div className="flex items-end justify-between border-t border-hairline pt-2.5">
+                      <div>
+                        <span className="font-mono text-2xl font-bold leading-none tabular-nums text-emerald-accent">
+                          {p.streakDay}d
+                        </span>
+                        <p className="mt-0.5 text-[10px] text-ink-muted">Streak</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-mono text-sm font-bold tabular-nums text-ink">
+                          {formatShortVolume(p.totalVolume, settings.weightUnit)}
+                        </span>
+                        <p className="text-[10px] text-ink-muted">Working volume</p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -1100,24 +1130,6 @@ export const CrewView: React.FC<Props> = ({
                 </span>
               </div>
 
-              <div className="mt-4 rounded-xl border border-hairline bg-canvas/65 p-3.5 sm:p-4">
-                <DailyTargetsCard
-                  intake={todayIntake}
-                  waterTargetMl={settings.waterTargetMl ?? 3500}
-                  proteinTargetG={settings.proteinTargetG ?? 150}
-                  onChangeWater={onChangeWater}
-                  caloriesLogged={caloriesLogged}
-                  calorieTarget={settings.calorieTarget ?? 2200}
-                  carbsLogged={carbsLogged}
-                  carbsTargetG={settings.carbsTargetG ?? 240}
-                  fatLogged={fatLogged}
-                  fatTargetG={settings.fatTargetG ?? 70}
-                  mealCount={mealCount}
-                  supplementsDoneCount={supplementsDoneCount}
-                  progressOnly
-                />
-              </div>
-
               <div className="mt-3 divide-y divide-hairline">
                 {(() => {
                   const waterTarget = settings.waterTargetMl ?? 3500;
@@ -1141,18 +1153,18 @@ export const CrewView: React.FC<Props> = ({
                       label: 'Hydration target logged',
                       checked: todayLog.waterDone,
                       hint: todayLog.waterDone ? 'Target reached' : `${waterLeft} ml left`,
-                      actionLabel: todayLog.waterDone ? 'Add more' : 'Add water',
-                      onAction: () => onOpenNutrition?.('water'),
+                      actionLabel: 'Open Fuel',
+                      onAction: () => (onJumpToFuel ? onJumpToFuel() : onOpenNutrition?.('water')),
                     },
                     {
                       key: 'foodDone',
                       label: 'Main meals logged',
                       checked: todayLog.foodDone,
                       hint: todayLog.foodDone
-                        ? 'Breakfast, Lunch & Dinner logged'
+                        ? `${caloriesLogged.toLocaleString('en-US')} kcal · ${todayIntake.proteinG}g protein`
                         : `${formatMissing(missingMainMeals)} · snacks optional`,
-                      actionLabel: todayLog.foodDone ? 'Add meal' : 'Log meal',
-                      onAction: () => onOpenNutrition?.('food'),
+                      actionLabel: 'Open Fuel',
+                      onAction: () => (onJumpToFuel ? onJumpToFuel() : onOpenNutrition?.('food')),
                     },
                     {
                       key: 'workoutDone',

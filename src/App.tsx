@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   BarChart3,
-  Camera,
   Dumbbell,
   HeartPulse,
   Moon,
   Settings,
   Sun,
   Users,
+  Utensils,
 } from 'lucide-react';
 import type {
   AppTab,
@@ -52,6 +52,7 @@ import {
   generateCooldownWeight,
   getDailyMomentumCopy,
   getSmartRestSeconds,
+  isPlaceholderDisplayName,
   isWithinTrainingWindow,
   roundToGymWeight,
 } from './lib/analytics';
@@ -110,6 +111,7 @@ import { AuthSheetModal } from './components/AuthSheetModal';
 import { BodyProfileModal } from './components/BodyProfileModal';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
+import { FuelView } from './components/FuelView';
 import { InviteJoinModal } from './components/InviteJoinModal';
 import { NutritionSheet, type NutritionSheetTab } from './components/NutritionSheet';
 import { OnboardingExperience } from './components/OnboardingExperience';
@@ -222,14 +224,15 @@ function routineToSessionExercises(
 
 const NAV_ITEMS: { id: AppTab; label: string; icon: typeof Dumbbell }[] = [
   { id: 'train', label: 'Train', icon: Dumbbell },
+  { id: 'fuel', label: 'Fuel', icon: Utensils },
   { id: 'crew', label: 'Crew', icon: Users },
   { id: 'audit', label: 'Recovery', icon: HeartPulse },
   { id: 'progress', label: 'Progress', icon: BarChart3 },
-  { id: 'transform', label: 'Transform', icon: Camera },
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('train');
+  const [progressSubTab, setProgressSubTab] = useState<'strength' | 'transform'>('strength');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => {
     try {
@@ -700,8 +703,13 @@ export default function App() {
       setCrewMembers([]);
       return;
     }
-    // Auto-backfill self roster badge for existing crews (zero no-op writes if unchanged)
-    upsertCrewMemberProfile(crew.id, fbUser.uid, settings.displayName, settings.avatarInitial).catch(() => {});
+    // Auto-backfill self roster badge for existing crews (prefer real Google name if local is placeholder)
+    const rosterName =
+      isPlaceholderDisplayName(settings.displayName) && fbUser.displayName
+        ? fbUser.displayName.trim().slice(0, 48)
+        : settings.displayName;
+    const rosterInitial = (rosterName.trim()[0] || settings.avatarInitial || 'M').toUpperCase();
+    upsertCrewMemberProfile(crew.id, fbUser.uid, rosterName, rosterInitial).catch(() => {});
     seenLiveEventIdsRef.current = null;
     const unsub = subscribeCrewData(crew.id, fbUser.uid, crew.ownerId, {
       onWorkouts: (cloudWorkouts) => {
@@ -1784,10 +1792,15 @@ export default function App() {
   const handleCreateCrew = async (name: string) => {
     if (!fbUser) return;
     try {
-      const created = await createCrewInCloud(fbUser.uid, name, settings.displayName, settings.avatarInitial);
+      const rosterName =
+        isPlaceholderDisplayName(settings.displayName) && fbUser.displayName
+          ? fbUser.displayName.trim().slice(0, 48)
+          : settings.displayName;
+      const rosterInitial = (rosterName.trim()[0] || settings.avatarInitial || 'M').toUpperCase();
+      const created = await createCrewInCloud(fbUser.uid, name, rosterName, rosterInitial);
       purgeLocalSeedRows();
       setCrew(created);
-      const nextSettings = { ...settings, crewId: created.id };
+      const nextSettings = { ...settings, crewId: created.id, displayName: rosterName, avatarInitial: rosterInitial };
       setSettings(nextSettings);
       const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
@@ -1800,10 +1813,15 @@ export default function App() {
   const handleJoinCrew = async (code: string) => {
     if (!fbUser) return;
     try {
-      const joined = await joinCrewByCode(fbUser.uid, code, settings.displayName, settings.avatarInitial);
+      const rosterName =
+        isPlaceholderDisplayName(settings.displayName) && fbUser.displayName
+          ? fbUser.displayName.trim().slice(0, 48)
+          : settings.displayName;
+      const rosterInitial = (rosterName.trim()[0] || settings.avatarInitial || 'M').toUpperCase();
+      const joined = await joinCrewByCode(fbUser.uid, code, rosterName, rosterInitial);
       purgeLocalSeedRows();
       setCrew(joined);
-      const nextSettings = { ...settings, crewId: joined.id };
+      const nextSettings = { ...settings, crewId: joined.id, displayName: rosterName, avatarInitial: rosterInitial };
       setSettings(nextSettings);
       const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
@@ -1834,7 +1852,12 @@ export default function App() {
         const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
         await upsertUserProfile(fbUser.uid, next, s.currentStreak, s.bestStreak, s.monthlySessions);
         if (crew) {
-          await upsertCrewMemberProfile(crew.id, fbUser.uid, next.displayName, next.avatarInitial);
+          const rosterName =
+            isPlaceholderDisplayName(next.displayName) && fbUser.displayName
+              ? fbUser.displayName.trim().slice(0, 48)
+              : next.displayName;
+          const rosterInitial = (rosterName.trim()[0] || next.avatarInitial || 'M').toUpperCase();
+          await upsertCrewMemberProfile(crew.id, fbUser.uid, rosterName, rosterInitial);
         }
       } catch {
         // Local copy already saved
@@ -2266,6 +2289,22 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'fuel' && (
+          <FuelView
+            settings={settings}
+            todayIntake={todayIntake}
+            todayNutrition={todayNutrition}
+            caloriesLogged={todayMealMacros.calories}
+            carbsLogged={todayMealMacros.carbs}
+            fatLogged={todayMealMacros.fat}
+            missingMainMeals={missingMainMeals}
+            onChangeWater={handleChangeWater}
+            onRemoveFoodEntry={handleRemoveFoodEntry}
+            onOpenNutrition={openNutrition}
+            onOpenBodyProfile={() => setBodyProfileOpen(true)}
+          />
+        )}
+
         {activeTab === 'crew' && (
           <CrewView
             settings={settings}
@@ -2296,6 +2335,7 @@ export default function App() {
             supplementsDoneCount={todayNutrition.supplementsDone.length}
             onOpenNutrition={openNutrition}
             onJumpToTrain={() => setActiveTab('train')}
+            onJumpToFuel={() => setActiveTab('fuel')}
             ironRank={ironRank}
             momentumCopy={momentumCopy}
             crewAlerts={crewAlerts}
@@ -2330,26 +2370,56 @@ export default function App() {
         )}
 
         {activeTab === 'progress' && (
-          <ProgressView
-            settings={settings}
-            workouts={workouts}
-            dailyLogs={dailyLogs}
-            currentUid={currentUid}
-            todayKey={todayKey}
-            onDeleteWorkout={handleDeleteWorkout}
-            nutritionDays={nutritionDays}
-            dailyIntakeMap={dailyIntakeMap}
-          />
-        )}
+          <div className="space-y-4">
+            <div className="mx-auto max-w-sm rounded-xl border border-hairline bg-canvas p-1 grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: 'strength', label: 'Strength' },
+                  { id: 'transform', label: 'Transform' },
+                ] as const
+              ).map((sub) => {
+                const active = progressSubTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setProgressSubTab(sub.id);
+                    }}
+                    className={`min-h-[38px] rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-surface-raised text-emerald-accent shadow-sm'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
 
-        {activeTab === 'transform' && (
-          <TransformView
-            settings={settings}
-            photos={photos}
-            onAddPhoto={handleAddPhoto}
-            onDeletePhoto={handleDeletePhoto}
-            onNotify={notify}
-          />
+            {progressSubTab === 'strength' ? (
+              <ProgressView
+                settings={settings}
+                workouts={workouts}
+                dailyLogs={dailyLogs}
+                currentUid={currentUid}
+                todayKey={todayKey}
+                onDeleteWorkout={handleDeleteWorkout}
+                nutritionDays={nutritionDays}
+                dailyIntakeMap={dailyIntakeMap}
+              />
+            ) : (
+              <TransformView
+                settings={settings}
+                photos={photos}
+                onAddPhoto={handleAddPhoto}
+                onDeletePhoto={handleDeletePhoto}
+                onNotify={notify}
+              />
+            )}
+          </div>
         )}
       </main>
 
@@ -2474,6 +2544,7 @@ export default function App() {
         crewName={crew?.name || 'IronCrew'}
         unit={settings.weightUnit}
         tierLabel={`${ironRank.tier} · ${ironRank.xp.toLocaleString('en-US')} XP`}
+        workouts={workouts}
         onClose={() => setPreviewPosterLog(null)}
         onNotify={notify}
       />

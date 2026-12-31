@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Download, Loader2, Share2, X } from 'lucide-react';
-import type { DailyLogRecord } from '../types';
-import { formatShortVolume, getTtlDaysRemaining } from '../lib/analytics';
+import type { DailyLogRecord, WorkoutRecord } from '../types';
+import { formatShortVolume, getPosterSessionSummary, getTtlDaysRemaining } from '../lib/analytics';
 import {
   downloadOrSharePoster,
   renderSummaryPosterBlob,
@@ -12,6 +12,7 @@ import posterTextureImg from '../assets/images/ironcrew_poster_texture_179855470
 
 interface Props {
   log: DailyLogRecord | null;
+  workouts?: WorkoutRecord[];
   crewName: string;
   unit: 'kg' | 'lb';
   tierLabel?: string;
@@ -21,6 +22,7 @@ interface Props {
 
 export const PosterPreviewModal: React.FC<Props> = ({
   log,
+  workouts = [],
   crewName,
   unit,
   tierLabel,
@@ -34,6 +36,11 @@ export const PosterPreviewModal: React.FC<Props> = ({
   const [sharing, setSharing] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const sessionMeta = useMemo(
+    () => (log ? getPosterSessionSummary(log, workouts) : null),
+    [log, workouts],
+  );
 
   useEffect(() => {
     if (!log) {
@@ -50,7 +57,7 @@ export const PosterPreviewModal: React.FC<Props> = ({
     setSavedPath(null);
     setError(null);
 
-    renderSummaryPosterBlob(log, crewName, unit, posterTextureImg, tierLabel)
+    renderSummaryPosterBlob(log, crewName, unit, posterTextureImg, tierLabel, sessionMeta ?? undefined)
       .then((rendered) => {
         if (cancelled) return;
         localUrl = URL.createObjectURL(rendered);
@@ -68,7 +75,7 @@ export const PosterPreviewModal: React.FC<Props> = ({
       cancelled = true;
       if (localUrl) URL.revokeObjectURL(localUrl);
     };
-  }, [log, crewName, unit, tierLabel]);
+  }, [log, crewName, unit, tierLabel, sessionMeta]);
 
   if (!log) return null;
 
@@ -117,11 +124,16 @@ export const PosterPreviewModal: React.FC<Props> = ({
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight text-ink">
+            <h2 className="text-base font-bold tracking-tight text-ink truncate">
               {log.authorName} · {log.dateKey}
             </h2>
+            {sessionMeta?.combinedLabel && (
+              <p className="text-xs font-medium text-emerald-accent truncate">
+                {sessionMeta.combinedLabel}
+              </p>
+            )}
             <p className="text-[11px] font-mono tabular-nums text-ink-muted">
-              {formatShortVolume(log.totalVolume, unit)} · {log.streakDay}d streak · TTL {ttlDays}d
+              {formatShortVolume(log.totalVolume, unit)} working volume · {log.streakDay}d streak · TTL {ttlDays}d
             </p>
           </div>
           <button

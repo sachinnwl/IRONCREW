@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
-  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -30,7 +29,6 @@ import mockupTrainImg from '../assets/images/mockup_train_screen_1798557362786.j
 import mockupCrewImg from '../assets/images/mockup_crew_screen_1798557361172.jpg';
 import mockupRecoveryImg from '../assets/images/storyboard_recovery_recap_1798589473138.jpg';
 import mockupPlateCalcImg from '../assets/images/mockup_plate_calc_1798557363350.jpg';
-import mockupTransformImg from '../assets/images/mockup_transform_screen_1798557366085.jpg';
 
 interface Props {
   open: boolean;
@@ -66,10 +64,19 @@ const TAB_PREVIEWS: {
     icon: Dumbbell,
   },
   {
+    id: 'fuel',
+    label: 'Fuel',
+    headline: 'Meals, macros & hydration',
+    summary: 'Log calories, protein, carbs, fats, supplements, and 1-tap water from 657 offline foods without scrolling past your crew.',
+    details: '657 foods · 1-tap water bar',
+    image: posterTextureImg,
+    icon: Utensils,
+  },
+  {
     id: 'crew',
     label: 'Crew',
-    headline: 'Leaderboard, Milestones & Poster',
-    summary: 'Track daily streaks, compare PRs, and unlock your clean daily summary poster once all three rings close.',
+    headline: 'Squad roster, PRs & Posters',
+    summary: 'Track daily streaks, compare PRs, and unlock rich daily summary posters with workout title, muscles hit, and working volume.',
     details: 'Leaderboard · Milestones tabs',
     image: mockupCrewImg,
     icon: Users,
@@ -86,20 +93,11 @@ const TAB_PREVIEWS: {
   {
     id: 'progress',
     label: 'Progress',
-    headline: 'Clean recap & searchable log',
-    summary: 'Check estimated 1RM curves, tonnage growth, and search past workouts with locked midnight integrity.',
-    details: 'Overview · Strength · History tabs',
+    headline: 'Strength stats & Transform vault',
+    summary: 'Check estimated 1RM curves, tonnage growth, history, and your private on-device Transform photos — all in one tab.',
+    details: 'Strength · Transform switch',
     image: mockupPlateCalcImg,
     icon: BarChart3,
-  },
-  {
-    id: 'transform',
-    label: 'Transform',
-    headline: 'Private on-device physique vault',
-    summary: 'Side-by-side progress photo comparisons stored strictly on your phone — never uploaded anywhere.',
-    details: 'Offline local vault',
-    image: mockupTransformImg,
-    icon: Camera,
   },
 ];
 

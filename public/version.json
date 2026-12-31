@@ -1,12 +1,12 @@
 {
-  "version": "1.4.1",
-  "versionCode": 10401,
+  "version": "1.4.2",
+  "versionCode": 10402,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Switchable Porcelain Light & Obsidian Dark glass themes, fixed BMI Blueprint Reveal popup, 657 unique foods including Indian fruits, juices, sodas, energy drinks & ice creams, plus all v1.4.0 upgrades.",
+  "notes": "New dedicated Fuel tab for instant food & water logging, unified Progress + Transform tab, richer Daily Poster Feed with routine name, muscles hit & working volume, real crew first names, and polished Captain crown.",
   "highlights": [
-    "Switchable Porcelain Light & Obsidian Dark frosted-glass themes with a 1-tap header toggle and Appearance picker in Preferences (saved across restarts with zero flash)",
-    "Fixed the BMI Blueprint Reveal popup so your BMI → Ideal BMI, Ideal Weight, calibrated macros/water, realistic goal timeline, and motivating message appear right after tapping Apply daily targets",
-    "657 unique foods: added new Fruits & Desserts filter tabs with 32 Indian fruits, 26 packaged & fresh fruit juices, 24 sodas, soft drinks & energy drinks, and 28 ice creams & kulfis",
-    "All v1.4.0 features included: exact Crew invite code copy, live 5-slot Crew Roster strip, in-app Android APK updater, loud rest chime & high-priority alerts, and Sachin Nawale maker credit"
+    "New dedicated Fuel tab right in the main bar (Train · Fuel · Crew · Recovery · Progress) with calories, macro bars, 1-tap water controls, supplements, and full meal log front-and-center",
+    "Transform photo vault now lives cleanly inside Progress via a sleek Strength | Transform switch",
+    "Daily Poster Feed cards and opened PNG posters now show the workout title, targeted muscles, and a clear Working volume label, with single-card layouts stretched cleanly",
+    "Crew Squad Roster shows members' real first names (auto-syncing when teammates open v1.4.2) with a refined rotated Captain crown"
   ]
 }

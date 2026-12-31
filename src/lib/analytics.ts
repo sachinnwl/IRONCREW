@@ -1132,3 +1132,76 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
   };
 }
 
+export interface PosterSessionSummary {
+  title: string | null;
+  musclesLabel: string | null;
+  combinedLabel: string | null;
+  workingSetsCount: number;
+  prCount: number;
+}
+
+/**
+ * Extracts the routine/workout title and targeted muscle groups for a daily poster
+ * directly from matching synced workouts (works retroactively with zero schema change).
+ */
+export function getPosterSessionSummary(
+  log: Pick<DailyLogRecord, 'authorId' | 'dateKey'>,
+  workouts: WorkoutRecord[],
+): PosterSessionSummary {
+  const matches = workouts.filter(
+    (w) => w.authorId === log.authorId && w.dateKey === log.dateKey,
+  );
+  if (matches.length === 0) {
+    return {
+      title: null,
+      musclesLabel: null,
+      combinedLabel: null,
+      workingSetsCount: 0,
+      prCount: 0,
+    };
+  }
+
+  const primary = matches.reduce((best, cur) =>
+    cur.totalVolume >= best.totalVolume ? cur : best,
+  );
+  const muscleCounts = new Map<string, number>();
+  let workingSetsCount = 0;
+  let prCount = 0;
+  for (const w of matches) {
+    workingSetsCount += w.workingSetsCount || 0;
+    prCount += w.prCount || 0;
+    for (const ex of w.exercises || []) {
+      const doneSets = (ex.workingSets || []).filter((s) => s.completed).length || 1;
+      if (ex.muscleGroup) {
+        muscleCounts.set(ex.muscleGroup, (muscleCounts.get(ex.muscleGroup) ?? 0) + doneSets);
+      }
+    }
+  }
+  const topMuscles = Array.from(muscleCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([m]) => m);
+
+  const title = matches.length > 1
+    ? `${primary.title} +${matches.length - 1}`
+    : primary.title?.trim() || null;
+  const musclesLabel = topMuscles.length > 0 ? topMuscles.join(', ') : null;
+  const combinedLabel =
+    title && musclesLabel ? `${title} · ${musclesLabel}` : title || musclesLabel || null;
+
+  return { title, musclesLabel, combinedLabel, workingSetsCount, prCount };
+}
+
+export function isPlaceholderDisplayName(name?: string | null): boolean {
+  const cleaned = (name ?? '').trim().toLowerCase();
+  return (
+    cleaned.length === 0 ||
+    cleaned === 'you' ||
+    cleaned === 'member' ||
+    cleaned === 'lifter' ||
+    cleaned === 'teammate' ||
+    cleaned === 'captain'
+  );
+}
+
+

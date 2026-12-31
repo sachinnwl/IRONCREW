@@ -20,13 +20,13 @@ const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 
-export const APP_VERSION = '1.4.1';
-export const APP_VERSION_CODE = 10401;
+export const APP_VERSION = '1.4.2';
+export const APP_VERSION_CODE = 10402;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Switchable Porcelain Light & Obsidian Dark frosted-glass themes with a 1-tap header toggle and Appearance picker in Preferences',
-  'Fixed the BMI Blueprint Reveal popup so your BMI → Ideal BMI, Ideal Weight, calibrated macros/water, realistic timeline, and motivating message appear right after applying targets',
-  '657 unique foods: added Fruits & Desserts categories with 32 Indian fruits, 26 fruit juices, 24 sodas/soft drinks/energy drinks & 28 ice creams & kulfis',
-  'Exact Crew invite code copy, compact 5-slot live Crew Roster strip, loud rest chime, high-priority v2 alerts & Android-safe clipboard fallback',
+  'New dedicated Fuel tab in the bottom bar with calories, macro bars, 1-tap water controls, supplements & meal log',
+  'Transform photo vault unified inside Progress via a crisp Strength | Transform switch',
+  'Daily Poster Feed & saved PNG posters now display workout title, targeted muscles & clear Working volume label',
+  'Crew Squad Roster displays real first names (auto-syncs when teammates open v1.4.2) plus refined Captain crown placement',
 ];
 
 export function isNativeAndroid(): boolean {

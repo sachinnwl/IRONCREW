@@ -23,6 +23,7 @@ export async function renderSummaryPosterBlob(
   unit: 'kg' | 'lb',
   backdropSrc?: string,
   tierLabel?: string,
+  sessionMeta?: { title?: string | null; musclesLabel?: string | null; workingSetsCount?: number; prCount?: number },
 ): Promise<Blob> {
   const width = 900;
   const height = 1200;
@@ -95,11 +96,27 @@ export async function renderSummaryPosterBlob(
     322,
   );
 
+  // Workout / routine + targeted muscles line
+  const sessionParts: string[] = [];
+  if (sessionMeta?.title) sessionParts.push(sessionMeta.title);
+  if (sessionMeta?.musclesLabel) sessionParts.push(sessionMeta.musclesLabel);
+  if (sessionMeta?.prCount && sessionMeta.prCount > 0) {
+    sessionParts.push(`${sessionMeta.prCount} PR${sessionMeta.prCount > 1 ? 's' : ''}`);
+  }
+  const hasSessionLine = sessionParts.length > 0;
+  if (hasSessionLine) {
+    ctx.fillStyle = '#00E5A0';
+    ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    const sessionLine = sessionParts.join(' · ').slice(0, 56);
+    ctx.fillText(sessionLine, 96, 362);
+  }
+
   // Horizontal hairline
+  const dividerY = hasSessionLine ? 396 : 372;
   ctx.strokeStyle = '#232332';
   ctx.beginPath();
-  ctx.moveTo(96, 372);
-  ctx.lineTo(width - 96, 372);
+  ctx.moveTo(96, dividerY);
+  ctx.lineTo(width - 96, dividerY);
   ctx.stroke();
 
   // Giant streak figure
