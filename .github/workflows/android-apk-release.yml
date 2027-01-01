@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.4.2)'
+        description: 'Release version (e.g. 1.4.3)'
         required: false
-        default: '1.4.2'
+        default: '1.4.3'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'New dedicated Fuel tab for instant food & water logging, unified Progress + Transform tab, richer Daily Poster Feed with routine name, muscles hit & working volume, real crew first names, and polished Captain crown.'
+        default: 'New 100% free 9:16 Promo Reel Studio (with synthesized fitness beat, video export & New Year 2027 finale) plus Bug Report System with private Admin Inbox & 1-tap GitHub Issue notifications.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.4.2}"
+          RAW_VER="${RAW_VER:-1.4.3}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.4.2}"
+          RAW_VER="${RAW_VER:-1.4.3}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-2}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-3}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="New dedicated Fuel tab for instant food & water logging, unified Progress + Transform tab, richer Daily Poster Feed with routine name, muscles hit & working volume, real crew first names, and polished Captain crown."
+            NOTES="New 100% free 9:16 Promo Reel Studio (with synthesized fitness beat, video export & New Year 2027 finale) plus Bug Report System with private Admin Inbox & 1-tap GitHub Issue notifications."
           fi
           {
             echo "version=$RAW_VER"

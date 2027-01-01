@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  Bug,
   Clock,
   Compass,
   Download,
   Droplets,
+  Film,
   LogIn,
   LogOut,
   Moon,
@@ -18,7 +20,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { UserSettings } from '../types';
+import type { BugReportRecord, UserSettings } from '../types';
+import { AdminBugInbox } from './AdminBugInbox';
 import { computeBodyPlan } from '../lib/analytics';
 import { playRestCompleteChime, triggerHaptic } from '../lib/feedback';
 import {
@@ -48,6 +51,13 @@ interface Props {
   onReplayGuide?: () => void;
   onOpenBodyProfile?: () => void;
   onUpdateFound?: (info: RemoteVersionInfo) => void;
+  onOpenBugReport?: () => void;
+  onOpenPromoReel?: () => void;
+  isAdmin?: boolean;
+  bugReports?: BugReportRecord[];
+  bugReportsLoading?: boolean;
+  onRefreshBugReports?: () => Promise<void> | void;
+  onBugReportsUpdated?: (next: BugReportRecord[]) => void;
   missingAlertLabels?: string[];
   onNotify?: (text: string, tone?: 'success' | 'info' | 'warn') => void;
 }
@@ -67,6 +77,13 @@ export const SettingsModal: React.FC<Props> = ({
   onReplayGuide,
   onOpenBodyProfile,
   onUpdateFound,
+  onOpenBugReport,
+  onOpenPromoReel,
+  isAdmin = false,
+  bugReports = [],
+  bugReportsLoading = false,
+  onRefreshBugReports,
+  onBugReportsUpdated,
   missingAlertLabels,
   onNotify,
 }) => {
@@ -810,6 +827,42 @@ export const SettingsModal: React.FC<Props> = ({
                 </ul>
               )}
             </div>
+
+            {/* Share Promo Reel & Bug Reporting */}
+            {(onOpenPromoReel || onOpenBugReport) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {onOpenPromoReel && (
+                  <button
+                    type="button"
+                    onClick={onOpenPromoReel}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-accent/40 bg-emerald-accent/10 px-3 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/15 cursor-pointer"
+                  >
+                    <Film className="h-4 w-4 shrink-0" />
+                    <span>2027 Promo Reel (9:16)</span>
+                  </button>
+                )}
+                {onOpenBugReport && (
+                  <button
+                    type="button"
+                    onClick={onOpenBugReport}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/40 hover:bg-surface-raised cursor-pointer"
+                  >
+                    <Bug className="h-4 w-4 shrink-0 text-emerald-accent" />
+                    <span>Report a Bug</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isAdmin && onRefreshBugReports && onBugReportsUpdated && (
+              <AdminBugInbox
+                reports={bugReports}
+                loading={bugReportsLoading}
+                onRefresh={onRefreshBugReports}
+                onUpdated={onBugReportsUpdated}
+                onNotify={onNotify}
+              />
+            )}
 
             {onReplayGuide && (
               <button

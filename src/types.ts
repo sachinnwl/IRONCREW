@@ -342,3 +342,27 @@ export interface CrewChallengeSummary {
   prCrownUid: string | null;
   streakCrownUid: string | null;
 }
+
+export type BugReportCategory = 'crash' | 'ui' | 'workout' | 'fuel' | 'crew' | 'other';
+export type BugReportSeverity = 'minor' | 'annoying' | 'blocking';
+export type BugReportStatus = 'open' | 'in_progress' | 'fixed' | 'dismissed';
+
+export interface BugReportRecord {
+  id: string;
+  authorId: string;
+  authorName: string;
+  category: BugReportCategory;
+  severity: BugReportSeverity;
+  title: string;
+  description: string;
+  steps?: string;
+  appVersion: string;
+  platform: 'android' | 'web' | 'pwa';
+  theme: 'dark' | 'light';
+  screenTab: string;
+  status: BugReportStatus;
+  adminNote?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+

@@ -13,6 +13,7 @@ import {
 import type {
   AppTab,
   BiometricDayRecord,
+  BugReportRecord,
   CrewAlertItem,
   CrewInfo,
   CrewMemberProfile,
@@ -75,6 +76,7 @@ import {
   upsertCrewMemberProfile,
   upsertUserProfile,
 } from './lib/crewService';
+import { fetchBugReportsForAdmin, isAdminUser } from './lib/bugReportService';
 import { auth, testFirestoreConnection } from './lib/firebase';
 import { signInWithGoogleSmart, signOutSmart, type SignInErrorKind } from './lib/nativeAuth';
 import { playRestCompleteChime, triggerHaptic, useWakeLock } from './lib/feedback';
@@ -109,6 +111,7 @@ import {
 import { AuditView } from './components/AuditView';
 import { AuthSheetModal } from './components/AuthSheetModal';
 import { BodyProfileModal } from './components/BodyProfileModal';
+import { BugReportModal } from './components/BugReportModal';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
 import { FuelView } from './components/FuelView';
@@ -118,6 +121,7 @@ import { OnboardingExperience } from './components/OnboardingExperience';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PosterPreviewModal } from './components/PosterPreviewModal';
 import { ProgressView } from './components/ProgressView';
+import { PromoReelModal } from './components/PromoReelModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SessionCompleteModal } from './components/SessionCompleteModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -247,6 +251,10 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [bodyProfileOpen, setBodyProfileOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
+  const [promoReelOpen, setPromoReelOpen] = useState(false);
+  const [adminBugReports, setAdminBugReports] = useState<BugReportRecord[]>([]);
+  const [adminBugsLoading, setAdminBugsLoading] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -696,6 +704,58 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, fbUser?.uid]);
+
+  const isAdmin = useMemo(
+    () => isAdminUser(fbUser?.email, fbUser?.emailVerified),
+    [fbUser?.email, fbUser?.emailVerified],
+  );
+
+  const openBugCount = useMemo(
+    () => adminBugReports.filter((r) => r.status === 'open' || r.status === 'in_progress').length,
+    [adminBugReports],
+  );
+
+  const refreshAdminBugs = useCallback(async () => {
+    if (!isAdmin) return;
+    setAdminBugsLoading(true);
+    try {
+      const list = await fetchBugReportsForAdmin(25);
+      setAdminBugReports(list);
+      // Fire deduplicated Android notification for newly seen open bug reports
+      try {
+        const seenKey = 'ironcrew_seen_bug_ids_v1';
+        const raw = localStorage.getItem(seenKey);
+        const seen = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+        const newOpen = list.filter((r) => r.status === 'open' && !seen.has(r.id));
+        if (newOpen.length > 0) {
+          const latest = newOpen[0];
+          sendCrewAlertNotification(
+            `bug-${latest.id}`,
+            newOpen.length === 1
+              ? `New Bug Report: ${latest.title}`
+              : `${newOpen.length} new IronCrew bug reports`,
+            `From ${latest.authorName} · v${latest.appVersion} (${latest.platform})`,
+          ).catch(() => {});
+          for (const r of newOpen) seen.add(r.id);
+          localStorage.setItem(seenKey, JSON.stringify([...seen].slice(-100)));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    } catch {
+      // Quietly ignore if offline or permission unavailable
+    } finally {
+      setAdminBugsLoading(false);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (authReady && isAdmin) {
+      refreshAdminBugs();
+    } else if (!isAdmin) {
+      setAdminBugReports([]);
+    }
+  }, [authReady, isAdmin, refreshAdminBugs]);
 
   // Live Crew real-time Firestore listeners (powered by persistent offline cache)
   useEffect(() => {
@@ -2136,11 +2196,22 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => {
+                setSettingsOpen(true);
+                if (isAdmin) refreshAdminBugs();
+              }}
               aria-label="Open preferences"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-surface text-ink hover:bg-surface-raised transition-colors cursor-pointer"
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-surface text-ink hover:bg-surface-raised transition-colors cursor-pointer"
             >
               <Settings className="h-4 w-4" />
+              {isAdmin && openBugCount > 0 && (
+                <span
+                  aria-label={`${openBugCount} open bug reports`}
+                  className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white shadow-sm tabular-nums"
+                >
+                  {openBugCount > 9 ? '9+' : openBugCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -2474,6 +2545,19 @@ export default function App() {
           setSettingsOpen(false);
           setUpdateModalOpen(true);
         }}
+        onOpenBugReport={() => {
+          setSettingsOpen(false);
+          setBugReportOpen(true);
+        }}
+        onOpenPromoReel={() => {
+          setSettingsOpen(false);
+          setPromoReelOpen(true);
+        }}
+        isAdmin={isAdmin}
+        bugReports={adminBugReports}
+        bugReportsLoading={adminBugsLoading}
+        onRefreshBugReports={refreshAdminBugs}
+        onBugReportsUpdated={setAdminBugReports}
         missingAlertLabels={missingAlertLabels}
         onNotify={notify}
       />
@@ -2571,6 +2655,29 @@ export default function App() {
         errorKind={signInErrorKind}
         onConfirmSignIn={handleSignIn}
         onClose={() => setAuthModalOpen(false)}
+        onNotify={notify}
+      />
+
+      <BugReportModal
+        open={bugReportOpen}
+        onClose={() => setBugReportOpen(false)}
+        userSignedIn={Boolean(fbUser)}
+        userUid={fbUser?.uid}
+        authorName={fbUser?.displayName || settings.displayName || 'Member'}
+        emailVerified={fbUser?.emailVerified}
+        theme={settings.theme === 'light' ? 'light' : 'dark'}
+        activeTab={activeTab}
+        onSignIn={() => {
+          setBugReportOpen(false);
+          handleOpenAuthSheet();
+        }}
+        onNotify={notify}
+      />
+
+      <PromoReelModal
+        open={promoReelOpen}
+        onClose={() => setPromoReelOpen(false)}
+        inviteCode={crew?.inviteCode}
         onNotify={notify}
       />
 

@@ -361,6 +361,81 @@
         }
       },
       "required": ["authorId", "targetId", "kind", "createdAt"]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "Structured user bug report routed to the verified admin inbox (sachin.nwl@gmail.com) with safe device diagnostics and zero private health/email PII.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "category": {
+          "type": "string",
+          "enum": ["crash", "ui", "workout", "fuel", "crew", "other"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["minor", "annoying", "blocking"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "steps": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "web", "pwa"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "screenTab": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "fixed", "dismissed"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorId", "authorName", "category", "severity", "title", "description", "appVersion", "platform", "theme", "screenTab", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -395,6 +470,10 @@
     "/crews/{crewId}/members/{userId}": {
       "schema": { "$ref": "#/entities/CrewMember" },
       "description": "Bounded 5-member crew roster badges (displayName and avatarInitial only, zero PII)."
+    },
+    "/bugReports/{reportId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "User-submitted bug reports with safe technical diagnostics; owner-readable and admin-triaged by verified sachin.nwl@gmail.com."
     }
   }
 }

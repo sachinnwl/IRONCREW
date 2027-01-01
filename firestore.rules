@@ -15,6 +15,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'sachin.nwl@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -183,6 +188,34 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48 &&
         data.avatarInitial is string && data.avatarInitial.size() >= 1 && data.avatarInitial.size() <= 2 &&
         data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBugReport(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'category', 'severity', 'title',
+          'description', 'appVersion', 'platform', 'theme', 'screenTab',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'category', 'severity', 'title',
+          'description', 'steps', 'appVersion', 'platform', 'theme',
+          'screenTab', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.category in ['crash', 'ui', 'workout', 'fuel', 'crew', 'other'] &&
+        data.severity in ['minor', 'annoying', 'blocking'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 80 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 1000 &&
+        (!('steps' in data) || (data.steps is string && data.steps.size() <= 600)) &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 20 &&
+        data.platform in ['android', 'web', 'pwa'] &&
+        data.theme in ['dark', 'light'] &&
+        data.screenTab is string && data.screenTab.size() >= 1 && data.screenTab.size() <= 24 &&
+        data.status in ['open', 'in_progress', 'fixed', 'dismissed'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400)) &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -367,6 +400,31 @@ service cloud.firestore {
           isCrewMember(crewId) &&
           (request.auth.uid == userId || isCrewOwner(crewId));
       }
+    }
+
+    // ---- Bug Reports (Verified users create; owner reads own; verified admin triages all) ----
+    match /bugReports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+        (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() ||
+        (isSignedIn() && resource.data.authorId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(reportId) &&
+        isValidBugReport(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'open' &&
+        !('adminNote' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(reportId) &&
+        isValidBugReport(incoming()) &&
+        isAdmin() &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(reportId) && isAdmin();
     }
   }
 }

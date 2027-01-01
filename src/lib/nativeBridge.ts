@@ -20,13 +20,12 @@ const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 
-export const APP_VERSION = '1.4.2';
-export const APP_VERSION_CODE = 10402;
+export const APP_VERSION = '1.4.3';
+export const APP_VERSION_CODE = 10403;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'New dedicated Fuel tab in the bottom bar with calories, macro bars, 1-tap water controls, supplements & meal log',
-  'Transform photo vault unified inside Progress via a crisp Strength | Transform switch',
-  'Daily Poster Feed & saved PNG posters now display workout title, targeted muscles & clear Working volume label',
-  'Crew Squad Roster displays real first names (auto-syncs when teammates open v1.4.2) plus refined Captain crown placement',
+  '100% free 9:16 Promo Reel Studio inside Preferences: 8 directed scenes, synthesized 124 BPM beat, export & Happy New Year 2027 finale',
+  'Copyable CapCut/Reels voiceover script built right into the Promo Reel Studio',
+  'Report a Bug sheet with safe diagnostics, private Firestore Admin Inbox, Settings badge & 1-tap pre-filled GitHub Issue alerts',
 ];
 
 export function isNativeAndroid(): boolean {
