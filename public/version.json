@@ -1,11 +1,12 @@
 {
-  "version": "1.4.3",
-  "versionCode": 10403,
+  "version": "1.4.4",
+  "versionCode": 10404,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "New 100% free 9:16 Promo Reel Studio (with synthesized fitness beat, video export & New Year 2027 finale) plus Bug Report System with private Admin Inbox & 1-tap GitHub Issue notifications.",
+  "notes": "Smarter typo-tolerant food search with synonyms, 66+ Indian biscuits, cookies, rusks & khari, smart Quick-Log (favorites & recent), inline portion adjuster with exact g/ml & pack presets, 4s Undo toast, and Repeat Yesterday meal shortcut.",
   "highlights": [
-    "100% free 9:16 Promo Reel Studio inside Preferences: 8 directed scenes showcasing every IronCrew feature, dual-theme wipe, synthesized 124 BPM beat, video export, copyable CapCut voiceover script, and a Happy New Year 2027 finale",
-    "New Bug Report System with automatic safe diagnostics (version, platform, theme, tab — zero private data) routed to a private verified-admin Firestore inbox plus 1-tap pre-filled GitHub Issue notifications",
-    "Admin Bug Inbox inside Preferences with Settings gear unread badge and deduplicated Android alerts for new open reports"
+    "720+ offline foods with 66 new Indian biscuits, cookies, crackers, rusks & khari across Packaged and Desserts (Oreo, Bourbon, Dark Fantasy, Jim Jam, Monaco, Krackjack, 50-50, NutriChoice, McVitie's, Unibic, Karachi Bakery, Milk Bikis, Tiger, Patanjali, Sugar-Free & Protein cookies)",
+    "Smart typo-tolerant ranked food search with Hinglish/regional synonyms, macro sort pills (Best, High Protein, Low Cal), recent search chips, fuzzy match hint, and 1-tap custom food shortcut",
+    "Inline Portion Adjuster with 0.5×–3× multipliers, grammar-aware pack & piece presets, and exact gram/ml input with live kcal/P/C/F math",
+    "Smart Quick-Log strip for Favorites & Recents, time-aware default meal slot (including Snacks 4–7 PM), sticky remaining kcal/protein budget strip, 4s Undo toast on meal delete, and quiet Repeat Yesterday button inside empty meal cards"
   ]
 }

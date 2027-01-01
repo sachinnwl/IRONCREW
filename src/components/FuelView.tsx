@@ -7,15 +7,18 @@ import {
   Minus,
   Pill,
   Plus,
+  RotateCcw,
   Scale,
   Trash2,
   Utensils,
 } from 'lucide-react';
 import type {
+  FoodLogEntry,
   MealSlot,
   NutritionDayState,
   UserSettings,
 } from '../types';
+import { FOOD_DATABASE } from '../data/foods';
 import { computeBodyPlan } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
 import type { DailyIntake } from './DailyTargetsCard';
@@ -29,9 +32,11 @@ interface Props {
   carbsLogged: number;
   fatLogged: number;
   missingMainMeals: MealSlot[];
+  yesterdayEntries?: FoodLogEntry[];
   onChangeWater: (deltaMl: number) => void;
   onRemoveFoodEntry: (entryId: string) => void;
-  onOpenNutrition: (initialTab?: NutritionSheetTab) => void;
+  onRepeatYesterdaySlot?: (slot: MealSlot) => void;
+  onOpenNutrition: (initialTab?: NutritionSheetTab, mealSlot?: MealSlot) => void;
   onOpenBodyProfile: () => void;
 }
 
@@ -50,8 +55,10 @@ export const FuelView: React.FC<Props> = ({
   carbsLogged,
   fatLogged,
   missingMainMeals,
+  yesterdayEntries = [],
   onChangeWater,
   onRemoveFoodEntry,
+  onRepeatYesterdaySlot,
   onOpenNutrition,
   onOpenBodyProfile,
 }) => {
@@ -258,7 +265,7 @@ export const FuelView: React.FC<Props> = ({
             className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-cta px-4 text-sm font-semibold text-on-accent hover:bg-emerald-cta-hover active:scale-[0.99] transition-all cursor-pointer whitespace-nowrap"
           >
             <Utensils className="h-4 w-4" />
-            <span>Log meal (657 foods)</span>
+            <span>Log meal ({FOOD_DATABASE.length} foods)</span>
           </button>
 
           <button
@@ -302,6 +309,7 @@ export const FuelView: React.FC<Props> = ({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {MEAL_META.map((slot) => {
             const entries = entriesByMeal[slot.id];
+            const yCount = yesterdayEntries.filter((e) => e.meal === slot.id).length;
             const slotCal = Math.round(entries.reduce((s, e) => s + e.calories, 0));
             const slotPro = Math.round(entries.reduce((s, e) => s + e.protein, 0));
             const isMain = slot.id !== 'snacks';
@@ -328,14 +336,33 @@ export const FuelView: React.FC<Props> = ({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenNutrition('food')}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!done && yCount > 0 && onRepeatYesterdaySlot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic([10, 14, 16]);
+                          onRepeatYesterdaySlot(slot.id);
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2 text-[11px] font-medium text-ink-soft hover:border-emerald-accent/45 hover:text-emerald-accent cursor-pointer whitespace-nowrap"
+                        title={`Repeat yesterday's ${slot.label.toLowerCase()} (${yCount} items)`}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Repeat yesterday</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        onOpenNutrition('food', slot.id);
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add</span>
+                    </button>
+                  </div>
                 </div>
 
                 {entries.length > 0 && (
@@ -386,9 +413,9 @@ export const FuelView: React.FC<Props> = ({
             <Beef className="h-4 w-4 text-emerald-accent" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink">657 Indian &amp; global foods offline</p>
+            <p className="text-sm font-semibold text-ink">{FOOD_DATABASE.length} Indian &amp; global foods offline</p>
             <p className="text-xs text-ink-muted truncate">
-              Fruits, juices, sodas, ice creams, edamame, dal, paneer &amp; homemade staples.
+              Biscuits, cookies, rusks, juices, fruits, ice creams, sodas, dal, paneer &amp; more.
             </p>
           </div>
         </div>

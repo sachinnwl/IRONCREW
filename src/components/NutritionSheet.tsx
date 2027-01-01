@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
+  ChevronDown,
   Copy,
   Droplets,
   EyeOff,
@@ -11,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Star,
   Trash2,
   X,
@@ -26,7 +28,13 @@ import type {
   UserSettings,
 } from '../types';
 import { DEFAULT_SUPPLEMENTS, FOOD_CATEGORIES, FOOD_DATABASE } from '../data/foods';
-import { computeCreatineStreak, matchesMultiWordQuery } from '../lib/analytics';
+import { computeCreatineStreak } from '../lib/analytics';
+import {
+  buildFoodSearchIndex,
+  parseServingSpec,
+  searchAndRankFoods,
+  type FoodSortMode,
+} from '../lib/foodSearch';
 import { triggerHaptic } from '../lib/feedback';
 
 export type NutritionSheetTab = 'food' | 'supplements' | 'water';
@@ -34,6 +42,7 @@ export type NutritionSheetTab = 'food' | 'supplements' | 'water';
 interface Props {
   open: boolean;
   initialTab?: NutritionSheetTab;
+  initialMealSlot?: MealSlot;
   onClose: () => void;
   dateKey: string;
   yesterdayKey: string;
@@ -70,18 +79,32 @@ const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
   { id: 'snacks', label: 'Snacks' },
 ];
 
-const MULTIPLIERS = [0.5, 1, 1.5, 2];
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
+const RECENT_SEARCH_KEY = 'ironcrew_recent_food_searches_v1';
 
 const getDefaultMealSlot = (): MealSlot => {
   const hr = new Date().getHours();
-  if (hr < 11) return 'breakfast';
-  if (hr < 17) return 'lunch';
+  if (hr >= 5 && hr < 11) return 'breakfast';
+  if (hr >= 11 && hr < 16) return 'lunch';
+  if (hr >= 16 && hr < 19) return 'snacks';
   return 'dinner';
 };
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCH_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string').slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
 
 export const NutritionSheet: React.FC<Props> = ({
   open,
   initialTab = 'food',
+  initialMealSlot,
   onClose,
   dateKey,
   yesterdayKey,
@@ -111,14 +134,21 @@ export const NutritionSheet: React.FC<Props> = ({
   onNotify,
 }) => {
   const [tab, setTab] = useState<NutritionSheetTab>(initialTab);
-  const [activeMeal, setActiveMeal] = useState<MealSlot>(getDefaultMealSlot);
+  const [activeMeal, setActiveMeal] = useState<MealSlot>(initialMealSlot ?? getDefaultMealSlot);
   const [search, setSearch] = useState('');
+  const [sortMode, setSortMode] = useState<FoodSortMode>('best');
+  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches);
   const [catFilter, setCatFilter] = useState<'All' | 'Favorites' | 'Recent' | FoodCategory>('All');
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [expandedFoodId, setExpandedFoodId] = useState<string | null>(null);
+  const [adjustMultiplier, setAdjustMultiplier] = useState<number>(1);
+  const [adjustCustomGrams, setAdjustCustomGrams] = useState<string>('');
+  const [adjustServingLabel, setAdjustServingLabel] = useState<string>('');
   const [visibleCount, setVisibleCount] = useState<number>(60);
   const [showCustomFood, setShowCustomFood] = useState(false);
   const [showComboSave, setShowComboSave] = useState(false);
   const [comboName, setComboName] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [customFoodForm, setCustomFoodForm] = useState({
     name: '',
     category: 'Homemade' as FoodCategory,
@@ -133,17 +163,53 @@ export const NutritionSheet: React.FC<Props> = ({
   const [suppCat, setSuppCat] = useState<'protein' | 'recovery'>('recovery');
   const [suppNote, setSuppNote] = useState('');
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (open) {
       setTab(initialTab);
-      setActiveMeal(getDefaultMealSlot());
+      setActiveMeal(initialMealSlot ?? getDefaultMealSlot());
+      setExpandedFoodId(null);
     }
-  }, [open, initialTab]);
+  }, [open, initialTab, initialMealSlot]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (expandedFoodId) {
+          e.stopPropagation();
+          setExpandedFoodId(null);
+        } else if (showCustomFood) {
+          e.stopPropagation();
+          setShowCustomFood(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, expandedFoodId, showCustomFood, onClose]);
+
+  const commitRecentSearch = (query: string) => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 5);
+      try {
+        localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota
+      }
+      return next;
+    });
+  };
 
   const allFoods = useMemo(
     () => [...customFoods, ...FOOD_DATABASE],
     [customFoods],
   );
+
+  const searchIndex = useMemo(() => buildFoodSearchIndex(allFoods), [allFoods]);
 
   const recentFoodIds = useMemo(() => {
     const seen = new Set<string>();
@@ -162,35 +228,47 @@ export const NutritionSheet: React.FC<Props> = ({
     return list;
   }, [allDays]);
 
-  React.useEffect(() => {
-    setVisibleCount(search.trim() ? 120 : 60);
-  }, [search, catFilter]);
-
-  const matchingFoods = useMemo(() => {
-    const favSet = new Set(favoriteFoodIds);
-    const recSet = new Set(recentFoodIds);
-
-    return allFoods.filter((item) => {
-      if (catFilter === 'Favorites' && !favSet.has(item.id)) return false;
-      if (catFilter === 'Recent' && !recSet.has(item.id)) return false;
-      if (
-        catFilter !== 'All' &&
-        catFilter !== 'Favorites' &&
-        catFilter !== 'Recent' &&
-        item.category !== catFilter
-      ) {
-        return false;
+  const quickLogItems = useMemo(() => {
+    const byId = new Map(allFoods.map((f) => [f.id, f]));
+    const ordered: FoodItem[] = [];
+    const seen = new Set<string>();
+    for (const id of favoriteFoodIds) {
+      const item = byId.get(id);
+      if (item && !seen.has(id)) {
+        seen.add(id);
+        ordered.push(item);
       }
-      if (!search.trim()) return true;
-      return matchesMultiWordQuery(
-        search,
-        item.name,
-        item.category,
-        item.servingLabel,
-        ...(item.aliases ?? []),
-      );
+    }
+    for (const id of recentFoodIds) {
+      const item = byId.get(id);
+      if (item && !seen.has(id)) {
+        seen.add(id);
+        ordered.push(item);
+      }
+      if (ordered.length >= 10) break;
+    }
+    return ordered;
+  }, [allFoods, favoriteFoodIds, recentFoodIds]);
+
+  useEffect(() => {
+    setVisibleCount(search.trim() ? 120 : 60);
+  }, [search, catFilter, sortMode]);
+
+  const searchResult = useMemo(() => {
+    const favoriteIds = new Set(favoriteFoodIds);
+    const recentIds = new Set(recentFoodIds);
+    const recentOrderMap = new Map(recentFoodIds.map((id, idx) => [id, idx]));
+    return searchAndRankFoods(searchIndex, search, {
+      category: catFilter,
+      favoriteIds,
+      recentIds,
+      recentOrderMap,
+      sort: sortMode,
     });
-  }, [allFoods, search, catFilter, favoriteFoodIds, recentFoodIds]);
+  }, [searchIndex, search, catFilter, favoriteFoodIds, recentFoodIds, sortMode]);
+
+  const matchingFoods = searchResult.items;
+  const usedFuzzy = searchResult.usedFuzzy;
 
   const filteredFoods = useMemo(
     () => matchingFoods.slice(0, visibleCount),
@@ -269,21 +347,49 @@ export const NutritionSheet: React.FC<Props> = ({
   const fPct = Math.min(100, Math.round((totals.fat / Math.max(1, fTarget)) * 100));
   const wPct = Math.min(100, Math.round((waterMl / Math.max(1, wTarget)) * 100));
 
-  const handleQuickAddFood = (item: FoodItem) => {
-    triggerHaptic(10);
+  const logFoodWithPortion = (item: FoodItem, mult: number, customServingLabel?: string) => {
+    const safeMult = Math.max(0.05, Math.round(mult * 100) / 100);
+    const nextCal = totals.calories + Math.round(item.calories * safeMult);
+    const nextP = totals.protein + Math.round(item.protein * safeMult);
+    const hitTarget = (totals.calories < calTarget && nextCal >= calTarget) || (totals.protein < pTarget && nextP >= pTarget);
+    triggerHaptic(hitTarget ? [16, 22, 26] : [12, 16, 18]);
+
     onAddFoodEntry({
       foodId: item.id,
       name: item.name,
       category: item.category,
       meal: activeMeal,
-      servingLabel: item.servingLabel,
-      multiplier,
-      calories: Math.round(item.calories * multiplier),
-      protein: Math.round(item.protein * multiplier * 10) / 10,
-      carbs: Math.round(item.carbs * multiplier * 10) / 10,
-      fat: Math.round(item.fat * multiplier * 10) / 10,
+      servingLabel: customServingLabel || item.servingLabel,
+      multiplier: safeMult,
+      calories: Math.round(item.calories * safeMult),
+      protein: Math.round(item.protein * safeMult * 10) / 10,
+      carbs: Math.round(item.carbs * safeMult * 10) / 10,
+      fat: Math.round(item.fat * safeMult * 10) / 10,
     });
-    onNotify(`Logged ${item.name} (${multiplier}×)`, 'success');
+    const suffix = customServingLabel ? customServingLabel : `${safeMult}×`;
+    onNotify(`Logged ${item.name} (${suffix})`, 'success');
+    if (search.trim()) commitRecentSearch(search);
+  };
+
+  const handleQuickAddFood = (item: FoodItem) => {
+    logFoodWithPortion(item, multiplier);
+  };
+
+  const toggleAdjuster = (item: FoodItem) => {
+    triggerHaptic(6);
+    if (expandedFoodId === item.id) {
+      setExpandedFoodId(null);
+      return;
+    }
+    const spec = parseServingSpec(item);
+    setExpandedFoodId(item.id);
+    setAdjustMultiplier(multiplier);
+    setAdjustServingLabel('');
+    if (spec.baseAmount && spec.unit) {
+      setAdjustCustomGrams(String(Math.round(spec.baseAmount * multiplier)));
+    } else {
+      setAdjustCustomGrams('');
+    }
   };
 
   const handleSubmitCustomFood = (e: React.FormEvent) => {
@@ -334,10 +440,18 @@ export const NutritionSheet: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F121D]/45 dark:bg-black/80 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F121D]/45 dark:bg-black/80 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          if (expandedFoodId) setExpandedFoodId(null);
+          else onClose();
+        }
+      }}
+    >
       <div className="flex w-full max-w-2xl max-h-[92dvh] flex-col rounded-t-3xl sm:rounded-2xl border border-hairline bg-surface obsidian-card pb-safe sm:pb-0 animate-sheet-in overflow-hidden">
         {/* Top drag bar + header */}
-        <div className="shrink-0 border-b border-hairline px-5 pt-3 pb-3.5 sm:pt-4">
+        <div className="shrink-0 border-b border-hairline px-5 pt-3 pb-3 sm:pt-4">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-hairline sm:hidden" />
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -365,7 +479,7 @@ export const NutritionSheet: React.FC<Props> = ({
           </div>
 
           {/* 3-tab segmented switch */}
-          <div className="mt-3.5 grid grid-cols-3 gap-1 rounded-xl border border-hairline bg-canvas p-1">
+          <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-hairline bg-canvas p-1">
             {([
               { id: 'food', label: 'Food Log' },
               { id: 'supplements', label: `Supplements (${dayState.supplementsDone.length})` },
@@ -374,7 +488,10 @@ export const NutritionSheet: React.FC<Props> = ({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setTab(t.id);
+                }}
                 className={`min-h-[38px] rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   tab === t.id ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted hover:text-ink'
                 }`}
@@ -383,6 +500,27 @@ export const NutritionSheet: React.FC<Props> = ({
               </button>
             ))}
           </div>
+
+          {/* Live Remaining Budget Strip (sticky when browsing food) */}
+          {tab === 'food' && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas/85 px-3 py-1.5 font-mono text-[11px] tabular-nums">
+              <span className={totals.calories > calTarget ? 'font-semibold text-amber-accent' : 'font-semibold text-emerald-accent'}>
+                {totals.calories > calTarget
+                  ? `${(totals.calories - calTarget).toLocaleString()} kcal over`
+                  : `${(calTarget - totals.calories).toLocaleString()} kcal left`}
+              </span>
+              <span className="text-ink-muted">·</span>
+              <span className={totals.protein >= pTarget ? 'font-semibold text-emerald-accent' : 'text-ink-soft'}>
+                {totals.protein >= pTarget
+                  ? `Protein hit (${totals.protein}g)`
+                  : `${pTarget - totals.protein}g P left`}
+              </span>
+              <span className="hidden sm:inline text-ink-muted">·</span>
+              <span className="hidden sm:inline text-ink-muted capitalize">
+                Adding to {activeMeal}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Scrollable sheet body */}
@@ -705,27 +843,98 @@ export const NutritionSheet: React.FC<Props> = ({
                 </form>
               )}
 
-              {/* Search + Portion multiplier + Category strip */}
+              {/* Smart Quick-Log Strip (Favorites & Recents) */}
+              {!isDayLocked && !search.trim() && quickLogItems.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-0.5">
+                    <p className="text-[11px] font-medium text-ink-muted">
+                      Quick-log · Favorites &amp; Recent
+                    </p>
+                    <span className="font-mono text-[10px] text-ink-muted">Tap + to log to {activeMeal}</span>
+                  </div>
+                  <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    {quickLogItems.map((item) => {
+                      const isFav = favoriteFoodIds.includes(item.id);
+                      const scaledCal = Math.round(item.calories * multiplier);
+                      return (
+                        <div
+                          key={`ql-${item.id}`}
+                          className="flex shrink-0 items-center gap-2 rounded-xl border border-hairline bg-canvas/90 pl-3 pr-1.5 py-1.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleAdjuster(item)}
+                            className="text-left cursor-pointer max-w-[140px]"
+                          >
+                            <p className="flex items-center gap-1 truncate text-xs font-medium text-ink">
+                              {isFav && <Star className="h-3 w-3 shrink-0 text-amber-accent fill-current" />}
+                              <span className="truncate">{item.name}</span>
+                            </p>
+                            <p className="font-mono text-[10px] tabular-nums text-ink-muted">
+                              {scaledCal} kcal · {Math.round(item.protein * multiplier)}g P
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAddFood(item)}
+                            aria-label={`Quick log ${item.name}`}
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-accent/35 bg-emerald-accent/10 text-emerald-accent hover:bg-emerald-accent/20 active:scale-[0.95] cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Search + Portion multiplier + Sort + Category strip */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <input
+                      ref={searchInputRef}
                       type="search"
+                      enterKeyHint="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      placeholder={`Search ${allFoods.length}+ foods (McD, Domino's, vada pav, misal...)`}
-                      className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas pl-9 pr-3 text-sm text-ink focus:border-emerald-accent focus:outline-none"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          commitRecentSearch(search);
+                          searchInputRef.current?.blur();
+                        }
+                      }}
+                      placeholder={`Search ${allFoods.length} foods (oreo, parleg, khari, roti...)`}
+                      className="min-h-[42px] w-full rounded-xl border border-hairline bg-canvas pl-9 pr-9 text-sm text-ink focus:border-emerald-accent focus:outline-none"
                     />
+                    {search && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setSearch('');
+                          searchInputRef.current?.focus();
+                        }}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <div className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto items-center rounded-xl border border-hairline bg-canvas p-1 shrink-0">
+                  <div className="grid grid-cols-5 sm:inline-flex w-full sm:w-auto items-center rounded-xl border border-hairline bg-canvas p-1 shrink-0">
                     {MULTIPLIERS.map((m) => (
                       <button
                         key={m}
                         type="button"
-                        onClick={() => setMultiplier(m)}
-                        className={`min-h-[34px] rounded-lg px-2.5 font-mono text-xs font-medium tabular-nums cursor-pointer ${
-                          multiplier === m ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted'
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setMultiplier(m);
+                        }}
+                        className={`min-h-[34px] rounded-lg px-2 font-mono text-xs font-medium tabular-nums cursor-pointer ${
+                          multiplier === m ? 'bg-surface-raised text-emerald-accent' : 'text-ink-muted hover:text-ink'
                         }`}
                       >
                         {m}×
@@ -734,12 +943,35 @@ export const NutritionSheet: React.FC<Props> = ({
                   </div>
                 </div>
 
+                {/* Recent searches (when query empty) */}
+                {!search.trim() && recentSearches.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                    <span className="shrink-0 text-[10px] font-medium text-ink-muted pr-0.5">Recent:</span>
+                    {recentSearches.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setSearch(q);
+                        }}
+                        className="min-h-[26px] shrink-0 rounded-lg border border-hairline bg-canvas px-2 text-[11px] text-ink-soft hover:border-emerald-accent/45 hover:text-emerald-accent cursor-pointer"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                   {(['All', 'Favorites', 'Recent', ...FOOD_CATEGORIES] as const).map((cat) => (
                     <button
                       key={cat}
                       type="button"
-                      onClick={() => setCatFilter(cat)}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setCatFilter(cat);
+                      }}
                       className={`min-h-[32px] shrink-0 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
                         catFilter === cat
                           ? 'border-emerald-accent/60 bg-emerald-accent/12 text-emerald-accent'
@@ -751,67 +983,251 @@ export const NutritionSheet: React.FC<Props> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between px-1 text-[11px] font-mono tabular-nums text-ink-muted">
-                  <span>
-                    Showing {filteredFoods.length} of {matchingFoods.length} {catFilter === 'All' ? 'foods' : `${catFilter.toLowerCase()} items`}
+                {/* Sort pills + result count */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <span className="font-mono text-[11px] tabular-nums text-ink-muted">
+                    {filteredFoods.length} / {matchingFoods.length} {catFilter === 'All' ? 'foods' : catFilter.toLowerCase()}
+                    {usedFuzzy && (
+                      <span className="ml-1.5 font-sans text-amber-accent">· Close match</span>
+                    )}
                   </span>
-                  {search.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => setSearch('')}
-                      className="text-emerald-accent hover:underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
+                  <div className="inline-flex items-center rounded-lg border border-hairline bg-canvas p-0.5">
+                    {([
+                      { id: 'best', label: 'Best' },
+                      { id: 'protein', label: 'High Protein' },
+                      { id: 'lowcal', label: 'Low Cal' },
+                    ] as const).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setSortMode(s.id);
+                        }}
+                        className={`min-h-[26px] rounded-md px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                          sortMode === s.id
+                            ? 'bg-surface-raised text-emerald-accent'
+                            : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Dense obsidian rows — zero food emojis */}
+                {/* Dense frosted rows with inline Portion Adjuster */}
                 <div className="divide-y divide-hairline rounded-xl border border-hairline bg-canvas/60">
                   {filteredFoods.length === 0 ? (
-                    <p className="p-5 text-center text-xs text-ink-muted">
-                      No matching foods found. Try &quot;vada pav&quot;, &quot;misal&quot;, &quot;domino&quot;, &quot;mcspicy&quot;, or add a custom dish.
-                    </p>
+                    <div className="p-6 text-center space-y-3">
+                      <p className="text-xs text-ink-muted">
+                        No matches for &quot;{search.trim()}&quot;. Try &quot;oreo&quot;, &quot;parle-g&quot;, &quot;khari&quot;, &quot;rusk&quot;, or add it in seconds.
+                      </p>
+                      {!isDayLocked && search.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setCustomFoodForm((prev) => ({ ...prev, name: search.trim() }));
+                            setShowCustomFood(true);
+                          }}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-accent/45 bg-emerald-accent/10 px-3.5 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add &quot;{search.trim()}&quot; as custom food</span>
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     filteredFoods.map((item) => {
                       const isFav = favoriteFoodIds.includes(item.id);
+                      const isExpanded = expandedFoodId === item.id;
                       const scaledCal = Math.round(item.calories * multiplier);
                       const scaledP = Math.round(item.protein * multiplier * 10) / 10;
+                      const spec = isExpanded ? parseServingSpec(item) : null;
+                      const liveMult = isExpanded ? adjustMultiplier : multiplier;
+                      const liveCal = Math.round(item.calories * liveMult);
+                      const liveP = Math.round(item.protein * liveMult * 10) / 10;
+                      const liveC = Math.round(item.carbs * liveMult * 10) / 10;
+                      const liveF = Math.round(item.fat * liveMult * 10) / 10;
+
                       return (
-                        <div
-                          key={item.id}
-                          className="flex min-h-[54px] items-center justify-between gap-2 px-3 py-2"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium leading-snug text-ink">
-                              {item.name}
-                            </p>
-                            <p className="mt-0.5 font-mono text-[11px] leading-snug tabular-nums text-ink-muted">
-                              {item.category} · {multiplier !== 1 ? `${multiplier}× ` : ''}
-                              {item.servingLabel} · {scaledCal} kcal · {scaledP}g P
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                        <div key={item.id} className={isExpanded ? 'bg-surface/75' : ''}>
+                          <div className="flex min-h-[54px] items-center justify-between gap-2 px-3 py-2">
                             <button
                               type="button"
-                              onClick={() => onToggleFavoriteFood(item.id)}
-                              aria-label={isFav ? `Unfavorite ${item.name}` : `Favorite ${item.name}`}
-                              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer ${
-                                isFav ? 'text-amber-accent' : 'text-ink-muted/60 hover:text-ink'
-                              }`}
+                              onClick={() => toggleAdjuster(item)}
+                              className="min-w-0 flex-1 text-left cursor-pointer"
                             >
-                              <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                              <p className="flex items-center gap-1.5 text-sm font-medium leading-snug text-ink">
+                                <span className="truncate">{item.name}</span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 shrink-0 text-ink-muted/70 transition-transform ${
+                                    isExpanded ? 'rotate-180 text-emerald-accent' : ''
+                                  }`}
+                                />
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] leading-snug tabular-nums text-ink-muted">
+                                {item.category} · {multiplier !== 1 ? `${multiplier}× ` : ''}
+                                {item.servingLabel} · {scaledCal} kcal · {scaledP}g P
+                              </p>
                             </button>
-                            <button
-                              type="button"
-                              disabled={isDayLocked}
-                              onClick={() => handleQuickAddFood(item)}
-                              aria-label={`Log ${item.name}`}
-                              className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-lg border border-emerald-accent/40 bg-emerald-accent/10 px-2.5 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleAdjuster(item)}
+                                aria-label={`Adjust portion for ${item.name}`}
+                                className={`inline-flex h-9 w-8 items-center justify-center rounded-lg cursor-pointer ${
+                                  isExpanded
+                                    ? 'bg-emerald-accent/15 text-emerald-accent'
+                                    : 'text-ink-muted/70 hover:text-ink'
+                                }`}
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  onToggleFavoriteFood(item.id);
+                                }}
+                                aria-label={isFav ? `Unfavorite ${item.name}` : `Favorite ${item.name}`}
+                                className={`inline-flex h-9 w-8 items-center justify-center rounded-lg cursor-pointer ${
+                                  isFav ? 'text-amber-accent' : 'text-ink-muted/60 hover:text-ink'
+                                }`}
+                              >
+                                <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDayLocked}
+                                onClick={() => handleQuickAddFood(item)}
+                                aria-label={`Log ${item.name}`}
+                                className="inline-flex h-9 min-w-[40px] items-center justify-center rounded-lg border border-emerald-accent/40 bg-emerald-accent/10 px-2 text-xs font-semibold text-emerald-accent hover:bg-emerald-accent/20 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                              >
+                                <Plus className="h-4 w-4" />
+                              </button>
+                            </div>
                           </div>
+
+                          {/* Inline Portion Adjuster */}
+                          {isExpanded && spec && (
+                            <div className="border-t border-hairline/70 px-3.5 py-3 space-y-3 bg-canvas/85">
+                              {/* Live macro readout */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-mono font-bold tabular-nums text-ink">
+                                  {liveCal} kcal
+                                </span>
+                                <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums text-ink-soft">
+                                  <span className="text-emerald-accent font-semibold">P {liveP}g</span>
+                                  <span>C {liveC}g</span>
+                                  <span>F {liveF}g</span>
+                                </div>
+                              </div>
+
+                              {/* Multipliers */}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {MULTIPLIERS.map((m) => (
+                                  <button
+                                    key={`adj-${m}`}
+                                    type="button"
+                                    onClick={() => {
+                                      triggerHaptic(6);
+                                      setAdjustMultiplier(m);
+                                      setAdjustServingLabel('');
+                                      if (spec.baseAmount) {
+                                        setAdjustCustomGrams(String(Math.round(spec.baseAmount * m)));
+                                      }
+                                    }}
+                                    className={`min-h-[30px] rounded-lg border px-2.5 font-mono text-[11px] font-medium tabular-nums cursor-pointer ${
+                                      !adjustServingLabel && Math.abs(adjustMultiplier - m) < 0.01
+                                        ? 'border-emerald-accent/60 bg-emerald-accent/15 text-emerald-accent'
+                                        : 'border-hairline bg-surface text-ink-muted hover:text-ink'
+                                    }`}
+                                  >
+                                    {m}×
+                                  </button>
+                                ))}
+                              </div>
+
+                              {/* Smart pack / piece / metric presets */}
+                              {spec.presets.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {spec.presets.map((p) => {
+                                    const active = adjustServingLabel === p.servingLabel;
+                                    return (
+                                      <button
+                                        key={p.label}
+                                        type="button"
+                                        onClick={() => {
+                                          triggerHaptic(6);
+                                          setAdjustMultiplier(p.multiplier);
+                                          setAdjustServingLabel(p.servingLabel);
+                                          if (p.grams != null) {
+                                            setAdjustCustomGrams(String(p.grams));
+                                          }
+                                        }}
+                                        className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-medium whitespace-nowrap cursor-pointer ${
+                                          active
+                                            ? 'border-emerald-accent/60 bg-emerald-accent/15 text-emerald-accent'
+                                            : 'border-hairline bg-surface text-ink-soft hover:text-ink'
+                                        }`}
+                                      >
+                                        {p.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* Exact grams / ml input + Add CTA */}
+                              <div className="flex items-center gap-2">
+                                {spec.unit && spec.baseAmount ? (
+                                  <div className="relative w-32 shrink-0">
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={1}
+                                      max={5000}
+                                      step="1"
+                                      value={adjustCustomGrams}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setAdjustCustomGrams(val);
+                                        const num = Number(val);
+                                        if (Number.isFinite(num) && num > 0 && spec.baseAmount) {
+                                          const m = num / spec.baseAmount;
+                                          setAdjustMultiplier(m);
+                                          setAdjustServingLabel(`${Math.round(num)}${spec.unit}`);
+                                        }
+                                      }}
+                                      aria-label={`Custom ${spec.unit}`}
+                                      className="min-h-[38px] w-full rounded-lg border border-hairline bg-surface pl-3 pr-8 font-mono text-xs tabular-nums text-ink focus:border-emerald-accent focus:outline-none"
+                                    />
+                                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-ink-muted">
+                                      {spec.unit}
+                                    </span>
+                                  </div>
+                                ) : null}
+
+                                <button
+                                  type="button"
+                                  disabled={isDayLocked}
+                                  onClick={() => {
+                                    logFoodWithPortion(
+                                      item,
+                                      adjustMultiplier,
+                                      adjustServingLabel || undefined,
+                                    );
+                                    setExpandedFoodId(null);
+                                  }}
+                                  className="min-h-[38px] flex-1 rounded-lg bg-emerald-cta px-3 text-xs font-semibold text-on-accent hover:bg-emerald-cta-hover active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer capitalize whitespace-nowrap"
+                                >
+                                  Add to {activeMeal}
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })

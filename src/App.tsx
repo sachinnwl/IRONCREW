@@ -297,6 +297,7 @@ export default function App() {
 
   const [nutritionSheetOpen, setNutritionSheetOpen] = useState(false);
   const [nutritionSheetTab, setNutritionSheetTab] = useState<NutritionSheetTab>('food');
+  const [nutritionSheetMealSlot, setNutritionSheetMealSlot] = useState<MealSlot | undefined>(undefined);
   const [previewPosterLog, setPreviewPosterLog] = useState<DailyLogRecord | null>(null);
   const [lastSeenCrewAlertMs, setLastSeenCrewAlertMs] = useState<number>(() => {
     try {
@@ -367,11 +368,25 @@ export default function App() {
   const [restRemainingSec, setRestRemainingSec] = useState<number | null>(null);
   const [restTotalSec, setRestTotalSec] = useState(settings.restSeconds);
 
-  const notify = useCallback((text: string, tone: 'success' | 'info' | 'warn' = 'success') => {
-    setToast({ id: Date.now(), text, tone });
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
-  }, []);
+  const notify = useCallback(
+    (
+      text: string,
+      tone: 'success' | 'info' | 'warn' = 'success',
+      options?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
+    ) => {
+      setToast({
+        id: Date.now(),
+        text,
+        tone,
+        actionLabel: options?.actionLabel,
+        onAction: options?.onAction,
+      });
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      const ms = options?.durationMs ?? (options?.actionLabel ? 4200 : 2600);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), ms);
+    },
+    [],
+  );
 
   // One-time IndexedDB vault hydration & legacy localStorage migration (zero 5 MB cap!)
   useEffect(() => {
@@ -1298,8 +1313,9 @@ export default function App() {
     }
   };
 
-  const openNutrition = (tab: NutritionSheetTab = 'food') => {
+  const openNutrition = (tab: NutritionSheetTab = 'food', mealSlot?: MealSlot) => {
     setNutritionSheetTab(tab);
+    setNutritionSheetMealSlot(mealSlot);
     setNutritionSheetOpen(true);
   };
 
@@ -1326,6 +1342,7 @@ export default function App() {
       notify('Past days are locked after midnight', 'warn');
       return;
     }
+    const removed = todayNutrition.entries.find((e) => e.id === entryId);
     const nextEntries = todayNutrition.entries.filter((e) => e.id !== entryId);
     setNutritionDays((prev) => ({
       ...prev,
@@ -1335,6 +1352,33 @@ export default function App() {
       },
     }));
     await syncFoodGoalStatus(nextEntries);
+
+    if (removed) {
+      notify(`Removed ${removed.name}`, 'info', {
+        actionLabel: 'Undo',
+        durationMs: 4200,
+        onAction: () => {
+          let restoredEntries: FoodLogEntry[] = [];
+          setNutritionDays((prev) => {
+            const cur = prev[todayKey] ?? { entries: [], supplementsDone: [] };
+            if (cur.entries.some((e) => e.id === removed.id)) {
+              restoredEntries = cur.entries;
+              return prev;
+            }
+            restoredEntries = [removed, ...cur.entries].sort(
+              (a, b) => b.loggedAtMs - a.loggedAtMs,
+            );
+            return {
+              ...prev,
+              [todayKey]: { ...cur, entries: restoredEntries },
+            };
+          });
+          window.setTimeout(() => {
+            void syncFoodGoalStatus(restoredEntries);
+          }, 0);
+        },
+      });
+    }
   };
 
   const handleCopyYesterdayMeals = async () => {
@@ -1356,6 +1400,27 @@ export default function App() {
     }));
     await syncFoodGoalStatus(nextEntries);
     notify(`Copied ${cloned.length} items from yesterday`, 'success');
+  };
+
+  const handleCopyYesterdayMealSlot = async (slot: MealSlot) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
+    const yEntries = (nutritionDays[yesterdayKey]?.entries ?? []).filter((e) => e.meal === slot);
+    if (yEntries.length === 0) return;
+    const cloned: FoodLogEntry[] = yEntries.map((e, i) => ({
+      ...e,
+      id: `fd-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+      loggedAtMs: Date.now(),
+    }));
+    const nextEntries = [...cloned, ...todayNutrition.entries];
+    setNutritionDays((prev) => ({
+      ...prev,
+      [todayKey]: { ...todayNutrition, entries: nextEntries },
+    }));
+    await syncFoodGoalStatus(nextEntries);
+    notify(`Repeated yesterday's ${slot} (${cloned.length} items)`, 'success');
   };
 
   const handleToggleFavoriteFood = (foodId: string) => {
@@ -2369,8 +2434,10 @@ export default function App() {
             carbsLogged={todayMealMacros.carbs}
             fatLogged={todayMealMacros.fat}
             missingMainMeals={missingMainMeals}
+            yesterdayEntries={nutritionDays[yesterdayKey]?.entries ?? []}
             onChangeWater={handleChangeWater}
             onRemoveFoodEntry={handleRemoveFoodEntry}
+            onRepeatYesterdaySlot={handleCopyYesterdayMealSlot}
             onOpenNutrition={openNutrition}
             onOpenBodyProfile={() => setBodyProfileOpen(true)}
           />
@@ -2594,6 +2661,7 @@ export default function App() {
       <NutritionSheet
         open={nutritionSheetOpen}
         initialTab={nutritionSheetTab}
+        initialMealSlot={nutritionSheetMealSlot}
         onClose={() => setNutritionSheetOpen(false)}
         dateKey={todayKey}
         yesterdayKey={yesterdayKey}
@@ -2681,7 +2749,13 @@ export default function App() {
         onNotify={notify}
       />
 
-      <Toast toast={toast} />
+      <Toast
+        toast={toast}
+        onDismiss={() => {
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+          setToast(null);
+        }}
+      />
       <OfflineIndicator />
     </div>
   );

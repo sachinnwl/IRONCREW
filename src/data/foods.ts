@@ -30,10 +30,11 @@ export const FOOD_CATEGORIES: FoodCategory[] = [
 ];
 
 /**
- * Offline-first Indian & travel food database (320+ everyday items).
- * Zero API keys, instant Hindi/English alias search, realistic home/street/restaurant servings.
+ * Offline-first Indian & global food database (720+ everyday items).
+ * Zero API keys, instant Hindi/English/regional & typo-tolerant alias search,
+ * realistic home, street, bakery, packaged, and restaurant servings.
  */
-export const FOOD_DATABASE: FoodItem[] = [
+const RAW_FOOD_DATABASE: FoodItem[] = [
   // ── HOMEMADE STAPLES (54) ──
   f('roti-wheat', 'Chapati / Roti (Plain)', 'Homemade', '1 roti', 105, 3.5, 20, 1.2, ['chapati', 'phulka', 'fulka', 'wheat roti']),
   f('roti-ghee', 'Chapati / Roti (with Ghee)', 'Homemade', '1 roti', 145, 3.5, 20, 5.5, ['chapati ghee', 'ghee roti']),
@@ -293,10 +294,10 @@ export const FOOD_DATABASE: FoodItem[] = [
   f('yippee-noodles', 'Sunfeast Yippee Noodles', 'Packaged', '1 pack (70g)', 315, 6.2, 45, 12, ['noodles']),
   f('plain-oats', 'Rolled / Plain Oats (Dry)', 'Packaged', '50g serving', 190, 6.5, 33, 3.5, ['quaker', 'saffola']),
   f('masala-oats', 'Saffola Masala Oats', 'Packaged', '1 pouch (38g)', 142, 4, 24, 3.2, ['oats']),
-  f('parle-g', 'Parle-G Biscuits', 'Packaged', '4 biscuits (26g)', 120, 1.8, 20, 3.8, ['biscuit']),
-  f('marie-gold', 'Britannia Marie Gold', 'Packaged', '4 biscuits (24g)', 108, 2, 18.5, 2.8, ['biscuit']),
-  f('good-day', 'Britannia Good Day Butter', 'Packaged', '3 biscuits (28g)', 142, 1.8, 19, 6.5, ['biscuit']),
-  f('hide-and-seek', 'Parle Hide & Seek Choco Chip', 'Packaged', '3 biscuits (30g)', 150, 2, 20, 6.8, ['biscuit']),
+  f('parle-g', 'Parle-G Biscuits', 'Packaged', '4 biscuits (26g)', 120, 1.8, 20, 3.8, ['parle g', 'parleg', 'glucose biscuit', 'chai biscuit', 'biscuit', 'biskit', 'cookie']),
+  f('marie-gold', 'Britannia Marie Gold', 'Packaged', '4 biscuits (24g)', 108, 2, 18.5, 2.8, ['marie', 'marie gold', 'tea biscuit', 'chai biscuit', 'britannia', 'biscuit', 'biskit']),
+  f('good-day', 'Britannia Good Day Butter', 'Packaged', '3 biscuits (28g)', 142, 1.8, 19, 6.5, ['good day', 'goodday', 'butter cookie', 'britannia', 'biscuit', 'cookie']),
+  f('hide-and-seek', 'Parle Hide & Seek Choco Chip', 'Packaged', '3 biscuits (30g)', 150, 2, 20, 6.8, ['hide and seek', 'hideseek', 'parle', 'choco chip', 'chocolate cookie', 'biscuit', 'cookie']),
   f('white-bread', 'White Sandwich Bread', 'Packaged', '2 slices (55g)', 148, 4.5, 28, 1.8, ['britannia']),
   f('brown-bread', 'Brown / Whole Wheat Bread', 'Packaged', '2 slices (60g)', 152, 5.8, 27, 2, ['britannia', 'harvest']),
   f('multigrain-bread', 'Multigrain Bread', 'Packaged', '2 slices (64g)', 168, 6.8, 26, 3.8, ['bread']),
@@ -579,9 +580,8 @@ export const FOOD_DATABASE: FoodItem[] = [
   f('pk-lays-magic', "Lay's India Magic Masala Chips", 'Packaged', '1 pack (26g)', 140, 1.8, 14, 8.5, ['lays', 'chips']),
   f('pk-lays-classic', "Lay's Classic Salted Chips", 'Packaged', '1 pack (26g)', 142, 1.7, 13.8, 8.8, ['lays', 'chips']),
   f('pk-kurkure-masala', 'Kurkure Masala Munch', 'Packaged', '1 pack (30g)', 168, 2, 17, 10.2, ['kurkure', 'chips']),
-  f('pk-parleg', 'Parle-G Gold Biscuits', 'Packaged', '4 biscuits (28g)', 128, 1.9, 21.5, 3.8, ['parle g', 'biscuit']),
-  f('pk-marie-gold', 'Britannia Marie Gold Biscuits', 'Packaged', '4 biscuits (24g)', 106, 2, 18.5, 2.6, ['marie', 'biscuit']),
-  f('pk-good-day', 'Britannia Good Day Cashew', 'Packaged', '3 biscuits (30g)', 152, 2.1, 20, 7, ['good day', 'biscuit']),
+  f('pk-parleg', 'Parle-G Gold Biscuits', 'Packaged', '4 biscuits (28g)', 128, 1.9, 21.5, 3.8, ['parle g', 'parleg gold', 'glucose biscuit', 'chai biscuit', 'biscuit', 'biskit']),
+  f('pk-good-day', 'Britannia Good Day Cashew', 'Packaged', '3 biscuits (30g)', 152, 2.1, 20, 7, ['good day', 'goodday', 'kaju cookie', 'cashew biscuit', 'britannia', 'cookie']),
   f('pk-roasted-makhana', 'Roasted Makhana / Fox Nuts (Light)', 'Packaged', '1 bowl (25g)', 95, 2.5, 18, 1.5, ['makhana', 'lotus seed']),
   f('pk-methi-khakhra', 'Methi / Jeera Khakhra', 'Packaged', '2 khakhras (40g)', 165, 4.2, 27, 4.5, ['khakhra', 'gujarati']),
   f('pk-peanut-butter', 'Unsweetened Peanut Butter', 'Packaged', '1 tbsp (16g)', 96, 4.2, 3.2, 7.8, ['pintola', 'alpino', 'pb']),
@@ -739,7 +739,166 @@ export const FOOD_DATABASE: FoodItem[] = [
   f('ic-pista-kulfi', 'Kesar Pista Kulfi Stick', 'Desserts', '1 stick (65g)', 190, 4.6, 22, 9.5, ['kulfi', 'pista', 'kesar']),
   f('ic-mango-dolly', 'Mango Dolly / Orange Ice Candy', 'Desserts', '1 bar (65ml)', 88, 0.8, 18, 1.4, ['mango dolly', 'orange bar', 'popsicle', 'candy']),
   f('ic-cassata', 'Cassata Ice Cream Slice', 'Desserts', '1 slice (100g)', 235, 3.8, 29, 11.5, ['cassata', 'ice cream slice', 'kwality']),
+
+  // ── INDIAN BISCUITS, COOKIES & CRACKERS (PACKAGED) (48) ──
+  f('bk-oreo-orig', 'Oreo Original Vanilla Cream Biscuit', 'Packaged', '3 biscuits (29g)', 140, 1.5, 20.5, 5.8, ['oreo', 'cadbury oreo', 'vanilla cream', 'sandwich biscuit', 'cookie', 'biskit']),
+  f('bk-oreo-choco', 'Oreo Chocolate Cream Biscuit', 'Packaged', '3 biscuits (29g)', 142, 1.7, 20.2, 6, ['oreo', 'chocolate oreo', 'choco cream', 'cookie', 'biskit']),
+  f('bk-oreo-strawberry', 'Oreo Strawberry Cream Biscuit', 'Packaged', '3 biscuits (29g)', 141, 1.4, 21, 5.7, ['oreo', 'strawberry oreo', 'pink oreo', 'cookie']),
+  f('bk-oreo-golden', 'Oreo Golden Vanilla Biscuit', 'Packaged', '3 biscuits (29g)', 143, 1.5, 20.4, 6.1, ['oreo golden', 'vanilla oreo', 'cookie']),
+  f('bk-oreo-dipped', 'Cadbury Oreo Dipped (Choco Coated)', 'Packaged', '2 biscuits (34g)', 176, 2.1, 21.5, 9.2, ['oreo dipped', 'cadbury', 'choco coated', 'cookie']),
+  f('bk-bourbon-brit', 'Britannia Bourbon Chocolate Biscuit', 'Packaged', '3 biscuits (30g)', 148, 1.7, 21.2, 6.2, ['bourbon', 'britannia', 'chocolate cream', 'sugar sprinkled', 'biskit']),
+  f('bk-bourbon-hide', 'Parle Hide & Seek Bourbon', 'Packaged', '3 biscuits (30g)', 149, 1.8, 21, 6.4, ['hide and seek bourbon', 'parle bourbon', 'chocolate biscuit']),
+  f('bk-dark-fantasy-choco', 'Sunfeast Dark Fantasy Choco Fills', 'Packaged', '2 cookies (26g)', 135, 1.6, 17.5, 6.5, ['dark fantasy', 'choco fills', 'sunfeast', 'itc', 'filled cookie']),
+  f('bk-dark-fantasy-coffee', 'Sunfeast Dark Fantasy Coffee Fills', 'Packaged', '2 cookies (26g)', 134, 1.6, 17.6, 6.4, ['dark fantasy', 'coffee fills', 'sunfeast', 'cookie']),
+  f('bk-dark-fantasy-bourbon', 'Sunfeast Dark Fantasy Bourbon', 'Packaged', '3 biscuits (30g)', 147, 1.8, 20.8, 6.3, ['dark fantasy bourbon', 'sunfeast', 'chocolate cream']),
+  f('bk-dark-fantasy-vanilla', 'Sunfeast Dark Fantasy Vanilla Fills', 'Packaged', '2 cookies (26g)', 136, 1.5, 17.8, 6.5, ['dark fantasy vanilla', 'sunfeast', 'cream filled']),
+  f('bk-jim-jam', 'Britannia Jim Jam Cream Biscuit', 'Packaged', '3 biscuits (30g)', 142, 1.4, 21.8, 5.4, ['jim jam', 'jimjam', 'jam biscuit', 'britannia', 'cream biscuit']),
+  f('bk-treat-choco', 'Britannia Treat Chocolate Cream', 'Packaged', '3 biscuits (28g)', 136, 1.5, 19.6, 5.8, ['treat', 'britannia treat', 'choco cream', 'biscuit']),
+  f('bk-treat-orange', 'Britannia Treat Orange Cream', 'Packaged', '3 biscuits (28g)', 135, 1.4, 20, 5.5, ['treat orange', 'orange cream', 'britannia']),
+  f('bk-treat-vanilla', 'Britannia Treat Vanilla Cream', 'Packaged', '3 biscuits (28g)', 137, 1.4, 19.8, 5.7, ['treat vanilla', 'vanilla cream', 'britannia']),
+  f('bk-treat-croissant', 'Britannia Treat Croissant (Cocoa)', 'Packaged', '1 pack (45g)', 182, 3.2, 23.5, 8.2, ['croissant', 'britannia treat', 'choco puff']),
+  f('bk-good-day-pistachio', 'Britannia Good Day Pistachio Almond', 'Packaged', '3 biscuits (30g)', 154, 2.2, 19.8, 7.2, ['good day', 'pista badam', 'pistachio', 'britannia', 'cookie']),
+  f('bk-good-day-choco', 'Britannia Good Day Chocochip', 'Packaged', '3 biscuits (30g)', 155, 2, 20.5, 7.1, ['good day choco chip', 'britannia', 'chocochip cookie']),
+  f('bk-good-day-wonder', 'Britannia Good Day Harmony / Butter Almond', 'Packaged', '3 biscuits (30g)', 153, 2.1, 19.6, 7.3, ['good day harmony', 'almond cookie', 'britannia']),
+  f('bk-monaco', 'Parle Monaco Classic Salted', 'Packaged', '5 biscuits (25g)', 124, 1.8, 16.5, 5.6, ['monaco', 'salted biscuit', 'parle', 'cracker', 'namkeen biscuit']),
+  f('bk-monaco-jeera', 'Parle Monaco Jeera Salted', 'Packaged', '5 biscuits (25g)', 123, 1.8, 16.6, 5.5, ['monaco jeera', 'parle', 'cumin cracker']),
+  f('bk-krackjack', 'Parle Krackjack Sweet & Salty', 'Packaged', '4 biscuits (26g)', 129, 1.9, 17.5, 5.8, ['krackjack', 'krack jack', 'crackjack', 'parle', 'sweet salty']),
+  f('bk-5050-classic', 'Britannia 50-50 Sweet & Salty', 'Packaged', '4 biscuits (25g)', 126, 1.7, 16.8, 5.7, ['50 50', '5050', 'fifty fifty', 'britannia', 'sweet salty']),
+  f('bk-5050-maska', 'Britannia 50-50 Maska Chaska', 'Packaged', '4 biscuits (24g)', 122, 1.7, 16, 5.6, ['maska chaska', '50 50', '5050', 'britannia', 'herbs cracker']),
+  f('bk-5050-potazos', 'Britannia 50-50 Potazos (Baked Chips)', 'Packaged', '1 pack (28g)', 134, 1.5, 19.2, 5.6, ['potazos', '50 50', 'britannia', 'baked potato biscuit']),
+  f('bk-nutrichoice-digestive', 'Britannia NutriChoice Digestive', 'Packaged', '3 biscuits (30g)', 142, 2.4, 20.2, 5.7, ['nutrichoice', 'digestive', 'atta biscuit', 'britannia', 'high fibre']),
+  f('bk-nutrichoice-oats', 'Britannia NutriChoice Oats & Almonds', 'Packaged', '3 biscuits (30g)', 146, 2.8, 19.5, 6.2, ['nutrichoice oats', 'oats cookie', 'britannia', 'healthy biscuit']),
+  f('bk-nutrichoice-hi-fibre', 'Britannia NutriChoice Hi-Fibre / Seed', 'Packaged', '3 biscuits (30g)', 144, 2.6, 19.8, 6, ['nutrichoice', 'high fiber', 'ragi biscuit', 'britannia']),
+  f('bk-nutrichoice-cracker', 'Britannia NutriChoice Cream Cracker', 'Packaged', '4 biscuits (26g)', 122, 2.2, 17.8, 4.6, ['cream cracker', 'nutrichoice', 'plain cracker', 'britannia', 'tea biscuit']),
+  f('bk-mcvities-digestive', "McVitie's Digestive Whole Wheat", 'Packaged', '2 biscuits (30g)', 145, 2.3, 19.6, 6.3, ['mcvities', 'digestive', 'whole wheat', 'healthy biscuit']),
+  f('bk-mcvities-dark', "McVitie's Dark Chocolate Digestive", 'Packaged', '2 biscuits (33g)', 166, 2.2, 20.8, 8.1, ['mcvities dark', 'chocolate digestive', 'cookie']),
+  f('bk-mcvities-hobnobs', "McVitie's Hobnobs Oats Biscuit", 'Packaged', '2 biscuits (30g)', 144, 2.4, 18.8, 6.5, ['hobnobs', 'mcvities', 'oats biscuit']),
+  f('bk-milk-bikis', 'Britannia Milk Bikis Classic', 'Packaged', '4 biscuits (28g)', 131, 2.2, 20.4, 4.5, ['milk bikis', 'milkbikis', 'britannia', 'milk biscuit', 'kids biscuit']),
+  f('bk-tiger-glucose', 'Britannia Tiger Glucose Biscuit', 'Packaged', '4 biscuits (26g)', 121, 1.8, 20.2, 3.7, ['tiger', 'tiger glucose', 'britannia', 'chai biscuit']),
+  f('bk-tiger-krunch', 'Britannia Tiger Krunch Chocochip', 'Packaged', '4 biscuits (28g)', 138, 1.8, 19.6, 5.8, ['tiger krunch', 'choco chip', 'britannia']),
+  f('bk-little-hearts', 'Britannia Little Hearts', 'Packaged', '1 small pack (34g)', 174, 1.9, 22.8, 8.4, ['little hearts', 'heart biscuit', 'puff biscuit', 'britannia']),
+  f('bk-nice-time', 'Britannia Nice Time Coconut Biscuit', 'Packaged', '3 biscuits (27g)', 132, 1.6, 19.2, 5.3, ['nice time', 'coconut biscuit', 'sugar biscuit', 'britannia']),
+  f('bk-bounce-choco', 'Sunfeast Bounce Choco Cream', 'Packaged', '3 biscuits (27g)', 131, 1.5, 19.5, 5.2, ['bounce', 'sunfeast bounce', 'cream biscuit']),
+  f('bk-moms-magic-cashew', "Sunfeast Mom's Magic Cashew & Almond", 'Packaged', '3 biscuits (30g)', 152, 2.2, 19.8, 7.1, ['moms magic', 'sunfeast', 'cashew almond', 'butter cookie']),
+  f('bk-moms-magic-butter', "Sunfeast Mom's Magic Rich Butter", 'Packaged', '3 biscuits (30g)', 154, 1.9, 19.5, 7.6, ['moms magic butter', 'sunfeast', 'butter cookie']),
+  f('bk-farmlite-oats', 'Sunfeast Farmlite Oats & Raisin', 'Packaged', '3 biscuits (30g)', 142, 2.5, 19.2, 6.1, ['farmlite', 'sunfeast', 'oats raisin', 'healthy cookie']),
+  f('bk-farmlite-digestive', 'Sunfeast Farmlite Digestive High Fibre', 'Packaged', '3 biscuits (30g)', 141, 2.6, 19.6, 5.8, ['farmlite digestive', 'sunfeast', 'atta biscuit']),
+  f('bk-marie-light', 'Sunfeast Marie Light Active', 'Packaged', '4 biscuits (24g)', 106, 2, 18.8, 2.5, ['marie light', 'sunfeast marie', 'tea biscuit', 'low fat biscuit']),
+  f('bk-malkist-cheese', 'Malkist Cheese Flavoured Cracker', 'Packaged', '2 crackers (28g)', 142, 2.1, 18.4, 6.6, ['malkist', 'cheese cracker', 'sugar coated cracker']),
+  f('bk-malkist-choco', 'Malkist Chocolate Flavoured Cracker', 'Packaged', '2 crackers (28g)', 144, 2.1, 18.6, 6.8, ['malkist chocolate', 'choco cracker']),
+  f('bk-priyagold-butter-delite', 'Priyagold Butter Delite', 'Packaged', '3 biscuits (28g)', 140, 1.7, 19, 6.3, ['priyagold', 'butter delite', 'butter biscuit']),
+  f('bk-priyagold-snak-zig', 'Priyagold Snak Zig Jeera / Salted', 'Packaged', '4 biscuits (25g)', 122, 1.8, 16.5, 5.4, ['priyagold', 'snak zig', 'jeera cracker']),
+  f('bk-dukes-waffy', 'Dukes Waffy Wafer Roll (Chocolate)', 'Packaged', '3 wafers (26g)', 136, 1.2, 17.5, 6.8, ['dukes waffy', 'waffy', 'wafer biscuit', 'chocolate wafer']),
+  f('bk-patanjali-doodh', 'Patanjali Doodh Biscuit', 'Packaged', '4 biscuits (26g)', 118, 2.1, 19.2, 3.6, ['patanjali', 'doodh biscuit', 'atta milk biscuit']),
+  f('bk-patanjali-atta', 'Patanjali Whole Wheat Atta Biscuit', 'Packaged', '3 biscuits (28g)', 134, 2.3, 18.8, 5.4, ['patanjali atta', 'no maida', 'wheat biscuit']),
+  f('bk-sugarfree-marie', 'Britannia NutriChoice Zero Sugar Marie', 'Packaged', '4 biscuits (24g)', 102, 2, 17.5, 2.6, ['sugar free marie', 'zero sugar biscuit', 'diabetic biscuit', 'britannia']),
+  f('bk-protein-cookie', 'High-Protein Cookie (RiteBite / MuscleBlaze)', 'Packaged', '1 cookie (60g)', 255, 18, 22, 10.5, ['protein cookie', 'ritebite', 'muscleblaze', 'max protein', 'gym cookie']),
+
+  // ── COOKIES, RUSKS, KHARI & INDIAN BAKERY ITEMS (DESSERTS) (18) ──
+  f('by-unibic-chocochip', 'Unibic Choco Chip Cookies', 'Desserts', '2 cookies (28g)', 142, 1.8, 18.5, 6.8, ['unibic', 'choco chip', 'bakery cookie', 'biscuit']),
+  f('by-unibic-oatmeal', 'Unibic Oatmeal Digestive Cookies', 'Desserts', '2 cookies (28g)', 136, 2.3, 18.2, 6, ['unibic oatmeal', 'oats cookie', 'healthy cookie']),
+  f('by-unibic-cashew', 'Unibic Cashew Badam Cookies', 'Desserts', '2 cookies (28g)', 146, 2.2, 17.8, 7.3, ['unibic cashew', 'kaju badam', 'nut cookie']),
+  f('by-unibic-butter', 'Unibic Danish Butter Cookies', 'Desserts', '2 cookies (26g)', 138, 1.6, 17.2, 7, ['unibic butter', 'butter cookie', 'tin cookie']),
+  f('by-unibic-sf-oat', 'Unibic Sugar-Free Oatmeal Cookies', 'Desserts', '2 cookies (28g)', 124, 2.2, 15.8, 5.8, ['unibic sugar free', 'diabetic cookie', 'diet cookie']),
+  f('by-karachi-fruit', 'Karachi Bakery Fruit Biscuits', 'Desserts', '2 biscuits (30g)', 148, 2.1, 19.5, 6.8, ['karachi bakery', 'fruit biscuit', 'tutti frutti', 'hyderabad biscuit']),
+  f('by-karachi-osmania', 'Karachi Bakery Osmania Biscuits', 'Desserts', '2 biscuits (30g)', 152, 2.2, 18.8, 7.5, ['osmania', 'karachi bakery', 'hyderabadi biscuit', 'salt sweet']),
+  f('by-karachi-cashew', 'Karachi Bakery Cashew Biscuits', 'Desserts', '2 biscuits (30g)', 158, 2.5, 18.2, 8.2, ['karachi cashew', 'kaju biscuit', 'bakery']),
+  f('by-haldiram-atta', "Haldiram's Desi Ghee Atta Biscuit", 'Desserts', '2 biscuits (30g)', 156, 2.2, 18.5, 8.1, ['haldiram biscuit', 'atta biscuit', 'bakery biscuit', 'ghee biscuit']),
+  f('by-bakery-jeera', 'Bakery Jeera / Ajwain Biscuit', 'Desserts', '2 biscuits (28g)', 140, 2, 17.5, 6.9, ['jeera biscuit', 'ajwain biscuit', 'bakery', 'cumin cookie']),
+  f('by-nan-khatai', 'Nan Khatai (Cardamom Shortbread)', 'Desserts', '2 pieces (32g)', 168, 2.2, 20.5, 8.6, ['nan khatai', 'nankhatai', 'elaichi cookie', 'indian bakery']),
+  f('by-butter-khari', 'Butter Khari (Flaky Puff Biscuit)', 'Desserts', '2 pieces (24g)', 128, 1.9, 13.8, 7.2, ['khari', 'butter khari', 'puff biscuit', 'chai khari', 'bakery']),
+  f('by-wheat-khari', 'Whole Wheat / Methi Khari', 'Desserts', '2 pieces (24g)', 118, 2.2, 14.2, 5.8, ['wheat khari', 'methi khari', 'khari', 'bakery']),
+  f('by-suji-rusk', 'Suji / Elaichi Rusk (Britannia / Parle)', 'Desserts', '2 rusks (30g)', 126, 2.8, 22.8, 2.6, ['rusk', 'suji toast', 'elaichi rusk', 'chai toast', 'britannia toastea']),
+  f('by-milk-rusk', 'Milk Rusk (Bakery Toast)', 'Desserts', '2 rusks (30g)', 130, 3, 22.2, 3.2, ['milk rusk', 'milk toast', 'bakery rusk', 'chai rusk']),
+  f('by-cake-rusk', 'Cake Rusk (Sponge Toast)', 'Desserts', '2 slices (32g)', 144, 2.6, 21.5, 5.2, ['cake rusk', 'bakery cake rusk', 'chai snack']),
+  f('by-coconut-macaroon', 'Bakery Coconut Macaroon / Biscuit', 'Desserts', '2 pieces (30g)', 146, 1.8, 19.8, 6.6, ['coconut cookie', 'nariyal biscuit', 'macaroon', 'bakery']),
+  f('by-bakery-chocochip', 'Fresh Bakery Choco Chip Cookie', 'Desserts', '1 large cookie (40g)', 196, 2.5, 24.5, 9.8, ['bakery cookie', 'soft cookie', 'choco chip cookie', 'fresh cookie']),
 ];
+
+/**
+ * Deterministic alias enricher so every food item in the offline catalog
+ * supports compact brand/name matching, Hinglish/regional terms, and common
+ * spelling variants without hand-duplicating boilerplate strings.
+ */
+const AUTO_ALIAS_RULES: Array<[RegExp, string[]]> = [
+  [/\bbiscuit|\bcookie/i, ['biscuit', 'biskit', 'cookie']],
+  [/\bchapati|\broti\b/i, ['roti', 'chapati', 'phulka']],
+  [/\bbhakri/i, ['bhakri', 'millet roti']],
+  [/\bragi\b/i, ['ragi', 'nachni']],
+  [/\bdahi\b|\bcurd\b/i, ['dahi', 'curd', 'yogurt']],
+  [/\bchawal\b|\brice\b/i, ['rice', 'chawal']],
+  [/\bdal\b/i, ['dal', 'daal', 'lentil']],
+  [/\bpaneer\b/i, ['paneer', 'cottage cheese']],
+  [/\begg\b|\bomelette\b/i, ['egg', 'anda']],
+  [/\bchicken\b/i, ['chicken', 'murgh']],
+  [/\baloo\b|\bpotato\b/i, ['aloo', 'potato', 'batata']],
+  [/\bchai\b|\btea\b/i, ['chai', 'tea']],
+  [/\bmilk\b/i, ['milk', 'doodh']],
+  [/\bjuice\b/i, ['juice', 'ras']],
+  [/\bsoda\b|\bcola\b|\bsoft drink/i, ['soda', 'cold drink', 'soft drink']],
+  [/\bice cream\b|\bkulfi\b/i, ['ice cream', 'dessert']],
+  [/\bpoha\b/i, ['poha', 'pohe']],
+  [/\bidli\b/i, ['idli', 'idly']],
+  [/\bdosa\b/i, ['dosa', 'dosai']],
+  [/\bsambar\b/i, ['sambar', 'sambhar']],
+  [/\bkhichdi\b/i, ['khichdi', 'khichri']],
+  [/\bpulao\b/i, ['pulao', 'pulav']],
+  [/\bprotein\b|\bwhey\b/i, ['protein', 'gym']],
+  [/\bsugar[- ]?free\b|\bzero sugar\b|\bdiet\b/i, ['sugar free', 'zero sugar', 'diet']],
+  [/\bchocolate\b|\bchoco\b/i, ['choco', 'chocolate']],
+  [/\bbanana\b/i, ['banana', 'kela']],
+  [/\bmango\b/i, ['mango', 'aam']],
+  [/\bapple\b/i, ['apple', 'seb']],
+  [/\bjeera\b|\bzeera\b/i, ['jeera', 'zeera', 'cumin']],
+  [/\brusk\b/i, ['rusk', 'toast']],
+  [/\bkhari\b/i, ['khari', 'puff']],
+];
+
+function enrichFoodAliases(item: FoodItem): FoodItem {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  const push = (val: string) => {
+    const clean = val.trim().toLowerCase();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    merged.push(clean);
+  };
+
+  for (const a of item.aliases ?? []) push(a);
+
+  // Add compact variant for hyphenated/apostrophe brand names (e.g. "Parle-G" -> "parleg")
+  const baseName = item.name.toLowerCase().replace(/\([^)]*\)/g, '').trim();
+  const compactWords = baseName
+    .split(/[\s,/&]+/)
+    .filter((w) => w.length >= 3 && !['the', 'and', 'with', 'for', 'pack', 'real'].includes(w));
+  if (compactWords.length > 0 && seen.size < 4) {
+    push(compactWords[0]);
+  }
+  const hyphenCleaned = baseName.replace(/['’-]/g, '');
+  if (hyphenCleaned !== baseName && baseName.includes('-')) {
+    const hyphenParts = baseName.split(/\s+/).filter((p) => p.includes('-'));
+    for (const part of hyphenParts) {
+      push(part.replace(/-/g, ''));
+      push(part.replace(/-/g, ' '));
+    }
+  }
+
+  for (const [re, tags] of AUTO_ALIAS_RULES) {
+    if (re.test(item.name) || re.test(item.category)) {
+      for (const t of tags) push(t);
+    }
+  }
+
+  // Keep category name searchable implicitly via search index; ensure >= 3 curated aliases when possible
+  if (merged.length < 3) {
+    push(item.category.toLowerCase());
+    if (compactWords.length > 1) push(compactWords.slice(0, 2).join(' '));
+  }
+
+  return { ...item, aliases: merged };
+}
+
+export const FOOD_DATABASE: FoodItem[] = RAW_FOOD_DATABASE.map(enrichFoodAliases);
 
 /**
  * Private daily gym supplements checklist (strictly on-device, never shown on social posters).

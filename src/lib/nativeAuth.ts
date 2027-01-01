@@ -121,7 +121,7 @@ export async function signInWithGoogleSmart(): Promise<SignInOutcome> {
         ok: false,
         errorKind: 'plugin-missing',
         errorMessage:
-          'Install the latest IronCrew APK update (v1.4.3) to enable native Google Sign-In.',
+          'Install the latest IronCrew APK update (v1.4.4) to enable native Google Sign-In.',
       };
     }
 

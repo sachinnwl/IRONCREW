@@ -209,7 +209,7 @@ export async function fetchBugReportsForAdmin(maxItems = 25): Promise<BugReportR
         title: String(data.title ?? 'Untitled report'),
         description: String(data.description ?? ''),
         steps: typeof data.steps === 'string' && data.steps.trim() ? data.steps : undefined,
-        appVersion: String(data.appVersion ?? '1.4.3'),
+        appVersion: String(data.appVersion ?? '1.4.4'),
         platform: (data.platform as 'android' | 'web' | 'pwa') ?? 'android',
         theme: (data.theme as 'dark' | 'light') ?? 'dark',
         screenTab: String(data.screenTab ?? 'train'),

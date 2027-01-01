@@ -20,12 +20,13 @@ const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 
-export const APP_VERSION = '1.4.3';
-export const APP_VERSION_CODE = 10403;
+export const APP_VERSION = '1.4.4';
+export const APP_VERSION_CODE = 10404;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  '100% free 9:16 Promo Reel Studio inside Preferences: 8 directed scenes, synthesized 124 BPM beat, export & Happy New Year 2027 finale',
-  'Copyable CapCut/Reels voiceover script built right into the Promo Reel Studio',
-  'Report a Bug sheet with safe diagnostics, private Firestore Admin Inbox, Settings badge & 1-tap pre-filled GitHub Issue alerts',
+  '720+ offline foods with 66 new Indian biscuits, cookies, crackers, rusks & khari across Packaged and Desserts',
+  'Smart typo-tolerant food search with Hinglish/regional synonyms, macro sort pills, recent searches & fuzzy hints',
+  'Inline Portion Adjuster with 0.5×–3× multipliers, pack & piece presets, and exact gram/ml input with live macros',
+  'Quick-Log Favorites & Recents strip, time-aware meal slot (Snacks 4–7 PM), sticky budget strip, 4s Undo toast & Repeat Yesterday shortcut',
 ];
 
 export function isNativeAndroid(): boolean {
