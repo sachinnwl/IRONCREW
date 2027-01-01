@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.4.8)'
+        description: 'Release version (e.g. 1.4.9)'
         required: false
-        default: '1.4.8'
+        default: '1.4.9'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories.'
+        default: 'SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.4.8}"
+          RAW_VER="${RAW_VER:-1.4.9}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.4.8}"
+          RAW_VER="${RAW_VER:-1.4.9}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-8}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-9}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories."
+            NOTES="SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts."
           fi
           {
             echo "version=$RAW_VER"
@@ -212,6 +212,7 @@ jobs:
               "android.permission.SCHEDULE_EXACT_ALARM",
               "android.permission.VIBRATE",
               "android.permission.WAKE_LOCK",
+              "android.permission.CAMERA",
               "android.permission.health.READ_STEPS",
               "android.permission.health.READ_DISTANCE",
               "android.permission.health.READ_ACTIVE_CALORIES_BURNED",

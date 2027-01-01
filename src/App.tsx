@@ -12,7 +12,9 @@ import {
 } from 'lucide-react';
 import type {
   AppTab,
+  BarcodeCacheEntry,
   BiometricDayRecord,
+  BodyMeasurementEntry,
   BugReportRecord,
   CardioActivityRecord,
   CrewAlertItem,
@@ -92,6 +94,8 @@ import {
   haversineMeters,
   isMemberAtGymNow,
 } from './lib/geoActivity';
+import { buildEntriesFromRecipe } from './lib/recipes';
+import { sortMeasurementsDesc } from './lib/bodyMeasurements';
 import { getMealSchedule, getMissedMealSlotsForNow } from './lib/mealWindows';
 import { fetchBugReportsForAdmin, isAdminUser } from './lib/bugReportService';
 import { auth, testFirestoreConnection } from './lib/firebase';
@@ -129,7 +133,10 @@ import {
 } from './lib/nativeBridge';
 import { AuditView } from './components/AuditView';
 import { AuthSheetModal } from './components/AuthSheetModal';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { BodyProfileModal } from './components/BodyProfileModal';
+import { MeasurementLogModal } from './components/MeasurementLogModal';
+import { RecipeBuilderModal } from './components/RecipeBuilderModal';
 import { BugReportModal } from './components/BugReportModal';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
@@ -189,6 +196,8 @@ const VAULT_KEYS = {
   customSupplements: 'customSupplements',
   hiddenSupplementIds: 'hiddenSupplementIds',
   biometricsMap: 'biometricsMap',
+  barcodeCache: 'barcodeCache',
+  bodyMeasurements: 'bodyMeasurements',
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -339,6 +348,13 @@ export default function App() {
   const [customExercises, setCustomExercises] = useState<ExerciseCatalogItem[]>([]);
   const [customSupplements, setCustomSupplements] = useState<SupplementItem[]>([]);
   const [hiddenSupplementIds, setHiddenSupplementIds] = useState<string[]>([]);
+  const [barcodeCache, setBarcodeCache] = useState<Record<string, BarcodeCacheEntry>>({});
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurementEntry[]>([]);
+
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const [recipeModalOpen, setRecipeModalOpen] = useState(false);
+  const [measurementModalOpen, setMeasurementModalOpen] = useState(false);
+  const [editingMeasurement, setEditingMeasurement] = useState<BodyMeasurementEntry | null>(null);
 
   const [nutritionSheetOpen, setNutritionSheetOpen] = useState(false);
   const [nutritionSheetTab, setNutritionSheetTab] = useState<NutritionSheetTab>('food');
@@ -499,6 +515,8 @@ export default function App() {
             vCustomSupp,
             vHiddenSupp,
             vBio,
+            vBarcodeCache,
+            vBodyMeasurements,
           ] = await Promise.all([
             kvGet<WorkoutRecord[]>(VAULT_KEYS.workouts),
             kvGet<RoutineTemplate[]>(VAULT_KEYS.routines),
@@ -513,6 +531,8 @@ export default function App() {
             kvGet<SupplementItem[]>(VAULT_KEYS.customSupplements),
             kvGet<string[]>(VAULT_KEYS.hiddenSupplementIds),
             kvGet<Record<string, BiometricDayRecord>>(VAULT_KEYS.biometricsMap),
+            kvGet<Record<string, BarcodeCacheEntry>>(VAULT_KEYS.barcodeCache),
+            kvGet<BodyMeasurementEntry[]>(VAULT_KEYS.bodyMeasurements),
           ]);
           if (!cancelled) {
             if (Array.isArray(vWorkouts)) setWorkouts(vWorkouts);
@@ -528,6 +548,8 @@ export default function App() {
             if (Array.isArray(vCustomSupp)) setCustomSupplements(vCustomSupp);
             if (Array.isArray(vHiddenSupp)) setHiddenSupplementIds(vHiddenSupp);
             if (vBio && typeof vBio === 'object') setBiometricsMap(vBio);
+            if (vBarcodeCache && typeof vBarcodeCache === 'object') setBarcodeCache(vBarcodeCache);
+            if (Array.isArray(vBodyMeasurements)) setBodyMeasurements(vBodyMeasurements);
           }
         }
       } finally {
@@ -613,6 +635,16 @@ export default function App() {
     if (!vaultReady) return;
     kvSet(VAULT_KEYS.biometricsMap, biometricsMap);
   }, [vaultReady, biometricsMap]);
+
+  useEffect(() => {
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.barcodeCache, barcodeCache);
+  }, [vaultReady, barcodeCache]);
+
+  useEffect(() => {
+    if (!vaultReady) return;
+    kvSet(VAULT_KEYS.bodyMeasurements, bodyMeasurements);
+  }, [vaultReady, bodyMeasurements]);
 
   // Debounce draft saves (never spam storage on ticks)
   useEffect(() => {
@@ -1720,6 +1752,55 @@ export default function App() {
     setMealCombos((prev) => prev.filter((c) => c.id !== comboId));
   };
 
+  const handleSaveRecipe = (recipe: SavedMealCombo) => {
+    setMealCombos((prev) => [recipe, ...prev.filter((c) => c.id !== recipe.id)]);
+    notify(`Saved recipe "${recipe.name}"`, 'success');
+  };
+
+  const handleLogRecipe = async (
+    recipe: SavedMealCombo,
+    meal: MealSlot,
+    servingFactor: number,
+  ) => {
+    if (isPastDayLocked(todayKey)) {
+      notify('Past days are locked after midnight', 'warn');
+      return;
+    }
+    const entriesToAdd = buildEntriesFromRecipe(recipe, meal, servingFactor).map((item, i) => ({
+      ...item,
+      id: `fd-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+      loggedAtMs: Date.now(),
+    }));
+    const nextEntries = [...entriesToAdd, ...todayNutrition.entries];
+    setNutritionDays((prev) => ({
+      ...prev,
+      [todayKey]: { ...todayNutrition, entries: nextEntries },
+    }));
+    await syncFoodGoalStatus(nextEntries);
+    notify(`Logged ${servingFactor}× ${recipe.name} to ${meal}`, 'success');
+  };
+
+  const handleCacheBarcodeProduct = (entry: BarcodeCacheEntry) => {
+    setBarcodeCache((prev) => ({ ...prev, [entry.barcode]: entry }));
+  };
+
+  const handleSaveMeasurement = (entry: BodyMeasurementEntry) => {
+    setBodyMeasurements((prev) =>
+      sortMeasurementsDesc([entry, ...prev.filter((e) => e.id !== entry.id)]),
+    );
+    notify(
+      entry.computedBodyFatPct !== undefined
+        ? `Saved tape check-in · ${entry.computedBodyFatPct}% est. BF`
+        : 'Saved body tape check-in',
+      'success',
+    );
+  };
+
+  const handleDeleteMeasurement = (id: string) => {
+    setBodyMeasurements((prev) => prev.filter((e) => e.id !== id));
+    notify('Deleted measurement check-in', 'info');
+  };
+
   const handleToggleSupplement = (suppId: string) => {
     if (isPastDayLocked(todayKey)) {
       notify('Past days are locked after midnight', 'warn');
@@ -2306,6 +2387,8 @@ export default function App() {
         customSupplements,
         hiddenSupplementIds,
         biometricsMap,
+        barcodeCache,
+        bodyMeasurements,
         ...(includePhotos ? { photos: exportedPhotos } : {}),
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2344,6 +2427,8 @@ export default function App() {
         customSupplements: SupplementItem[];
         hiddenSupplementIds: string[];
         biometricsMap: Record<string, BiometricDayRecord>;
+        barcodeCache: Record<string, BarcodeCacheEntry>;
+        bodyMeasurements: BodyMeasurementEntry[];
         photos: TransformationPhoto[];
       }>;
       if (
@@ -2375,6 +2460,12 @@ export default function App() {
       if (Array.isArray(parsed.hiddenSupplementIds)) setHiddenSupplementIds(parsed.hiddenSupplementIds);
       if (parsed.biometricsMap && typeof parsed.biometricsMap === 'object') {
         setBiometricsMap(parsed.biometricsMap);
+      }
+      if (parsed.barcodeCache && typeof parsed.barcodeCache === 'object') {
+        setBarcodeCache(parsed.barcodeCache);
+      }
+      if (Array.isArray(parsed.bodyMeasurements)) {
+        setBodyMeasurements(sortMeasurementsDesc(parsed.bodyMeasurements));
       }
       let photoMsg = '';
       if (Array.isArray(parsed.photos) && parsed.photos.length > 0) {
@@ -2819,6 +2910,8 @@ export default function App() {
             onRepeatYesterdaySlot={handleCopyYesterdayMealSlot}
             onOpenNutrition={openNutrition}
             onOpenBodyProfile={() => setBodyProfileOpen(true)}
+            onOpenScanner={() => setBarcodeOpen(true)}
+            onOpenRecipes={() => setRecipeModalOpen(true)}
           />
         )}
 
@@ -2933,6 +3026,16 @@ export default function App() {
                 onDeleteWorkout={handleDeleteWorkout}
                 nutritionDays={nutritionDays}
                 dailyIntakeMap={dailyIntakeMap}
+                bodyMeasurements={bodyMeasurements}
+                onLogMeasurement={() => {
+                  setEditingMeasurement(null);
+                  setMeasurementModalOpen(true);
+                }}
+                onEditMeasurement={(entry) => {
+                  setEditingMeasurement(entry);
+                  setMeasurementModalOpen(true);
+                }}
+                onDeleteMeasurement={handleDeleteMeasurement}
               />
             ) : (
               <TransformView
@@ -3032,6 +3135,46 @@ export default function App() {
         unit={settings.weightUnit}
         onClose={() => setSessionSummary(null)}
         onGoToCrew={() => setActiveTab('crew')}
+        onScanFuel={() => setBarcodeOpen(true)}
+        onLogMeasurements={() => {
+          setEditingMeasurement(null);
+          setMeasurementModalOpen(true);
+        }}
+      />
+
+      <BarcodeScannerModal
+        open={barcodeOpen}
+        initialMealSlot={nutritionSheetMealSlot}
+        barcodeCache={barcodeCache}
+        customFoods={customFoods}
+        onClose={() => setBarcodeOpen(false)}
+        onCacheProduct={handleCacheBarcodeProduct}
+        onLogFood={handleAddFoodEntry}
+        onSaveCustomFood={handleAddCustomFood}
+        onNotify={notify}
+      />
+
+      <RecipeBuilderModal
+        open={recipeModalOpen}
+        initialMealSlot={nutritionSheetMealSlot}
+        mealCombos={mealCombos}
+        customFoods={customFoods}
+        onClose={() => setRecipeModalOpen(false)}
+        onSaveRecipe={handleSaveRecipe}
+        onDeleteRecipe={handleDeleteCombo}
+        onLogRecipe={handleLogRecipe}
+      />
+
+      <MeasurementLogModal
+        open={measurementModalOpen}
+        settings={settings}
+        previousEntry={sortMeasurementsDesc(bodyMeasurements)[0] ?? null}
+        editingEntry={editingMeasurement}
+        onClose={() => {
+          setMeasurementModalOpen(false);
+          setEditingMeasurement(null);
+        }}
+        onSave={handleSaveMeasurement}
       />
 
       <InviteJoinModal
@@ -3075,6 +3218,14 @@ export default function App() {
         onRestoreHiddenSupplements={handleRestoreHiddenSupplements}
         onChangeWater={handleChangeWater}
         onNotify={notify}
+        onOpenScanner={(meal) => {
+          setNutritionSheetMealSlot(meal);
+          setBarcodeOpen(true);
+        }}
+        onOpenRecipes={(meal) => {
+          setNutritionSheetMealSlot(meal);
+          setRecipeModalOpen(true);
+        }}
       />
 
       <PosterPreviewModal

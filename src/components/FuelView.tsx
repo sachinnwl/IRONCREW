@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   Beef,
   Check,
+  ChefHat,
   Droplets,
   Flame,
   Minus,
@@ -9,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Scale,
+  ScanBarcode,
   Trash2,
   Utensils,
 } from 'lucide-react';
@@ -38,6 +40,8 @@ interface Props {
   onRepeatYesterdaySlot?: (slot: MealSlot) => void;
   onOpenNutrition: (initialTab?: NutritionSheetTab, mealSlot?: MealSlot) => void;
   onOpenBodyProfile: () => void;
+  onOpenScanner?: () => void;
+  onOpenRecipes?: () => void;
 }
 
 const MEAL_META: { id: MealSlot; label: string; hint: string }[] = [
@@ -61,6 +65,8 @@ export const FuelView: React.FC<Props> = ({
   onRepeatYesterdaySlot,
   onOpenNutrition,
   onOpenBodyProfile,
+  onOpenScanner,
+  onOpenRecipes,
 }) => {
   const waterTargetMl = settings.waterTargetMl ?? 3500;
   const calorieTarget = settings.calorieTarget ?? 2200;
@@ -161,17 +167,45 @@ export const FuelView: React.FC<Props> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              onOpenBodyProfile();
-            }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent transition-colors shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            <Scale className="h-3.5 w-3.5 text-emerald-accent" />
-            <span>{bodyPlan ? 'Edit targets' : 'Set BMI targets'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenScanner && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenScanner();
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ScanBarcode className="h-3.5 w-3.5 text-emerald-accent" />
+                <span>Scan</span>
+              </button>
+            )}
+            {onOpenRecipes && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenRecipes();
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ChefHat className="h-3.5 w-3.5 text-emerald-accent" />
+                <span>Recipes</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                onOpenBodyProfile();
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-3 text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+            >
+              <Scale className="h-3.5 w-3.5 text-emerald-accent" />
+              <span>{bodyPlan ? 'Targets' : 'BMI targets'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Main Calorie Progress Bar */}

@@ -279,6 +279,7 @@ export interface FoodItem {
   carbs: number;
   fat: number;
   aliases?: string[];
+  barcode?: string;
   isCustom?: boolean;
 }
 
@@ -301,6 +302,51 @@ export interface SavedMealCombo {
   id: string;
   name: string;
   items: Omit<FoodLogEntry, 'id' | 'loggedAtMs'>[];
+  servings?: number;
+  totalWeightG?: number;
+  prepNote?: string;
+  updatedAtMs?: number;
+}
+
+export interface BarcodeCacheEntry {
+  barcode: string;
+  name: string;
+  brand?: string;
+  servingLabel: string;
+  servingSizeG?: number;
+  per100g: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+  };
+  perServing?: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+  };
+  source: 'openfoodfacts' | 'manual';
+  cachedAtMs: number;
+}
+
+export interface BodyMeasurementEntry {
+  id: string;
+  dateKey: string;
+  unit: 'cm' | 'in';
+  weightKg?: number;
+  neck?: number;
+  chest?: number;
+  waist?: number;
+  tummy?: number;
+  hips?: number;
+  bicep?: number;
+  thighs?: number;
+  computedBodyFatPct?: number;
+  leanMassKg?: number;
+  fatMassKg?: number;
+  note?: string;
+  createdAtMs: number;
 }
 
 export interface SupplementItem {

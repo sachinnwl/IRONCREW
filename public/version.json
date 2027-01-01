@@ -1,12 +1,12 @@
 {
-  "version": "1.4.8",
-  "versionCode": 10408,
+  "version": "1.4.9",
+  "versionCode": 10409,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories.",
+  "notes": "SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts.",
   "highlights": [
-    "Exact sleep & vitals sync: deduplicates overlapping Noise & Google Health sleep sessions, separates naps from main sleep, and recalibrates recovery so short sleep shows honest readiness",
-    "Crisp light-mode system bars: switches Android status & navigation bar icons to dark charcoal in Porcelain Light theme and bright white in Obsidian Dark",
-    "Accurate Walk/Run route logger: removes noisy GPS step/calorie guessing, tightens anti-drift filtering, and automatically pulls verified steps & active burn directly from Google Fit / Health Connect",
-    "1-tap Sync Verified Steps on the Walk/Run summary screen so late-syncing bands drop exact stats straight into your log before you flaunt to Crew Hub"
+    "Free OpenFoodFacts barcode scanner: scan packaged Indian/global foods with live camera or manual entry, toggle per-serving vs per-100g, and cache offline forever",
+    "Multi-ingredient recipe builder: combine Indian dishes, custom foods, and scanned items with servings yield, prep notes, live per-serving macros, and 1-tap logging",
+    "Body tape measurements & US Navy body fat %: log neck, waist, hips, chest, abdomen, biceps, and thighs in Progress → Body with automatic lean/fat mass and Recharts trends",
+    "100% private & local-first: zero API keys, zero new accounts, and included automatically in your JSON backup & restore"
   ]
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
+  ChefHat,
   ChevronDown,
   Copy,
   Droplets,
@@ -11,6 +12,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  ScanBarcode,
   Search,
   SlidersHorizontal,
   Star,
@@ -71,6 +73,8 @@ interface Props {
   onRestoreHiddenSupplements: () => void;
   onChangeWater: (deltaMl: number) => void;
   onNotify: (text: string, tone?: 'success' | 'info' | 'warn') => void;
+  onOpenScanner?: (meal: MealSlot) => void;
+  onOpenRecipes?: (meal: MealSlot) => void;
 }
 
 const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
@@ -125,6 +129,8 @@ export const NutritionSheet: React.FC<Props> = ({
   onRestoreHiddenSupplements,
   onChangeWater,
   onNotify,
+  onOpenScanner,
+  onOpenRecipes,
 }) => {
   const [tab, setTab] = useState<NutritionSheetTab>(initialTab);
   const [activeMeal, setActiveMeal] = useState<MealSlot>(initialMealSlot ?? getDefaultMealSlot);
@@ -595,7 +601,33 @@ export const NutritionSheet: React.FC<Props> = ({
                 </div>
 
                 {!isDayLocked && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {onOpenScanner && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenScanner(activeMeal);
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-hairline bg-canvas px-2.5 text-xs text-ink hover:bg-surface-raised cursor-pointer"
+                      >
+                        <ScanBarcode className="h-3.5 w-3.5 text-emerald-accent" />
+                        <span>Scan</span>
+                      </button>
+                    )}
+                    {onOpenRecipes && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenRecipes(activeMeal);
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-hairline bg-canvas px-2.5 text-xs text-ink hover:bg-surface-raised cursor-pointer"
+                      >
+                        <ChefHat className="h-3.5 w-3.5 text-emerald-accent" />
+                        <span>Recipes</span>
+                      </button>
+                    )}
                     {hasYesterday && (
                       <button
                         type="button"

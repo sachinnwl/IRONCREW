@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, CheckCircle2, X } from 'lucide-react';
+import { Award, CheckCircle2, Ruler, ScanBarcode, X } from 'lucide-react';
 import { formatShortVolume, formatTimer } from '../lib/analytics';
 
 interface SummaryData {
@@ -17,6 +17,8 @@ interface Props {
   unit: 'kg' | 'lb';
   onClose: () => void;
   onGoToCrew: () => void;
+  onScanFuel?: () => void;
+  onLogMeasurements?: () => void;
 }
 
 export const SessionCompleteModal: React.FC<Props> = ({
@@ -24,6 +26,8 @@ export const SessionCompleteModal: React.FC<Props> = ({
   unit,
   onClose,
   onGoToCrew,
+  onScanFuel,
+  onLogMeasurements,
 }) => {
   if (!summary) return null;
 
@@ -89,6 +93,36 @@ export const SessionCompleteModal: React.FC<Props> = ({
           >
             View crew &amp; daily poster
           </button>
+          {(onScanFuel || onLogMeasurements) && (
+            <div className="grid grid-cols-2 gap-2">
+              {onScanFuel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onScanFuel();
+                  }}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-hairline bg-canvas text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent cursor-pointer"
+                >
+                  <ScanBarcode className="h-3.5 w-3.5 text-emerald-accent" />
+                  <span>Scan Fuel</span>
+                </button>
+              )}
+              {onLogMeasurements && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onLogMeasurements();
+                  }}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-hairline bg-canvas text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent cursor-pointer"
+                >
+                  <Ruler className="h-3.5 w-3.5 text-emerald-accent" />
+                  <span>Log Tape</span>
+                </button>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={onClose}

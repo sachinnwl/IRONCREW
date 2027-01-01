@@ -11,7 +11,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { DailyLogRecord, NutritionDayState, UserSettings, WorkoutRecord } from '../types';
+import type {
+  BodyMeasurementEntry,
+  DailyLogRecord,
+  NutritionDayState,
+  UserSettings,
+  WorkoutRecord,
+} from '../types';
+import { BodyMeasurementsSection } from './BodyMeasurementsSection';
 import {
   computeStreaks,
   computeWeeklyRecap,
@@ -33,6 +40,10 @@ interface Props {
   onDeleteWorkout: (id: string) => void;
   nutritionDays: Record<string, NutritionDayState>;
   dailyIntakeMap: Record<string, { waterMl: number; proteinG: number }>;
+  bodyMeasurements?: BodyMeasurementEntry[];
+  onLogMeasurement?: () => void;
+  onEditMeasurement?: (entry: BodyMeasurementEntry) => void;
+  onDeleteMeasurement?: (id: string) => void;
 }
 
 export const ProgressView: React.FC<Props> = ({
@@ -44,6 +55,10 @@ export const ProgressView: React.FC<Props> = ({
   onDeleteWorkout,
   nutritionDays,
   dailyIntakeMap,
+  bodyMeasurements = [],
+  onLogMeasurement,
+  onEditMeasurement,
+  onDeleteMeasurement,
 }) => {
   const activeDateKey = todayKey ?? formatDateKey();
   const myWorkouts = useMemo(
@@ -56,7 +71,7 @@ export const ProgressView: React.FC<Props> = ({
     [myWorkouts],
   );
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'strength' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'strength' | 'body' | 'history'>('overview');
   const [selectedExId, setSelectedExId] = useState<string>(
     uniqueExercises[0]?.exerciseId || 'barbell-bench',
   );
@@ -195,12 +210,13 @@ export const ProgressView: React.FC<Props> = ({
         )}
       </section>
 
-      {/* Clean 3-tab switcher */}
-      <div className="grid grid-cols-3 rounded-xl border border-hairline bg-surface p-1 sm:inline-flex">
+      {/* Clean 4-tab switcher */}
+      <div className="grid grid-cols-4 rounded-xl border border-hairline bg-surface p-1 sm:inline-flex">
         {(
           [
             { id: 'overview', label: 'Overview' },
             { id: 'strength', label: 'Strength' },
+            { id: 'body', label: 'Body' },
             { id: 'history', label: 'History' },
           ] as const
         ).map((tab) => (
@@ -363,6 +379,17 @@ export const ProgressView: React.FC<Props> = ({
             </div>
           </section>
         </div>
+      )}
+
+      {/* Body Tape Measurements & US Navy Body Fat % */}
+      {activeTab === 'body' && (
+        <BodyMeasurementsSection
+          settings={settings}
+          entries={bodyMeasurements}
+          onLogNew={() => onLogMeasurement?.()}
+          onEditEntry={(entry) => onEditMeasurement?.(entry)}
+          onDeleteEntry={(id) => onDeleteMeasurement?.(id)}
+        />
       )}
 
       {/* History: Searchable Session Log with Past-Day Locks */}

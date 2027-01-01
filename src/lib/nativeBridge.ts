@@ -27,13 +27,13 @@ const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
 
-export const APP_VERSION = '1.4.8';
-export const APP_VERSION_CODE = 10408;
+export const APP_VERSION = '1.4.9';
+export const APP_VERSION_CODE = 10409;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Fixed doubled Sleep tracking: deduplicates overlapping sleep sessions from Noise + Google Health so Main Sleep matches your band to the exact minute, separates naps cleanly, and recalibrates Recovery Readiness',
-  'Fixed light theme status bar icons: Android clock, Wi-Fi, 5G & battery icons now automatically switch to crisp dark ink on Porcelain Light and crisp white on Obsidian Dark',
-  'Refined Walk & Run Route Logger: removed noisy GPS step guessing — GPS now tracks clean route distance & time while pulling verified steps & calories directly from Google Fit / Health Connect',
-  'Added 1-tap Health Connect sync & Google Fit companion launch inside Walk/Run plus Crew Hub notifications',
+  'Free OpenFoodFacts barcode scanner with live camera, manual lookup, and offline caching',
+  'Multi-ingredient recipe & meal builder with servings yield and auto per-serving macros',
+  'Body tape measurements & US Navy body fat % calculator with trend charts in Progress → Body',
+  '100% local-first privacy — automatically included in your JSON backup & restore',
 ];
 
 export function isNativeAndroid(): boolean {
