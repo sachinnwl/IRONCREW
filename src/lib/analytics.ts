@@ -960,6 +960,7 @@ export function computeCrewChallenge(
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
 export type FitnessGoal = 'lose' | 'maintain' | 'gain';
 export type BiologicalSex = 'male' | 'female' | 'other';
+export type BuildTarget = 'standard' | 'athletic';
 
 export interface BodyPlanInput {
   heightCm: number;
@@ -968,16 +969,21 @@ export interface BodyPlanInput {
   sex?: BiologicalSex;
   activityLevel?: ActivityLevel;
   fitnessGoal?: FitnessGoal;
+  buildTarget?: BuildTarget;
 }
 
 export interface BodyPlanResult {
   bmi: number;
   idealBmi: number;
   bmiCategory: 'Underweight' | 'Healthy' | 'Overweight' | 'Obese';
+  buildTarget: BuildTarget;
+  healthyMinKg: number;
+  healthyMaxKg: number;
+  southAsianMaxKg: number;
   idealWeightMinKg: number;
   idealWeightMaxKg: number;
   idealWeightKg: number;
-  weightDiffKg: number; // positive = above ideal, negative = below ideal
+  weightDiffKg: number; // positive = above target, negative = below target
   bmr: number;
   tdee: number;
   targetCalories: number;
@@ -992,17 +998,22 @@ export interface BodyPlanResult {
   recommendedGoal: FitnessGoal;
 }
 
+/**
+ * Calibrated for real desk-job lifters rather than manual laborers so calorie
+ * targets for fat loss aren't inflated.
+ */
 const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
   sedentary: 1.2,
-  light: 1.375,
-  moderate: 1.55,
-  active: 1.725,
-  athlete: 1.9,
+  light: 1.32,
+  moderate: 1.45,
+  active: 1.55,
+  athlete: 1.75,
 };
 
 /**
- * Computes BMI, WHO healthy weight range, Devine ideal weight, Mifflin-St Jeor TDEE,
- * safe calorie deficit/surplus, realistic timeline, and daily Protein / Carbs / Fat / Water targets.
+ * Computes BMI, WHO global & South Asian healthy ranges, goal-aware ideal weight
+ * (Standard healthy vs Lean & Muscular physique), calibrated Mifflin-St Jeor TDEE,
+ * sustainable calorie deficit/surplus, realistic timeline, and daily macro/water targets.
  */
 export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
   const heightCm = Number(input.heightCm);
@@ -1021,38 +1032,59 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
   const age = Math.min(90, Math.max(14, Math.round(Number(input.age) || 26)));
   const sex: BiologicalSex = input.sex ?? 'male';
   const activity: ActivityLevel = input.activityLevel ?? 'moderate';
+  const buildTarget: BuildTarget =
+    input.buildTarget ??
+    (activity === 'moderate' || activity === 'active' || activity === 'athlete'
+      ? 'athletic'
+      : 'standard');
 
   const hM = heightCm / 100;
-  const bmi = Math.round((weightKg / (hM * hM)) * 10) / 10;
+  const hSq = hM * hM;
+  const bmi = Math.round((weightKg / hSq) * 10) / 10;
   const bmiCategory: BodyPlanResult['bmiCategory'] =
     bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy' : bmi < 30 ? 'Overweight' : 'Obese';
 
-  // WHO healthy range (BMI 18.5–24.9)
-  const idealWeightMinKg = Math.round(18.5 * hM * hM * 10) / 10;
-  const idealWeightMaxKg = Math.round(24.9 * hM * hM * 10) / 10;
+  // WHO global healthy range (BMI 18.5–24.9) & South Asian healthy cutoff (22.9)
+  const healthyMinKg = Math.round(18.5 * hSq * 10) / 10;
+  const healthyMaxKg = Math.round(24.9 * hSq * 10) / 10;
+  const southAsianMaxKg = Math.round(22.9 * hSq * 10) / 10;
 
-  // Devine formula blended with BMI 22.0 midpoint, strictly clamped inside healthy range
-  const heightInches = heightCm / 2.54;
-  const over60 = Math.max(0, heightInches - 60);
-  const devineRaw =
-    sex === 'female'
-      ? 45.5 + 2.3 * over60
-      : sex === 'male'
-        ? 50 + 2.3 * over60
-        : 47.75 + 2.3 * over60;
-  const midBmi = 22.0 * hM * hM;
-  const idealWeightKg =
-    Math.round(
-      Math.min(idealWeightMaxKg - 1, Math.max(idealWeightMinKg + 1, (devineRaw + midBmi) / 2)) * 10,
-    ) / 10;
-  const idealBmi = Math.round((idealWeightKg / (hM * hM)) * 10) / 10;
+  // Target range adapts to chosen build so muscular lifters get practical goals
+  let idealWeightMinKg = healthyMinKg;
+  let idealWeightMaxKg = healthyMaxKg;
+  let idealWeightKg = 0;
+
+  if (buildTarget === 'athletic') {
+    const minBmi = sex === 'female' ? 20.8 : sex === 'male' ? 22.8 : 21.8;
+    const maxBmi = sex === 'female' ? 23.0 : sex === 'male' ? 24.9 : 24.0;
+    idealWeightMinKg = Math.round(minBmi * hSq * 10) / 10;
+    idealWeightMaxKg = Math.round(maxBmi * hSq * 10) / 10;
+    idealWeightKg = Math.round(((idealWeightMinKg + idealWeightMaxKg) / 2) * 10) / 10;
+  } else {
+    // Classic Devine formula blended with BMI 21.8 midpoint, clamped inside healthy range
+    const heightInches = heightCm / 2.54;
+    const over60 = Math.max(0, heightInches - 60);
+    const devineRaw =
+      sex === 'female'
+        ? 45.5 + 2.3 * over60
+        : sex === 'male'
+          ? 50 + 2.3 * over60
+          : 47.75 + 2.3 * over60;
+    const midBmi = 21.8 * hSq;
+    idealWeightKg =
+      Math.round(
+        Math.min(healthyMaxKg - 1, Math.max(healthyMinKg + 1, (devineRaw + midBmi) / 2)) * 10,
+      ) / 10;
+  }
+
+  const idealBmi = Math.round((idealWeightKg / hSq) * 10) / 10;
 
   const weightDiffKg = Math.round((weightKg - idealWeightKg) * 10) / 10;
   const recommendedGoal: FitnessGoal =
-    bmi >= 24.5 || weightDiffKg > 2.5 ? 'lose' : bmi < 19.5 ? 'gain' : 'maintain';
+    bmi >= 25.2 || weightDiffKg > 2.5 ? 'lose' : bmi < 19.2 ? 'gain' : 'maintain';
   const goal: FitnessGoal = input.fitnessGoal ?? recommendedGoal;
 
-  // Mifflin-St Jeor BMR & TDEE
+  // Mifflin-St Jeor BMR & calibrated TDEE
   const sexOffset = sex === 'female' ? -161 : sex === 'male' ? 5 : -78;
   const bmr = Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + sexOffset);
   const tdee = Math.round(bmr * ACTIVITY_MULTIPLIERS[activity]);
@@ -1060,10 +1092,10 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
   const minSafeCalories = sex === 'female' ? 1200 : sex === 'male' ? 1500 : 1350;
   let dailyDelta = 0;
   if (goal === 'lose') {
-    // Sustainable ~0.3–0.5 kg/week deficit; tapers smoothly as user nears ideal weight
+    // Steady ~0.3–0.5 kg/week deficit; tapers smoothly as user nears target weight
     dailyDelta = weightDiffKg > 10 ? -550 : weightDiffKg > 4 ? -450 : -350;
   } else if (goal === 'gain') {
-    dailyDelta = 280;
+    dailyDelta = 260;
   }
 
   const targetCalories = Math.max(
@@ -1081,7 +1113,7 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
   // 1 kg body tissue ~ 7,700 kcal; clamp pace to safe realistic bounds
   const rawWeeklyRate = movingTowardIdeal ? (Math.abs(actualDelta) * 7) / 7700 : 0;
   const weeklyRateKg = movingTowardIdeal
-    ? Math.round(Math.min(0.85, Math.max(0.2, rawWeeklyRate)) * 100) / 100
+    ? Math.round(Math.min(0.8, Math.max(0.2, rawWeeklyRate)) * 100) / 100
     : 0;
   const estimatedWeeksToIdeal =
     movingTowardIdeal && weeklyRateKg > 0
@@ -1099,16 +1131,25 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
     });
   }
 
-  // Macro targets anchored to lean reference weight so cutting preserves muscle
+  // Macro targets anchored to target lean weight (higher protein when preserving dense muscle on a cut)
+  const proteinPerKg =
+    buildTarget === 'athletic'
+      ? goal === 'lose'
+        ? 2.2
+        : goal === 'gain'
+          ? 2.0
+          : 1.9
+      : goal === 'lose'
+        ? 1.9
+        : 1.6;
   const refWeight =
     goal === 'lose'
-      ? Math.max(idealWeightKg, Math.min(weightKg, idealWeightKg * 1.12))
-      : weightKg;
-  const proteinPerKg = goal === 'lose' ? 2.0 : goal === 'gain' ? 1.8 : 1.7;
+      ? Math.max(idealWeightKg, Math.min(weightKg, idealWeightKg * 1.05))
+      : Math.max(weightKg, idealWeightKg * 0.96);
   const proteinTargetG = Math.min(260, Math.max(75, Math.round((refWeight * proteinPerKg) / 5) * 5));
 
-  const fatKcal = Math.max(Math.round(targetCalories * 0.27), 40 * 9);
-  const fatTargetG = Math.min(160, Math.max(40, Math.round(fatKcal / 9 / 5) * 5));
+  const fatKcal = Math.max(Math.round(targetCalories * 0.25), 40 * 9);
+  const fatTargetG = Math.min(150, Math.max(40, Math.round(fatKcal / 9 / 5) * 5));
 
   const remainingKcal = Math.max(240, targetCalories - proteinTargetG * 4 - fatTargetG * 9);
   const carbsTargetG = Math.max(60, Math.round(remainingKcal / 4 / 5) * 5);
@@ -1123,6 +1164,10 @@ export function computeBodyPlan(input: BodyPlanInput): BodyPlanResult | null {
     bmi,
     idealBmi,
     bmiCategory,
+    buildTarget,
+    healthyMinKg,
+    healthyMaxKg,
+    southAsianMaxKg,
     idealWeightMinKg,
     idealWeightMaxKg,
     idealWeightKg,

@@ -571,7 +571,7 @@ export function RunTrackerModal({
             </div>
           )}
 
-          {/* Free OpenStreetMap / CARTO Live Route Viewport */}
+          {/* Free OpenStreetMap / ArcGIS Live Route Viewport */}
           <div className="relative h-[270px] w-full overflow-hidden rounded-3xl border border-hairline bg-surface shadow-inner sm:h-[310px]">
             <div ref={mapContainerRef} className="h-full w-full" />
 

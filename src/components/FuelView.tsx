@@ -86,6 +86,7 @@ export const FuelView: React.FC<Props> = ({
       sex: settings.sex ?? 'male',
       activityLevel: settings.activityLevel ?? 'moderate',
       fitnessGoal: settings.fitnessGoal,
+      buildTarget: settings.buildTarget,
     });
   }, [settings]);
 

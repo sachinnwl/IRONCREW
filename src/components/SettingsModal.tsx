@@ -367,6 +367,7 @@ export const SettingsModal: React.FC<Props> = ({
                             sex: draft.sex,
                             activityLevel: draft.activityLevel,
                             fitnessGoal: draft.fitnessGoal,
+                            buildTarget: draft.buildTarget,
                           });
                           return p ? `BMI ${p.bmi.toFixed(1)} · Recalculate` : 'BMI calculator';
                         })()

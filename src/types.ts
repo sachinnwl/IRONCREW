@@ -195,6 +195,7 @@ export interface UserSettings {
   sex?: 'male' | 'female' | 'other';
   activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
   fitnessGoal?: 'lose' | 'maintain' | 'gain';
+  buildTarget?: 'standard' | 'athletic';
   goalWeightKg?: number;
   bodyProfileSkipped?: boolean;
   theme?: 'dark' | 'light';

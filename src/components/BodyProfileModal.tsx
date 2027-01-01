@@ -5,6 +5,7 @@ import {
   computeBodyPlan,
   type ActivityLevel,
   type BiologicalSex,
+  type BuildTarget,
   type FitnessGoal,
 } from '../lib/analytics';
 
@@ -30,6 +31,11 @@ const GOAL_OPTIONS: { id: FitnessGoal; label: string }[] = [
   { id: 'gain', label: 'Lean gain' },
 ];
 
+const BUILD_OPTIONS: { id: BuildTarget; label: string }[] = [
+  { id: 'standard', label: 'Standard healthy' },
+  { id: 'athletic', label: 'Lean & muscular' },
+];
+
 export const BodyProfileModal: React.FC<Props> = ({
   open,
   settings,
@@ -53,6 +59,7 @@ export const BodyProfileModal: React.FC<Props> = ({
   const [sex, setSex] = useState<BiologicalSex>(settings.sex ?? 'male');
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(settings.activityLevel ?? 'moderate');
   const [goalOverride, setGoalOverride] = useState<FitnessGoal | null>(settings.fitnessGoal ?? null);
+  const [buildOverride, setBuildOverride] = useState<BuildTarget | null>(settings.buildTarget ?? null);
   const [step, setStep] = useState<'form' | 'reveal'>('form');
   const wasOpenRef = useRef(false);
 
@@ -76,6 +83,7 @@ export const BodyProfileModal: React.FC<Props> = ({
     setSex(settings.sex ?? 'male');
     setActivityLevel(settings.activityLevel ?? 'moderate');
     setGoalOverride(settings.fitnessGoal ?? null);
+    setBuildOverride(settings.buildTarget ?? null);
     setStep('form');
   }, [open, settings]);
 
@@ -119,13 +127,15 @@ export const BodyProfileModal: React.FC<Props> = ({
         sex,
         activityLevel,
         fitnessGoal: goalOverride ?? undefined,
+        buildTarget: buildOverride ?? undefined,
       }),
-    [resolvedHeightCm, resolvedWeightKg, age, sex, activityLevel, goalOverride],
+    [resolvedHeightCm, resolvedWeightKg, age, sex, activityLevel, goalOverride, buildOverride],
   );
 
   if (!open) return null;
 
   const activeGoal: FitnessGoal = goalOverride ?? plan?.recommendedGoal ?? 'lose';
+  const activeBuild: BuildTarget = buildOverride ?? plan?.buildTarget ?? 'athletic';
 
   // Position marker along BMI scale 15..35
   const bmiMarkerPct = plan ? Math.max(2, Math.min(98, ((plan.bmi - 15) / 20) * 100)) : 50;
@@ -147,6 +157,7 @@ export const BodyProfileModal: React.FC<Props> = ({
       sex,
       activityLevel,
       fitnessGoal: activeGoal,
+      buildTarget: activeBuild,
       goalWeightKg: plan.idealWeightKg,
       calorieTarget: plan.targetCalories,
       proteinTargetG: plan.proteinTargetG,
@@ -216,7 +227,9 @@ export const BodyProfileModal: React.FC<Props> = ({
             </div>
 
             <div className="rounded-2xl border border-hairline bg-canvas p-4 space-y-1">
-              <p className="text-[11px] font-medium text-ink-muted">Weight → Ideal Weight</p>
+              <p className="text-[11px] font-medium text-ink-muted">
+                {activeBuild === 'athletic' ? 'Weight → Lean target' : 'Weight → Healthy target'}
+              </p>
               <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
                 <span className="text-xl font-bold text-ink">{resolvedWeightKg}</span>
                 <ArrowRight className="h-3.5 w-3.5 text-ink-muted" />
@@ -224,10 +237,10 @@ export const BodyProfileModal: React.FC<Props> = ({
               </div>
               <p className="text-[11px] text-ink-muted tabular-nums">
                 {absDiff < 0.8
-                  ? 'Right inside your ideal range'
+                  ? 'Right inside your target range'
                   : plan.weightDiffKg > 0
-                    ? `${plan.weightDiffKg.toFixed(1)} kg to lose`
-                    : `${absDiff.toFixed(1)} kg to gain`}
+                    ? `${plan.weightDiffKg.toFixed(1)} kg to lose · ${plan.idealWeightMinKg}–${plan.idealWeightMaxKg} kg`
+                    : `${absDiff.toFixed(1)} kg to gain · ${plan.idealWeightMinKg}–${plan.idealWeightMaxKg} kg`}
               </p>
             </div>
           </div>
@@ -457,16 +470,36 @@ export const BodyProfileModal: React.FC<Props> = ({
           <div className="space-y-3 border-t border-hairline pt-4">
             <div>
               <span className="mb-1.5 block text-xs font-medium text-ink-muted">Training frequency</span>
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                 {ACTIVITY_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setActivityLevel(opt.id)}
-                    className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[40px] rounded-xl border px-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       activityLevel === opt.id
                         ? 'border-emerald-accent/60 bg-emerald-accent/12 text-emerald-accent'
                         : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-ink-muted">Target build</span>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-hairline bg-canvas p-1">
+                {BUILD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBuildOverride(opt.id)}
+                    className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      activeBuild === opt.id
+                        ? 'bg-surface-raised text-emerald-accent'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -517,7 +550,9 @@ export const BodyProfileModal: React.FC<Props> = ({
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-ink-muted">Ideal weight</p>
+                  <p className="text-xs text-ink-muted">
+                    {activeBuild === 'athletic' ? 'Muscular target' : 'Healthy target'}
+                  </p>
                   <p className="font-mono text-lg font-bold tabular-nums text-emerald-accent mt-0.5">
                     {plan.idealWeightKg} kg
                   </p>
@@ -544,21 +579,28 @@ export const BodyProfileModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-ink-soft">
-                  <Scale className="h-3.5 w-3.5 text-emerald-accent" />
-                  {plan.weightDiffKg > 0.8
-                    ? `${plan.weightDiffKg} kg above ideal`
-                    : plan.weightDiffKg < -0.8
-                      ? `${Math.abs(plan.weightDiffKg)} kg below ideal`
-                      : 'Right inside your ideal zone'}
-                </span>
-                {plan.estimatedWeeksToIdeal > 0 && (
-                  <span className="font-mono tabular-nums text-amber-accent">
-                    ~{plan.estimatedWeeksToIdeal} wks at {Math.abs(plan.dailyDelta)} kcal/day{' '}
-                    {plan.dailyDelta < 0 ? 'deficit' : 'surplus'}
+              <div className="space-y-1.5 border-t border-hairline pt-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                    <Scale className="h-3.5 w-3.5 text-emerald-accent" />
+                    {plan.weightDiffKg > 0.8
+                      ? `${plan.weightDiffKg} kg above target`
+                      : plan.weightDiffKg < -0.8
+                        ? `${Math.abs(plan.weightDiffKg)} kg below target`
+                        : 'Right inside your target zone'}
                   </span>
-                )}
+                  {plan.estimatedWeeksToIdeal > 0 && (
+                    <span className="font-mono tabular-nums text-amber-accent">
+                      ~{plan.estimatedWeeksToIdeal} wks at {Math.abs(plan.dailyDelta)} kcal/day{' '}
+                      {plan.dailyDelta < 0 ? 'deficit' : 'surplus'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] leading-relaxed text-ink-muted tabular-nums">
+                  Standard healthy: {plan.healthyMinKg}–{plan.healthyMaxKg} kg (Global 18.5–24.9) ·{' '}
+                  {plan.healthyMinKg}–{plan.southAsianMaxKg} kg (South Asian 18.5–22.9)
+                  {activeBuild === 'athletic' ? ' · Muscular build sits higher on BMI due to lean mass.' : ''}
+                </p>
               </div>
 
               {/* Auto-calculated Daily Targets */}

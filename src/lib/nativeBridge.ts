@@ -27,13 +27,13 @@ const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
 
-export const APP_VERSION = '1.4.5';
-export const APP_VERSION_CODE = 10405;
+export const APP_VERSION = '1.4.6';
+export const APP_VERSION_CODE = 10406;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Crew Gym Geolocation: pin your shared gym on free OpenStreetMap maps (no API key or billing), opt-in live At the Gym radar, and instant crew arrival alerts with sound',
-  'Flagship Walk & Run Tracker: free dark/light OpenStreetMap live route polyline, anti-jitter GPS pace/steps/calories, Health Connect sync guidance, IronRank XP rewards & Crew Hub flaunts',
-  'Zero-duplicate step aggregation comparing Health Connect sync timestamps against local GPS walks/runs',
-  'Smart missed-meal reminders paired silently with meal slots — clears instantly the moment you log',
+  'Maps fixed (zero API keys, zero watermarks): switched from CARTO to direct OpenStreetMap tiles with dark/light styling plus automatic Esri ArcGIS & OSM HOT fallbacks',
+  'Smarter BMI & macro calculator: choose Standard healthy vs Lean & muscular build, view global & South Asian healthy ranges, calibrated TDEE, and higher muscle-sparing protein on cuts',
+  'Rest / Sick Day toggle on the Train screen keeps your streak protected with zero fake volume while tracking water & meals',
+  'Fixed clipped Training frequency buttons in the BMI calculator and mobile spacing polish',
 ];
 
 export function isNativeAndroid(): boolean {

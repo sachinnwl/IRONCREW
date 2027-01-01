@@ -1,13 +1,11 @@
 {
-  "version": "1.4.5",
-  "versionCode": 10405,
+  "version": "1.4.6",
+  "versionCode": 10406,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Free OpenStreetMap Walk/Run tracker & Crew Gym Geolocation (zero API keys or billing), Rest / Sick Day streak protection, zero-duplicate step aggregation, and smart missed-meal reminders.",
+  "notes": "Fixed maps returning 'API key required' by removing CARTO completely (now direct OpenStreetMap + Esri ArcGIS + OSM HOT fallback with dark/light styling), plus upgraded goal-aware BMI calculator with Lean & Muscular target range, South Asian range context, calibrated TDEE, and fixed clipped pills.",
   "highlights": [
-    "Rest / Sick Day toggle on the Train screen: auto-completes your workout with zero fake volume so you can keep logging water and food and protect your streak when recovering",
-    "Crew Gym Geolocation: pin your shared gym on free OpenStreetMap maps (zero API keys or billing) with customizable radius, opt-in live At the Gym roster badge, 3-hour auto-expiry, and system notifications with sound on teammate arrival",
-    "Flagship Walk & Run Tracker: dark/light OpenStreetMap live emerald polyline with automatic tile fallback, Walk/Run mode, anti-jitter GPS pace/steps/calories, Health Connect sync guidance, IronRank XP rewards, and 1-tap Crew Hub flaunts",
-    "Zero-duplicate step counter comparing Health Connect sync timestamps against local GPS walks/runs so steps, distance, and active calories never double-count",
-    "Smart missed-meal logging reminders synced silently with meal slots — auto-clears the instant you log and opens directly to the missed meal"
+    "Maps fixed (zero API keys, zero watermarks): removed CARTO basemaps and switched to direct OpenStreetMap tiles with dark/light CSS styling plus automatic Esri ArcGIS World Street Map and OSM HOT fallbacks",
+    "Smarter BMI & macro calculator: choose Standard healthy vs Lean & muscular build (e.g. 64–70 kg at 5'6\" instead of underweight assumptions), shows global & South Asian healthy ranges, calibrated desk-job lifter TDEE, and higher muscle-sparing protein on cuts",
+    "Fixed clipped 'Light desk' button inside Training frequency in the BMI calculator and polished mobile layout"
   ]
 }

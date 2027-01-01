@@ -1,10 +1,19 @@
 import L from 'leaflet';
 
-const CARTO_DARK_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const CARTO_LIGHT_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const OSM_FALLBACK_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+/**
+ * 100% free, zero-API-key, zero-watermark raster tile providers verified live:
+ * 1. OpenStreetMap Standard (primary — richest Indian street detail, styled cleanly for dark & light themes via CSS filters)
+ * 2. Esri ArcGIS World Street Map (fallback 1 — reliable CDN, note {y}/{x} ordering)
+ * 3. OSM Humanitarian / HOT (fallback 2 — independent European mirror)
+ *
+ * NOTE: CARTO basemaps (basemaps.cartocdn.com) were removed because CARTO now returns
+ * HTTP 200 "API KEY REQUIRED" watermark images instead of real map tiles.
+ */
+const OSM_PRIMARY_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ARCGIS_FALLBACK_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const OSM_HOT_FALLBACK_URL =
+  'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png';
 
 export function isDocumentDark(): boolean {
   if (typeof document === 'undefined') return true;
@@ -12,34 +21,57 @@ export function isDocumentDark(): boolean {
 }
 
 /**
- * Attaches a 100% free, zero-API-key tile layer (CARTO Dark Matter in Obsidian Dark,
- * CARTO Voyager in Porcelain Light) with automatic fallback to OpenStreetMap if a
- * tile endpoint fails to respond.
+ * Attaches a truly free, zero-API-key tile layer with dark/light CSS styling and
+ * automatic multi-provider fallback. Zero CARTO, zero watermarks, zero billing.
  */
 export function attachFreeTileLayer(
   map: L.Map,
   dark: boolean,
 ): { cleanup: () => void } {
-  let fellBack = false;
+  let stage: 0 | 1 | 2 = 0;
   let errorCount = 0;
 
-  let layer = L.tileLayer(dark ? CARTO_DARK_URL : CARTO_LIGHT_URL, {
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
-  }).addTo(map);
+  const tileClassName = dark ? 'ic-osm-dark-tiles' : 'ic-osm-light-tiles';
+
+  const makeLayer = (nextStage: 0 | 1 | 2): L.TileLayer => {
+    if (nextStage === 0) {
+      return L.tileLayer(OSM_PRIMARY_URL, {
+        maxZoom: 19,
+        className: tileClassName,
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      });
+    }
+    if (nextStage === 1) {
+      return L.tileLayer(ARCGIS_FALLBACK_URL, {
+        maxZoom: 19,
+        className: tileClassName,
+        attribution:
+          'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> &amp; OSM',
+      });
+    }
+    return L.tileLayer(OSM_HOT_FALLBACK_URL, {
+      subdomains: 'abc',
+      maxZoom: 19,
+      className: tileClassName,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> · HOT',
+    });
+  };
+
+  let layer = makeLayer(0).addTo(map);
 
   const onTileError = () => {
     errorCount += 1;
-    if (!fellBack && errorCount >= 3) {
-      fellBack = true;
-      map.removeLayer(layer);
-      layer = L.tileLayer(OSM_FALLBACK_URL, {
-        maxZoom: 19,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
-      }).addTo(map);
+    if (errorCount >= 3 && stage < 2) {
+      errorCount = 0;
+      stage = (stage + 1) as 0 | 1 | 2;
+      layer.off('tileerror', onTileError);
+      if (map.hasLayer(layer)) {
+        map.removeLayer(layer);
+      }
+      layer = makeLayer(stage).addTo(map);
+      layer.on('tileerror', onTileError);
     }
   };
 

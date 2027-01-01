@@ -299,7 +299,7 @@ export function GymLocationModal({
 
         {/* Scrollable body */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {/* Interactive Free OpenStreetMap / CARTO Map */}
+          {/* Interactive Free OpenStreetMap / ArcGIS Map */}
           <div className="relative h-[260px] w-full overflow-hidden rounded-2xl border border-hairline bg-canvas">
             <div ref={mapContainerRef} className="h-full w-full" />
 
