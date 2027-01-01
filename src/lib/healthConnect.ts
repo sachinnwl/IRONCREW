@@ -1,4 +1,4 @@
-import { Health, type HealthDataType } from '@capgo/capacitor-health';
+import { Health, type HealthDataType, type HealthSample, type SleepStage } from '@capgo/capacitor-health';
 import type { BiometricDayRecord, SleepStagesBreakdown } from '../types';
 import { formatDateKey } from '../data/exercises';
 import { isNativePlatform } from './nativeBridge';
@@ -49,8 +49,185 @@ export async function openHealthConnectSettingsSafely(): Promise<void> {
 }
 
 /**
+ * Pure helper: deduplicates overlapping sleep sessions written by multiple apps
+ * (e.g. Noise Fit + Google Fit / Google Health writing the same overnight sleep
+ * into Health Connect, which previously doubled 4h 25m into 8h 50m).
+ *
+ * Returns separated Main Sleep and Nap totals so IronCrew matches Google Health
+ * and Noise to the minute.
+ */
+export function resolveDeduplicatedSleepForDay(samples: HealthSample[]): {
+  mainSleepMinutes: number;
+  napMinutes: number;
+  sleepStages?: SleepStagesBreakdown;
+} {
+  if (!samples || samples.length === 0) {
+    return { mainSleepMinutes: 0, napMinutes: 0 };
+  }
+
+  const getDurationMin = (s: HealthSample): number => {
+    if (s.hasStageData && Array.isArray(s.stages) && s.stages.length > 0) {
+      const seenSegs = new Set<string>();
+      let asleep = 0;
+      for (const seg of s.stages) {
+        const key = `${seg.startDate || ''}|${seg.endDate || ''}|${seg.stage}`;
+        if (seenSegs.has(key)) continue;
+        seenSegs.add(key);
+        if (seg.stage !== 'awake') {
+          asleep += Math.max(0, Math.round(seg.durationMinutes || 0));
+        }
+      }
+      if (asleep > 0) return asleep;
+    }
+    if (s.unit === 'minute' && Number.isFinite(s.value) && s.value > 0) {
+      return Math.round(s.value);
+    }
+    const startMs = new Date(s.startDate).getTime();
+    const endMs = new Date(s.endDate).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      return Math.round((endMs - startMs) / 60000);
+    }
+    return 0;
+  };
+
+  const getSourcePriority = (s: HealthSample): number => {
+    const id = `${s.sourceId ?? ''} ${s.sourceName ?? ''} ${s.deviceType ?? ''}`.toLowerCase();
+    // Prefer direct band/watch hardware records over generic phone aggregators
+    if (id.includes('watch') || id.includes('fitnessband') || id.includes('ring')) return 3;
+    if (id.includes('noise') || id.includes('garmin') || id.includes('samsung') || id.includes('fitbit')) return 2;
+    return 1;
+  };
+
+  const normalized = samples
+    .map((s) => {
+      const startMs = new Date(s.startDate).getTime();
+      const endMs = new Date(s.endDate || s.startDate).getTime();
+      const durationMin = getDurationMin(s);
+      return {
+        sample: s,
+        startMs: Number.isFinite(startMs) ? startMs : 0,
+        endMs: Number.isFinite(endMs) && endMs > startMs ? endMs : (Number.isFinite(startMs) ? startMs + durationMin * 60000 : 0),
+        durationMin,
+        hasStages: Boolean(s.hasStageData && Array.isArray(s.stages) && s.stages.length > 0),
+        sourcePrio: getSourcePriority(s),
+        isAwakeOnly: !s.hasStageData && s.sleepState === 'awake',
+      };
+    })
+    .filter((item) => item.durationMin > 0 && !item.isAwakeOnly);
+
+  if (normalized.length === 0) {
+    return { mainSleepMinutes: 0, napMinutes: 0 };
+  }
+
+  // Sort best-first: stage data -> wearable band source -> longer duration
+  normalized.sort((a, b) => {
+    if (a.hasStages !== b.hasStages) return a.hasStages ? -1 : 1;
+    if (a.sourcePrio !== b.sourcePrio) return b.sourcePrio - a.sourcePrio;
+    return b.durationMin - a.durationMin;
+  });
+
+  // Drop overlapping duplicate sessions (>= 30% overlap of the shorter session)
+  const unique: typeof normalized = [];
+  for (const cand of normalized) {
+    const overlapsExisting = unique.some((kept) => {
+      if (cand.startMs === 0 || kept.startMs === 0) return false;
+      const overlapMs = Math.max(0, Math.min(cand.endMs, kept.endMs) - Math.max(cand.startMs, kept.startMs));
+      const shorterMs = Math.max(60_000, Math.min(cand.endMs - cand.startMs, kept.endMs - kept.startMs));
+      return overlapMs / shorterMs >= 0.3;
+    });
+    if (!overlapsExisting) {
+      unique.push(cand);
+    }
+  }
+
+  // Pick longest unique session as Main Sleep; shorter non-overlapping sessions (< 3h) are Naps
+  unique.sort((a, b) => b.durationMin - a.durationMin);
+  const main = unique[0];
+  const napSessions = unique.slice(1);
+  const napMinutes = napSessions.reduce((acc, n) => acc + n.durationMin, 0);
+
+  let sleepStages: SleepStagesBreakdown | undefined;
+  if (main.hasStages && Array.isArray(main.sample.stages)) {
+    const seenSegs = new Set<string>();
+    const stages: SleepStagesBreakdown = { deepMin: 0, remMin: 0, lightMin: 0, awakeMin: 0 };
+    const stageList: SleepStage[] = main.sample.stages;
+    for (const seg of stageList) {
+      const key = `${seg.startDate || ''}|${seg.endDate || ''}|${seg.stage}`;
+      if (seenSegs.has(key)) continue;
+      seenSegs.add(key);
+      const mins = Math.max(0, Math.round(seg.durationMinutes || 0));
+      if (seg.stage === 'deep') stages.deepMin += mins;
+      else if (seg.stage === 'rem') stages.remMin += mins;
+      else if (seg.stage === 'awake') stages.awakeMin += mins;
+      else if (seg.stage === 'light' || seg.stage === 'asleep') stages.lightMin += mins;
+    }
+    const asleepSum = stages.deepMin + stages.remMin + stages.lightMin;
+    if (asleepSum > 0) {
+      sleepStages = stages;
+    }
+  }
+
+  const mainSleepMinutes = sleepStages
+    ? sleepStages.deepMin + sleepStages.remMin + sleepStages.lightMin
+    : main.durationMin;
+
+  return {
+    mainSleepMinutes,
+    napMinutes,
+    sleepStages,
+  };
+}
+
+/**
+ * Pulls verified steps, distance, and active calories for a specific walk/run window
+ * directly from Health Connect / Google Fit (no fake GPS step guessing).
+ */
+export async function queryHealthConnectWindow(
+  startMs: number,
+  endMs: number,
+): Promise<{ steps: number; distanceMeters: number; activeCalories: number } | null> {
+  if (!isNativePlatform()) return null;
+  try {
+    const availability = await Health.isAvailable();
+    if (!availability.available) return null;
+
+    const startDate = new Date(Math.max(0, startMs - 60_000)).toISOString();
+    const endDate = new Date(endMs + 60_000).toISOString();
+
+    const readSum = async (dataType: HealthDataType): Promise<number> => {
+      try {
+        const res = await Health.queryAggregated({
+          dataType,
+          startDate,
+          endDate,
+          bucket: 'hour',
+          aggregation: 'sum',
+        });
+        return (res.samples ?? []).reduce((sum, s) => sum + (Number(s.value) || 0), 0);
+      } catch {
+        return 0;
+      }
+    };
+
+    const [steps, distanceMeters, activeCalories] = await Promise.all([
+      readSum('steps'),
+      readSum('distance'),
+      readSum('calories'),
+    ]);
+
+    return {
+      steps: Math.max(0, Math.round(steps)),
+      distanceMeters: Math.max(0, Math.round(distanceMeters)),
+      activeCalories: Math.max(0, Math.round(activeCalories)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Requests read-only Health Connect permissions and pulls today's + past 7 days
- * of wearable biometrics strictly on-device.
+ * of wearable biometrics strictly on-device with strict sleep deduplication.
  */
 export async function syncHealthConnectRange(days: number = 7): Promise<{
   records: BiometricDayRecord[];
@@ -98,6 +275,7 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
       hrvMs: null,
       spo2Pct: null,
       sleepMinutes: 0,
+      napMinutes: 0,
       sleepQuality: null,
       recoveryScore: null,
       strainScore: null,
@@ -149,70 +327,44 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
   }
   for (const s of rhrAgg) {
     const rec = byDay.get(toDayKey(s.startDate));
-    if (rec && s.value > 0) rec.restingHr = Math.round(s.value);
+    if (rec && s.value >= 35 && s.value <= 130) rec.restingHr = Math.round(s.value);
   }
   for (const s of hrvAgg) {
     const rec = byDay.get(toDayKey(s.startDate));
-    if (rec && s.value > 0) rec.hrvMs = Math.round(s.value);
+    if (rec && s.value >= 5 && s.value <= 250) rec.hrvMs = Math.round(s.value);
   }
   for (const s of spo2Agg) {
     const rec = byDay.get(toDayKey(s.startDate));
-    if (rec && s.value > 0) {
-      rec.spo2Pct = Math.round(Math.min(100, s.value) * 10) / 10;
+    if (rec && s.value >= 70 && s.value <= 100) {
+      rec.spo2Pct = Math.round(s.value * 10) / 10;
     }
   }
 
-  // Sleep sessions & stages (attributed to wake-up morning dateKey)
+  // Sleep sessions & stages — grouped by wake-up day and strictly deduplicated across providers
   if (granted.includes('sleep')) {
     try {
       const sleepRes = await Health.readSamples({
         dataType: 'sleep',
         startDate: startIso,
         endDate: endIso,
-        limit: 40,
+        limit: 80,
       });
+      const sleepByDay = new Map<string, HealthSample[]>();
       for (const sample of sleepRes.samples ?? []) {
         const wakeKey = toDayKey(sample.endDate || sample.startDate);
+        if (!byDay.has(wakeKey)) continue;
+        const arr = sleepByDay.get(wakeKey) ?? [];
+        arr.push(sample);
+        sleepByDay.set(wakeKey, arr);
+      }
+      for (const [wakeKey, samples] of sleepByDay.entries()) {
         const rec = byDay.get(wakeKey);
         if (!rec) continue;
-
-        const stages: SleepStagesBreakdown = rec.sleepStages ?? {
-          deepMin: 0,
-          remMin: 0,
-          lightMin: 0,
-          awakeMin: 0,
-        };
-
-        if (sample.hasStageData && Array.isArray(sample.stages) && sample.stages.length > 0) {
-          for (const seg of sample.stages) {
-            const mins = Math.max(0, Math.round(seg.durationMinutes || 0));
-            if (seg.stage === 'deep') stages.deepMin += mins;
-            else if (seg.stage === 'rem') stages.remMin += mins;
-            else if (seg.stage === 'awake') stages.awakeMin += mins;
-            else if (seg.stage === 'light' || seg.stage === 'asleep') stages.lightMin += mins;
-          }
-          rec.sleepStages = stages;
-          rec.sleepMinutes = Math.max(
-            rec.sleepMinutes,
-            stages.deepMin + stages.remMin + stages.lightMin,
-          );
-        } else {
-          // Fallback to total asleep duration
-          const mins = Math.max(
-            0,
-            Math.round(
-              sample.unit === 'minute'
-                ? sample.value
-                : (new Date(sample.endDate).getTime() - new Date(sample.startDate).getTime()) / 60000,
-            ),
-          );
-          if (sample.sleepState === 'awake') {
-            stages.awakeMin += mins;
-          } else {
-            rec.sleepMinutes += mins;
-            stages.lightMin += mins;
-          }
-          rec.sleepStages = stages;
+        const dedup = resolveDeduplicatedSleepForDay(samples);
+        rec.sleepMinutes = dedup.mainSleepMinutes;
+        rec.napMinutes = dedup.napMinutes;
+        if (dedup.sleepStages) {
+          rec.sleepStages = dedup.sleepStages;
         }
       }
     } catch {
@@ -220,8 +372,7 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
     }
   }
 
-  // Derive estimated sleep quality from duration + restorative stages (Deep + REM)
-  // and record exactly which fields came from verified Health Connect sensors.
+  // Derive realistic sleep quality from Main Sleep + restorative stages (Deep + REM) + tiny nap bonus
   for (const rec of byDay.values()) {
     const sf: string[] = [];
     if (rec.steps > 0) sf.push('steps');
@@ -235,12 +386,13 @@ export async function syncHealthConnectRange(days: number = 7): Promise<{
       const restorativeMin =
         (rec.sleepStages?.deepMin ?? 0) + (rec.sleepStages?.remMin ?? 0);
       const hasRichStages = restorativeMin > 0;
+      const napBonus = rec.napMinutes && rec.napMinutes >= 20 ? Math.min(6, Math.round(rec.napMinutes / 20)) : 0;
       if (hasRichStages) {
         const ratio = restorativeMin / Math.max(1, rec.sleepMinutes); // ideal ~0.40
         const stageScore = Math.min(100, Math.round((ratio / 0.4) * 100));
-        rec.sleepQuality = Math.min(100, Math.round(durationScore * 0.65 + stageScore * 0.35));
+        rec.sleepQuality = Math.min(100, Math.round(durationScore * 0.72 + stageScore * 0.28) + napBonus);
       } else {
-        rec.sleepQuality = durationScore;
+        rec.sleepQuality = Math.min(100, durationScore + napBonus);
       }
       sf.push('sleepQuality');
     }
@@ -268,20 +420,23 @@ export function computeEstimatedRecovery(
 ): number {
   const components: { score: number; weight: number }[] = [];
 
-  if (typeof today.sleepQuality === 'number' && today.sleepQuality > 0) {
-    components.push({ score: Math.min(100, today.sleepQuality), weight: 0.45 });
-  } else if (typeof today.sleepMinutes === 'number' && today.sleepMinutes > 0) {
-    components.push({
-      score: Math.min(100, Math.round((today.sleepMinutes / 480) * 100)),
-      weight: 0.45,
-    });
+  if (typeof today.sleepMinutes === 'number' && today.sleepMinutes > 0) {
+    const durationScore = Math.min(100, Math.round((today.sleepMinutes / 480) * 100));
+    const qualScore =
+      typeof today.sleepQuality === 'number' && today.sleepQuality > 0
+        ? Math.min(100, today.sleepQuality)
+        : durationScore;
+    // Penalize short sleep honestly even if stage ratio looks high
+    const blended = Math.min(qualScore, Math.round(durationScore * 0.75 + qualScore * 0.25));
+    components.push({ score: blended, weight: 0.48 });
+  } else if (typeof today.sleepQuality === 'number' && today.sleepQuality > 0) {
+    components.push({ score: Math.min(100, today.sleepQuality), weight: 0.48 });
   }
 
   if (typeof today.restingHr === 'number' && today.restingHr > 0) {
     if (baselineRhr && baselineRhr > 0) {
-      // Lower RHR than baseline improves recovery; higher RHR lowers it
       const delta = baselineRhr - today.restingHr;
-      const rhrScore = Math.max(20, Math.min(100, Math.round(80 + delta * 4)));
+      const rhrScore = Math.max(20, Math.min(100, Math.round(80 + delta * 4.5)));
       components.push({ score: rhrScore, weight: 0.28 });
     } else {
       const rhrScore = Math.max(30, Math.min(100, Math.round(115 - today.restingHr)));

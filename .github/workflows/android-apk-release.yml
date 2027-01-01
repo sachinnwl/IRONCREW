@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.4.7)'
+        description: 'Release version (e.g. 1.4.8)'
         required: false
-        default: '1.4.7'
+        default: '1.4.8'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'Smarter typo-tolerant food search with synonyms, 66+ Indian biscuits, cookies, rusks & khari, smart Quick-Log (favorites & recent), inline portion adjuster with exact g/ml & pack presets, 4s Undo toast, and Repeat Yesterday meal shortcut.'
+        default: 'Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.4.7}"
+          RAW_VER="${RAW_VER:-1.4.8}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.4.7}"
+          RAW_VER="${RAW_VER:-1.4.8}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-7}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-8}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="Crew Gym Geolocation with live At the Gym radar & sound notifications, free OpenStreetMap Walk/Run tracker (no API key or billing) with IronRank XP rewards & Crew Hub flaunts, zero-duplicate step aggregation, and smart missed-meal reminders."
+            NOTES="Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories."
           fi
           {
             echo "version=$RAW_VER"

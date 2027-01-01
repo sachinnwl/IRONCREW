@@ -1,12 +1,12 @@
 {
-  "version": "1.4.7",
-  "versionCode": 10407,
+  "version": "1.4.8",
+  "versionCode": 10408,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Native Android GPS permissions & real-time location sync, always-visible My Location button, accidental Finish confirmation with Discard/Restart, zero fake XP on empty walks, and cleaner minimalist light/dark map styling.",
+  "notes": "Fixed doubled Health Connect sleep & inflated recovery scores, dark status bar icons in Porcelain Light theme, and upgraded Walk/Run into a clean GPS route logger backed by verified Google Fit / Health Connect steps & calories.",
   "highlights": [
-    "Native Android GPS sync via Capacitor Geolocation: properly prompts for Android Location permission, auto-centers on your real spot, and uses Fused Location Provider instead of flaky WebView GPS",
-    "Always-visible My Location / Re-center button and live GPS accuracy indicator chip directly on the Walk/Run map",
-    "Accidental Finish safety guard: tap Finish to confirm Save, Keep Going, or Discard & Reset; empty 0.00 km taps no longer award fake +10 XP or lock you out — plus Start New right on the summary screen",
-    "Cleaner, calmer map styling: muted light/dark OpenStreetMap colors so your glowing emerald route stands out cleanly without visual clutter or clipped attribution"
+    "Exact sleep & vitals sync: deduplicates overlapping Noise & Google Health sleep sessions, separates naps from main sleep, and recalibrates recovery so short sleep shows honest readiness",
+    "Crisp light-mode system bars: switches Android status & navigation bar icons to dark charcoal in Porcelain Light theme and bright white in Obsidian Dark",
+    "Accurate Walk/Run route logger: removes noisy GPS step/calorie guessing, tightens anti-drift filtering, and automatically pulls verified steps & active burn directly from Google Fit / Health Connect",
+    "1-tap Sync Verified Steps on the Walk/Run summary screen so late-syncing bands drop exact stats straight into your log before you flaunt to Crew Hub"
   ]
 }

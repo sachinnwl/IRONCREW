@@ -37,6 +37,7 @@ import {
 import {
   checkHealthConnectAvailability,
   openHealthConnectSettingsSafely,
+  queryHealthConnectWindow,
 } from '../lib/healthConnect';
 import {
   attachFreeTileLayer,
@@ -112,6 +113,8 @@ export function RunTrackerModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hcAvailable, setHcAvailable] = useState<boolean | null>(null);
   const [hcSyncing, setHcSyncing] = useState(false);
+  const [hcWindowSyncing, setHcWindowSyncing] = useState(false);
+  const [hcWindowVerified, setHcWindowVerified] = useState(false);
   const [startMs, setStartMs] = useState<number>(0);
   const [completedSession, setCompletedSession] = useState<LocalCardioSession | null>(null);
   const [note, setNote] = useState('');
@@ -455,6 +458,8 @@ export function RunTrackerModal({
     setSharedDone(false);
     setNote('');
     setErrorMsg(null);
+    setHcWindowVerified(false);
+    setHcWindowSyncing(false);
     setFollowUser(true);
     lastAcceptedRef.current = null;
     setPhase('ready');
@@ -491,6 +496,8 @@ export function RunTrackerModal({
     setConfirmFinish(false);
     setSharedDone(false);
     setNote('');
+    setHcWindowVerified(false);
+    setHcWindowSyncing(false);
     setFollowUser(true);
     setStartMs(Date.now());
     lastAcceptedRef.current = null;
@@ -513,6 +520,40 @@ export function RunTrackerModal({
     void beginWatching();
   };
 
+  const syncVerifiedWindowStats = useCallback(
+    async (session: LocalCardioSession, showNotice: boolean) => {
+      if (!isNativeAndroid()) return;
+      setHcWindowSyncing(true);
+      if (showNotice) setErrorMsg(null);
+      try {
+        // Sync today's totals first so bioRecord.syncedAtMs covers this window (prevents double counting)
+        await onSyncHealthConnect().catch(() => {});
+        const verified = await queryHealthConnectWindow(session.startMs, session.endMs);
+        if (verified && (verified.steps > 0 || verified.activeCalories > 0)) {
+          const updated: LocalCardioSession = {
+            ...session,
+            approxSteps: verified.steps,
+            caloriesBurned: verified.activeCalories,
+          };
+          setCompletedSession(updated);
+          setHcWindowVerified(true);
+          onSaveSession(updated);
+        } else if (showNotice) {
+          setErrorMsg(
+            'No new steps synced for this window yet. Open Google Fit or your watch app to finish syncing, then tap Sync Verified Steps again.',
+          );
+        }
+      } catch (e) {
+        if (showNotice) {
+          setErrorMsg(e instanceof Error ? e.message : 'Health Connect sync failed.');
+        }
+      } finally {
+        setHcWindowSyncing(false);
+      }
+    },
+    [onSaveSession, onSyncHealthConnect],
+  );
+
   const handleConfirmFinish = () => {
     stopSensors();
     setConfirmFinish(false);
@@ -520,11 +561,13 @@ export function RunTrackerModal({
     const safeStart = startMs || endMs - elapsedSec * 1000;
     const dateKey = formatDateKey(new Date(endMs));
     const metrics = estimateCardioMetrics(distanceMeters, elapsedSec, mode, weightKg, heightCm);
-    const hasRealEffort = distanceMeters >= 30 || elapsedSec >= 60;
+    const hasRealEffort = distanceMeters >= 100 || elapsedSec >= 300;
 
     const prevTotals = computeDeduplicatedDailyTotals(dateKey, todayBio, localSessions);
     const alreadyHitBefore = prevTotals.steps >= stepTarget;
 
+    // Never invent fake steps or calorie burns from noisy phone GPS.
+    // Verified steps & active burn are pulled strictly from Health Connect / Google Fit.
     const draft: LocalCardioSession = {
       id: `cardio-${endMs}-${Math.random().toString(36).slice(2, 8)}`,
       authorId: userUid,
@@ -534,8 +577,8 @@ export function RunTrackerModal({
       distanceMeters: Math.round(distanceMeters),
       durationSec: Math.max(1, elapsedSec),
       paceSecPerKm: metrics.paceSecPerKm,
-      approxSteps: metrics.approxSteps,
-      caloriesBurned: metrics.caloriesBurned,
+      approxSteps: 0,
+      caloriesBurned: 0,
       startMs: safeStart,
       endMs,
       createdAtMs: endMs,
@@ -553,8 +596,13 @@ export function RunTrackerModal({
       draft.xpAwarded = 0;
     }
 
+    setHcWindowVerified(false);
     setCompletedSession(draft);
     setPhase('summary');
+
+    if (hasRealEffort && isNativeAndroid()) {
+      void syncVerifiedWindowStats(draft, false);
+    }
   };
 
   const handleShare = async () => {
@@ -595,7 +643,7 @@ export function RunTrackerModal({
 
   const rewardBreakdown = useMemo(() => {
     if (!completedSession) return null;
-    const hasRealEffort = completedSession.distanceMeters >= 30 || completedSession.durationSec >= 60;
+    const hasRealEffort = completedSession.distanceMeters >= 100 || completedSession.durationSec >= 300;
     const prevTotals = computeDeduplicatedDailyTotals(
       completedSession.dateKey,
       todayBio,
@@ -681,14 +729,14 @@ export function RunTrackerModal({
                 <Activity className="mt-0.5 h-4 w-4 shrink-0 text-emerald-accent" />
                 <div>
                   <p className="text-xs font-semibold text-ink">
-                    Sync Google Fit / Health Connect
+                    Pair with Google Fit or your watch for exact steps
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
                     {isNativeAndroid()
                       ? hcAvailable
-                        ? 'Keep Google Fit linked to Health Connect for all-day step accuracy. Manual GPS walks never double-count.'
-                        : 'Install or enable Health Connect to pull Google Fit steps automatically alongside GPS tracks.'
-                      : 'On Android APK, connect Google Fit via Health Connect for all-day step sync. Here you can track live walks & runs with GPS.'}
+                        ? 'For accurate steps & calories, start a Walk/Run in Google Fit or your watch/band at the same time. IronCrew maps your route and syncs verified numbers from Health Connect automatically.'
+                        : 'Install or enable Health Connect so Google Fit or your watch supplies verified steps & calories alongside your GPS route.'
+                      : 'On Android APK, pair Google Fit or your watch via Health Connect for exact steps & calories. Here IronCrew maps your outdoor distance and pace cleanly.'}
                   </p>
                 </div>
               </div>
@@ -826,7 +874,7 @@ export function RunTrackerModal({
                 <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-accent/25 bg-emerald-accent/10 px-3.5 py-3 text-[11px] leading-relaxed text-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-accent" />
                   <span>
-                    Tapping Start requests foreground GPS access solely to measure your distance, pace, steps, and route on-device. Raw GPS paths are never uploaded to the cloud.
+                    Tapping Start requests foreground GPS access solely to map your route, distance, and pace on-device. Verified steps &amp; calories come from Health Connect — raw GPS paths stay private.
                   </span>
                 </div>
               )}
@@ -856,16 +904,7 @@ export function RunTrackerModal({
                   <span className="text-base font-bold text-emerald-accent">km</span>
                 </div>
 
-                <div className="mt-5 grid grid-cols-2 gap-3 border-t border-hairline pt-4 sm:grid-cols-4">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                      Pace
-                    </p>
-                    <p className="mt-0.5 font-mono text-xl font-bold text-ink tabular-nums">
-                      {formatPace(liveMetrics.paceSecPerKm)}
-                      <span className="ml-0.5 text-[10px] font-medium text-ink-muted">/km</span>
-                    </p>
-                  </div>
+                <div className="mt-5 grid grid-cols-3 gap-3 border-t border-hairline pt-4">
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                       Time
@@ -876,36 +915,40 @@ export function RunTrackerModal({
                   </div>
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                      Steps
+                      Avg Pace
                     </p>
-                    <p className="mt-0.5 font-mono text-xl font-bold text-emerald-accent tabular-nums">
-                      {liveMetrics.approxSteps.toLocaleString()}
+                    <p className="mt-0.5 font-mono text-xl font-bold text-ink tabular-nums">
+                      {distanceMeters >= 100 ? formatPace(liveMetrics.paceSecPerKm) : '--:--'}
+                      <span className="ml-0.5 text-[10px] font-medium text-ink-muted">/km</span>
                     </p>
                   </div>
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                      Burn
+                      Speed
                     </p>
-                    <p className="mt-0.5 font-mono text-xl font-bold text-amber-accent tabular-nums">
-                      {liveMetrics.caloriesBurned}
-                      <span className="ml-0.5 text-[10px] font-medium text-ink-muted">kcal</span>
+                    <p className="mt-0.5 font-mono text-xl font-bold text-emerald-accent tabular-nums">
+                      {distanceMeters >= 100 ? liveMetrics.speedKmh.toFixed(1) : '0.0'}
+                      <span className="ml-0.5 text-[10px] font-medium text-ink-muted">km/h</span>
                     </p>
                   </div>
                 </div>
+                <p className="mt-3 text-[10px] font-medium text-ink-muted">
+                  Steps &amp; calories sync directly from Google Fit / Health Connect (no fake GPS guessing).
+                </p>
               </div>
 
               {confirmFinish ? (
                 <div className="rounded-2xl border border-rose-accent/40 bg-surface p-4 space-y-3">
                   <div className="text-center">
                     <p className="text-sm font-bold text-ink">
-                      {distanceMeters >= 30 || elapsedSec >= 60
+                      {distanceMeters >= 100 || elapsedSec >= 300
                         ? `Finish this ${mode === 'run' ? 'run' : 'walk'}?`
-                        : `No movement recorded yet`}
+                        : `Under 100 m recorded`}
                     </p>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
-                      {distanceMeters >= 30 || elapsedSec >= 60
-                        ? 'Your distance, steps, and calories will be saved.'
-                        : 'Keep going to wait for GPS movement, or discard & restart cleanly.'}
+                      {distanceMeters >= 100 || elapsedSec >= 300
+                        ? 'Your route distance & time will be saved, and verified steps will sync from Health Connect.'
+                        : 'Keep moving outdoors to log real distance, or discard & restart cleanly.'}
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -916,7 +959,7 @@ export function RunTrackerModal({
                     >
                       Keep going
                     </button>
-                    {distanceMeters >= 30 || elapsedSec >= 60 ? (
+                    {distanceMeters >= 100 || elapsedSec >= 300 ? (
                       <button
                         type="button"
                         onClick={handleConfirmFinish}
@@ -996,17 +1039,63 @@ export function RunTrackerModal({
                         <p className="text-[10px] font-semibold uppercase text-ink-muted">km</p>
                       </div>
                       <div className="rounded-xl bg-canvas py-2.5">
-                        <p className="font-mono text-lg font-black text-emerald-accent tabular-nums">
-                          {completedSession.approxSteps.toLocaleString()}
+                        <p className="font-mono text-lg font-black text-ink tabular-nums">
+                          {formatDurationClock(completedSession.durationSec)}
                         </p>
-                        <p className="text-[10px] font-semibold uppercase text-ink-muted">steps</p>
+                        <p className="text-[10px] font-semibold uppercase text-ink-muted">time</p>
                       </div>
                       <div className="rounded-xl bg-canvas py-2.5">
-                        <p className="font-mono text-lg font-black text-amber-accent tabular-nums">
-                          {completedSession.caloriesBurned}
+                        <p className="font-mono text-lg font-black text-emerald-accent tabular-nums">
+                          {completedSession.distanceMeters >= 100
+                            ? formatPace(completedSession.paceSecPerKm)
+                            : '--:--'}
                         </p>
-                        <p className="text-[10px] font-semibold uppercase text-ink-muted">kcal</p>
+                        <p className="text-[10px] font-semibold uppercase text-ink-muted">/km</p>
                       </div>
+                    </div>
+
+                    {/* Verified Steps & Calories from Google Fit / Health Connect */}
+                    <div className="mt-3 rounded-2xl border border-hairline bg-canvas/70 px-3.5 py-2.5">
+                      {completedSession.approxSteps > 0 || completedSession.caloriesBurned > 0 ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-3 text-xs tabular-nums">
+                            <span className="font-bold text-emerald-accent">
+                              {completedSession.approxSteps.toLocaleString()} steps
+                            </span>
+                            {completedSession.caloriesBurned > 0 && (
+                              <span className="font-bold text-amber-accent">
+                                {completedSession.caloriesBurned} kcal
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-semibold text-ink-muted">
+                            {hcWindowVerified ? 'Verified · Health Connect' : 'Health Connect'}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-ink-muted">
+                            {hcWindowSyncing
+                              ? 'Checking Health Connect for verified steps…'
+                              : isNativeAndroid()
+                                ? 'Steps & burn sync from Google Fit / watch'
+                                : 'Steps sync automatically on Android APK'}
+                          </span>
+                          {isNativeAndroid() && (
+                            <button
+                              type="button"
+                              disabled={hcWindowSyncing}
+                              onClick={() => void syncVerifiedWindowStats(completedSession, true)}
+                              className="flex items-center gap-1 rounded-lg bg-emerald-accent/12 px-2.5 py-1 text-[10px] font-bold text-emerald-accent transition hover:bg-emerald-accent/20 disabled:opacity-60 cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${hcWindowSyncing ? 'animate-spin' : ''}`}
+                              />
+                              {hcWindowSyncing ? 'Syncing…' : 'Sync Verified Steps'}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
@@ -1062,7 +1151,7 @@ export function RunTrackerModal({
                 <div className="rounded-3xl border border-hairline bg-surface p-5 text-center space-y-2">
                   <p className="text-sm font-bold text-ink">No GPS movement was saved</p>
                   <p className="text-xs leading-relaxed text-ink-muted">
-                    Sessions under 30 m and 1 min aren&apos;t logged or awarded XP. Check that Location is enabled, step outdoors, and start again.
+                    Sessions under 100 m and 5 min aren&apos;t logged or awarded XP. Check that Location is enabled, step outdoors, and start again.
                   </p>
                 </div>
               )}

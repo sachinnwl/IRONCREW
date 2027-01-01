@@ -6,8 +6,8 @@ import type {
 } from '../types';
 
 export const GYM_PRESENCE_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours auto-expiry
-export const MAX_GPS_ACCURACY_M = 45;
-export const MIN_GPS_STEP_M = 4;
+export const MAX_GPS_ACCURACY_M = 30;
+export const MIN_GPS_STEP_M = 8;
 
 const EARTH_RADIUS_M = 6371000;
 
@@ -44,9 +44,9 @@ export function isMemberAtGymNow(
 
 /**
  * Anti-jitter GPS filter:
- * - Drops noisy readings (> 45m accuracy)
- * - Drops micro-drift (< 4m)
- * - Drops implausible teleport spikes (> 5 m/s walk, > 12 m/s run)
+ * - Drops noisy readings (> 30m accuracy)
+ * - Drops micro-drift (< 8m)
+ * - Drops implausible teleport spikes (> 3.5 m/s walk, > 9 m/s run)
  */
 export function filterGpsPoint(
   prev: GeoPoint | null,
@@ -77,7 +77,7 @@ export function filterGpsPoint(
 
   const dtSec = Math.max(0.5, (next.timestamp - prev.timestamp) / 1000);
   const speedMs = deltaMeters / dtSec;
-  const maxSpeedMs = mode === 'run' ? 12 : 5;
+  const maxSpeedMs = mode === 'run' ? 9 : 3.5;
   if (speedMs > maxSpeedMs) {
     return { accepted: false, deltaMeters: 0, reason: 'spike' };
   }
@@ -104,7 +104,7 @@ export function estimateCardioMetrics(
   const distanceKm = safeDist / 1000;
   const speedKmh = safeDur > 0 ? distanceKm / (safeDur / 3600) : 0;
   const paceSecPerKm =
-    safeDist >= 20 && safeDur > 0 ? Math.min(3599, Math.round(safeDur / distanceKm)) : 0;
+    safeDist >= 100 && safeDur > 0 ? Math.min(3599, Math.round(safeDur / distanceKm)) : 0;
 
   // Stride length scales gently with height when available
   const baseStrideWalk = heightCm && heightCm >= 120 && heightCm <= 230 ? (heightCm * 0.415) / 100 : 0.76;
@@ -242,7 +242,7 @@ export function computeSessionRewardXp(
   hitDailyStepTargetNow: boolean,
   alreadyClaimedTargetBonusToday: boolean,
 ): { totalXp: number; baseXp: number; distanceXp: number; targetBonusXp: number } {
-  const hasRealEffort = session.distanceMeters >= 30 || session.durationSec >= 60;
+  const hasRealEffort = session.distanceMeters >= 100 || session.durationSec >= 300;
   if (!hasRealEffort) {
     return { totalXp: 0, baseXp: 0, distanceXp: 0, targetBonusXp: 0 };
   }
@@ -269,7 +269,7 @@ export function computeTotalCardioXp(
   const byDay = new Map<string, number>();
 
   for (const s of sessions) {
-    const hasRealEffort = s.distanceMeters >= 30 || s.durationSec >= 60;
+    const hasRealEffort = s.distanceMeters >= 100 || s.durationSec >= 300;
     if (!hasRealEffort) continue;
     const meaningful = s.distanceMeters >= 300 || s.durationSec >= 300;
     xp += meaningful ? 35 : 10;

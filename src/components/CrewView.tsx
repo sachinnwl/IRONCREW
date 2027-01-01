@@ -1085,9 +1085,11 @@ export const CrewView: React.FC<Props> = ({
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-4 font-mono text-ink-muted tabular-nums">#{idx + 1}</span>
                             <span className="truncate font-semibold text-ink">{row.name}</span>
-                            <span className="text-[10px] text-ink-muted tabular-nums">
-                              {row.approxSteps.toLocaleString()} steps
-                            </span>
+                            {row.approxSteps > 0 && (
+                              <span className="text-[10px] text-ink-muted tabular-nums">
+                                {row.approxSteps.toLocaleString()} steps
+                              </span>
+                            )}
                           </div>
                           <span className="font-mono font-bold text-emerald-accent tabular-nums">
                             {formatDistanceKm(row.distanceMeters)} km
@@ -1118,10 +1120,16 @@ export const CrewView: React.FC<Props> = ({
                                 {act.authorName} · {act.type === 'run' ? 'Run' : 'Walk'}
                               </p>
                               <p className="mt-0.5 font-mono text-[11px] tabular-nums text-emerald-accent">
-                                {formatDistanceKm(act.distanceMeters)} km · {formatPace(act.paceSecPerKm)}/km · {formatDurationClock(act.durationSec)}
+                                {formatDistanceKm(act.distanceMeters)} km
+                                {act.paceSecPerKm > 0 ? ` · ${formatPace(act.paceSecPerKm)}/km` : ''}
+                                {' · '}
+                                {formatDurationClock(act.durationSec)}
                               </p>
                               <p className="text-[11px] tabular-nums text-ink-muted">
-                                {act.approxSteps.toLocaleString()} steps · {act.caloriesBurned} kcal · {act.dateKey}
+                                {act.approxSteps > 0
+                                  ? `${act.approxSteps.toLocaleString()} steps${act.caloriesBurned > 0 ? ` · ${act.caloriesBurned} kcal` : ''} · `
+                                  : 'Route logged · '}
+                                {act.dateKey}
                               </p>
                               {act.note && (
                                 <p className="mt-1 text-xs italic text-ink-soft">&ldquo;{act.note}&rdquo;</p>

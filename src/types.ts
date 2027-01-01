@@ -338,6 +338,7 @@ export interface BiometricDayRecord {
   hrvMs: number | null;
   spo2Pct: number | null;
   sleepMinutes: number;
+  napMinutes?: number;
   sleepQuality: number | null;
   sleepStages?: SleepStagesBreakdown;
   recoveryScore: number | null;

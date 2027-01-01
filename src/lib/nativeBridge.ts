@@ -27,13 +27,13 @@ const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
 
-export const APP_VERSION = '1.4.7';
-export const APP_VERSION_CODE = 10407;
+export const APP_VERSION = '1.4.8';
+export const APP_VERSION_CODE = 10408;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Native Android GPS sync: added Capacitor Geolocation so IronCrew properly requests Android location permission, locks onto your real position automatically, and stops defaulting to Mumbai',
-  'Always-visible My Location / Re-center button plus live GPS accuracy badge right on the Walk/Run map',
-  'Accidental Finish guard & Restart: Finish now asks to confirm (or Discard & Reset if no movement), no fake XP for 0.00 km walks, and a Start New button on summary',
-  'Cleaner minimalist map styling: muted light/dark OpenStreetMap colors so your glowing emerald route stands out cleanly with crisp attribution spacing',
+  'Fixed doubled Sleep tracking: deduplicates overlapping sleep sessions from Noise + Google Health so Main Sleep matches your band to the exact minute, separates naps cleanly, and recalibrates Recovery Readiness',
+  'Fixed light theme status bar icons: Android clock, Wi-Fi, 5G & battery icons now automatically switch to crisp dark ink on Porcelain Light and crisp white on Obsidian Dark',
+  'Refined Walk & Run Route Logger: removed noisy GPS step guessing — GPS now tracks clean route distance & time while pulling verified steps & calories directly from Google Fit / Health Connect',
+  'Added 1-tap Health Connect sync & Google Fit companion launch inside Walk/Run plus Crew Hub notifications',
 ];
 
 export function isNativeAndroid(): boolean {
@@ -53,27 +53,42 @@ export function isNativePlatform(): boolean {
 }
 
 /**
- * Re-applies dark system bar style (light/white icons on #0A0A0F obsidian background)
- * via both Capacitor 9 SystemBars and legacy StatusBar plugin so icons stay crisp
- * on Light Mode phones and after switching back from other apps.
+ * Applies matching Android/iOS status & navigation bar icon contrast for the active
+ * IronCrew theme:
+ * - 'dark'  (Obsidian Dark #0A0A0F)  → white/light icons (Style.Dark)
+ * - 'light' (Porcelain Light #F3F4F8) → dark charcoal icons (Style.Light)
  */
-export async function applyDarkSystemBars(): Promise<void> {
+export async function applySystemBarsForTheme(theme: 'dark' | 'light'): Promise<void> {
   if (!isNativePlatform()) return;
+  const isLight = theme === 'light';
   try {
-    await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
+    await SystemBars.setStyle({
+      style: isLight ? SystemBarsStyle.Light : SystemBarsStyle.Dark,
+    });
   } catch {
     // ignore on older Capacitor shells
   }
   try {
-    await StatusBar.setBackgroundColor({ color: '#0A0A0F' });
-    await StatusBar.setStyle({ style: Style.Dark });
+    await StatusBar.setBackgroundColor({ color: isLight ? '#F3F4F8' : '#0A0A0F' });
+    await StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark });
   } catch {
     // ignore on unsupported WebView versions
   }
 }
 
+export async function applyDarkSystemBars(): Promise<void> {
+  const saved = (() => {
+    try {
+      return localStorage.getItem('ironcrew_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  })();
+  await applySystemBarsForTheme(saved);
+}
+
 /**
- * Configures obsidian edge-to-edge status/nav bars, hides splash cleanly, and prepares
+ * Configures theme-matched edge-to-edge status/nav bars, hides splash cleanly, and prepares
  * Android notification channels. Safe no-op on web browsers.
  */
 export async function initNativeShell(): Promise<void> {

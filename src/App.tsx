@@ -87,6 +87,8 @@ import {
 import {
   computeTotalCardioXp,
   formatDistanceKm,
+  formatDurationClock,
+  formatPace,
   haversineMeters,
   isMemberAtGymNow,
 } from './lib/geoActivity';
@@ -111,7 +113,7 @@ import {
 import {
   APP_VERSION,
   APP_VERSION_CODE,
-  applyDarkSystemBars,
+  applySystemBarsForTheme,
   CURRENT_RELEASE_NOTES,
   cancelMealWindowReminder,
   cancelRestNotification,
@@ -653,6 +655,7 @@ export default function App() {
     if (meta) {
       meta.setAttribute('content', mode === 'light' ? '#F3F4F8' : '#0A0A0F');
     }
+    applySystemBarsForTheme(mode).catch(() => {});
   }, [settings.theme]);
 
   // Startup Firestore connectivity probe + Auth subscription
@@ -708,7 +711,9 @@ export default function App() {
 
     const handleResume = () => {
       refreshToday();
-      applyDarkSystemBars().catch(() => {});
+      const mode: 'dark' | 'light' =
+        document.documentElement.classList.contains('light') ? 'light' : 'dark';
+      applySystemBarsForTheme(mode).catch(() => {});
     };
 
     const onVisibility = () => {
@@ -950,7 +955,9 @@ export default function App() {
                 sendCrewAlertNotification(
                   `cardio-${act.id}`,
                   `${act.authorName} logged a ${act.type}!`,
-                  `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps`,
+                  act.approxSteps > 0
+                    ? `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps`
+                    : `${formatDistanceKm(act.distanceMeters)} km · ${formatDurationClock(act.durationSec)}`,
                 ).catch(() => {});
                 notify(
                   `${act.authorName} posted a ${formatDistanceKm(act.distanceMeters)} km ${act.type}`,
@@ -1358,7 +1365,10 @@ export default function App() {
         id: `cardio-${act.id}`,
         kind: 'cardio',
         title: `${act.authorName} logged a ${act.type}`,
-        subtitle: `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps · ${act.caloriesBurned} kcal`,
+        subtitle:
+          act.approxSteps > 0
+            ? `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps${act.caloriesBurned > 0 ? ` · ${act.caloriesBurned} kcal` : ''}`
+            : `${formatDistanceKm(act.distanceMeters)} km · ${formatDurationClock(act.durationSec)}${act.paceSecPerKm > 0 ? ` · ${formatPace(act.paceSecPerKm)}/km` : ''}`,
         authorName: act.authorName,
         createdAtMs: act.createdAtMs,
         targetId: act.authorId,

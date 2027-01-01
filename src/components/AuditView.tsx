@@ -732,10 +732,15 @@ export const AuditView: React.FC<Props> = ({
                   <Moon className="h-4 w-4 text-emerald-accent" />
                   <h3 className="text-base font-semibold text-ink">Sleep architecture</h3>
                 </div>
-                <div className="flex items-baseline gap-2.5 tabular-nums">
+                <div className="flex flex-wrap items-baseline justify-end gap-x-2.5 gap-y-0.5 tabular-nums">
                   <span className="text-lg font-bold text-ink">
                     {formatSleepDuration(displaySleepMin)}
                   </span>
+                  {todayBio?.napMinutes && todayBio.napMinutes > 0 ? (
+                    <span className="text-[11px] font-medium text-ink-muted">
+                      + {formatSleepDuration(todayBio.napMinutes)} nap
+                    </span>
+                  ) : null}
                   {displaySleepQuality !== null && (
                     <span className="text-xs font-semibold text-emerald-accent">
                       {displaySleepQuality}% quality
