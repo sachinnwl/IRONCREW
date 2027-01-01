@@ -18,8 +18,9 @@ import {
   createUserBlueDotIcon,
   isDocumentDark,
 } from '../lib/freeMapTiles';
+import { checkLocationPermission, getCurrentCoords } from '../lib/locationBridge';
 
-const DEFAULT_CENTER = { lat: 19.076, lng: 72.8777 }; // Mumbai fallback before GPS lock
+const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 }; // India overview before GPS lock
 
 interface GymLocationModalProps {
   open: boolean;
@@ -85,7 +86,7 @@ export function GymLocationModal({
 
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
-      zoom: currentGym ? 16 : 13,
+      zoom: currentGym ? 16 : 5,
       zoomControl: true,
       attributionControl: true,
     });
@@ -142,6 +143,23 @@ export function GymLocationModal({
       attributeFilter: ['class'],
     });
 
+    // Silently snap to user location when no gym is pinned yet and permission is already granted
+    if (!currentGym) {
+      checkLocationPermission().then((perm) => {
+        if (perm !== 'granted') return;
+        getCurrentCoords({ highAccuracy: true, timeoutMs: 10_000, requestIfNeeded: false }).then((res) => {
+          if (!res.ok || !mapRef.current) return;
+          const coords = {
+            lat: Number(res.coords.lat.toFixed(6)),
+            lng: Number(res.coords.lng.toFixed(6)),
+          };
+          setUserPos(coords);
+          setPin(coords);
+          mapRef.current.flyTo([coords.lat, coords.lng], 16, { duration: 0.6 });
+        });
+      });
+    }
+
     return () => {
       window.clearTimeout(resizeTimer);
       observer.disconnect();
@@ -189,36 +207,28 @@ export function GymLocationModal({
 
   if (!open) return null;
 
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setErrorMsg('Location is not supported on this device.');
-      return;
-    }
+  const handleUseCurrentLocation = async () => {
     setLocLoading(true);
     setErrorMsg(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        };
-        setUserPos(coords);
-        setPin(coords);
-        if (mapRef.current) {
-          mapRef.current.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
-        }
-        setLocLoading(false);
-      },
-      (err) => {
-        setLocLoading(false);
-        setErrorMsg(
-          err.code === 1
-            ? 'Location permission denied. Allow location access in device settings to drop a pin here.'
-            : 'Could not lock onto GPS right now. Try moving outdoors or tap the map directly.',
-        );
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 },
-    );
+    const res = await getCurrentCoords({
+      highAccuracy: true,
+      timeoutMs: 12_000,
+      requestIfNeeded: true,
+    });
+    setLocLoading(false);
+    if (res.ok) {
+      const coords = {
+        lat: Number(res.coords.lat.toFixed(6)),
+        lng: Number(res.coords.lng.toFixed(6)),
+      };
+      setUserPos(coords);
+      setPin(coords);
+      if (mapRef.current) {
+        mapRef.current.flyTo([coords.lat, coords.lng], 16, { duration: 0.7 });
+      }
+    } else {
+      setErrorMsg(res.message);
+    }
   };
 
   const handleSave = async () => {

@@ -137,6 +137,7 @@ import { InviteJoinModal } from './components/InviteJoinModal';
 import { NutritionSheet, type NutritionSheetTab } from './components/NutritionSheet';
 import { OnboardingExperience } from './components/OnboardingExperience';
 import { RunTrackerModal } from './components/RunTrackerModal';
+import { getCurrentCoords } from './lib/locationBridge';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PosterPreviewModal } from './components/PosterPreviewModal';
 import { ProgressView } from './components/ProgressView';
@@ -992,29 +993,27 @@ export default function App() {
   // Foreground opt-in Gym Geofence check (never runs without explicit consent toggle)
   useEffect(() => {
     if (!fbUser || !crew || !crew.gym || !settings.gymRadarEnabled) return;
-    if (!navigator.geolocation) return;
     const gym = crew.gym;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const dist = haversineMeters(
-          { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          { lat: gym.lat, lng: gym.lng },
-        );
-        const inside = dist <= gym.radiusM;
-        const me = crewMembers.find((m) => m.uid === fbUser.uid);
-        const currentlyAtGym = me ? isMemberAtGymNow(me) : false;
-        if (inside && !currentlyAtGym) {
-          const cleanName = settings.displayName || fbUser.displayName || 'Member';
-          const initial = (settings.avatarInitial || cleanName[0] || 'M').toUpperCase();
-          updateGymPresenceInCloud(crew.id, fbUser.uid, cleanName, initial, true).catch(() => {});
-          notify(`Checked in at ${gym.name}`, 'success');
-        }
-      },
-      () => {
-        // Silent no-op if GPS unavailable or denied
-      },
-      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 8000 },
-    );
+    let cancelled = false;
+    getCurrentCoords({ highAccuracy: false, timeoutMs: 8000, requestIfNeeded: false }).then((res) => {
+      if (cancelled || !res.ok) return;
+      const dist = haversineMeters(
+        { lat: res.coords.lat, lng: res.coords.lng },
+        { lat: gym.lat, lng: gym.lng },
+      );
+      const inside = dist <= gym.radiusM;
+      const me = crewMembers.find((m) => m.uid === fbUser.uid);
+      const currentlyAtGym = me ? isMemberAtGymNow(me) : false;
+      if (inside && !currentlyAtGym) {
+        const cleanName = settings.displayName || fbUser.displayName || 'Member';
+        const initial = (settings.avatarInitial || cleanName[0] || 'M').toUpperCase();
+        updateGymPresenceInCloud(crew.id, fbUser.uid, cleanName, initial, true).catch(() => {});
+        notify(`Checked in at ${gym.name}`, 'success');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fbUser, crew?.id, crew?.gym?.lat, crew?.gym?.lng, settings.gymRadarEnabled, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Session stopwatch ticker (local state only)

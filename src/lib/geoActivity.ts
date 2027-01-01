@@ -242,6 +242,10 @@ export function computeSessionRewardXp(
   hitDailyStepTargetNow: boolean,
   alreadyClaimedTargetBonusToday: boolean,
 ): { totalXp: number; baseXp: number; distanceXp: number; targetBonusXp: number } {
+  const hasRealEffort = session.distanceMeters >= 30 || session.durationSec >= 60;
+  if (!hasRealEffort) {
+    return { totalXp: 0, baseXp: 0, distanceXp: 0, targetBonusXp: 0 };
+  }
   const meaningful = session.distanceMeters >= 300 || session.durationSec >= 300;
   const baseXp = meaningful ? 35 : 10;
   const distanceXp = Math.round((Math.max(0, session.distanceMeters) / 1000) * 15);
@@ -265,6 +269,8 @@ export function computeTotalCardioXp(
   const byDay = new Map<string, number>();
 
   for (const s of sessions) {
+    const hasRealEffort = s.distanceMeters >= 30 || s.durationSec >= 60;
+    if (!hasRealEffort) continue;
     const meaningful = s.distanceMeters >= 300 || s.durationSec >= 300;
     xp += meaningful ? 35 : 10;
     xp += Math.round((Math.max(0, s.distanceMeters) / 1000) * 15);

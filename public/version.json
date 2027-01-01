@@ -1,11 +1,12 @@
 {
-  "version": "1.4.6",
-  "versionCode": 10406,
+  "version": "1.4.7",
+  "versionCode": 10407,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Fixed maps returning 'API key required' by removing CARTO completely (now direct OpenStreetMap + Esri ArcGIS + OSM HOT fallback with dark/light styling), plus upgraded goal-aware BMI calculator with Lean & Muscular target range, South Asian range context, calibrated TDEE, and fixed clipped pills.",
+  "notes": "Native Android GPS permissions & real-time location sync, always-visible My Location button, accidental Finish confirmation with Discard/Restart, zero fake XP on empty walks, and cleaner minimalist light/dark map styling.",
   "highlights": [
-    "Maps fixed (zero API keys, zero watermarks): removed CARTO basemaps and switched to direct OpenStreetMap tiles with dark/light CSS styling plus automatic Esri ArcGIS World Street Map and OSM HOT fallbacks",
-    "Smarter BMI & macro calculator: choose Standard healthy vs Lean & muscular build (e.g. 64–70 kg at 5'6\" instead of underweight assumptions), shows global & South Asian healthy ranges, calibrated desk-job lifter TDEE, and higher muscle-sparing protein on cuts",
-    "Fixed clipped 'Light desk' button inside Training frequency in the BMI calculator and polished mobile layout"
+    "Native Android GPS sync via Capacitor Geolocation: properly prompts for Android Location permission, auto-centers on your real spot, and uses Fused Location Provider instead of flaky WebView GPS",
+    "Always-visible My Location / Re-center button and live GPS accuracy indicator chip directly on the Walk/Run map",
+    "Accidental Finish safety guard: tap Finish to confirm Save, Keep Going, or Discard & Reset; empty 0.00 km taps no longer award fake +10 XP or lock you out — plus Start New right on the summary screen",
+    "Cleaner, calmer map styling: muted light/dark OpenStreetMap colors so your glowing emerald route stands out cleanly without visual clutter or clipped attribution"
   ]
 }

@@ -1,17 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   Activity,
   Award,
+  Crosshair,
   Flame,
   Footprints,
   LocateFixed,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   Share2,
   ShieldCheck,
   Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import type {
@@ -39,13 +42,22 @@ import {
   attachFreeTileLayer,
   createRunnerPulseIcon,
   createStartPinIcon,
+  createUserBlueDotIcon,
   isDocumentDark,
 } from '../lib/freeMapTiles';
+import {
+  checkLocationPermission,
+  ensureLocationPermission,
+  getCurrentCoords,
+  startLocationWatch,
+  type ResolvedCoords,
+} from '../lib/locationBridge';
 import { isNativeAndroid } from '../lib/nativeBridge';
 
-const DEFAULT_CENTER: [number, number] = [19.076, 72.8777];
+const DEFAULT_FALLBACK_CENTER: [number, number] = [20.5937, 78.9629]; // India overview until GPS locks
 
 type TrackerPhase = 'ready' | 'tracking' | 'paused' | 'summary';
+type GpsState = 'idle' | 'locating' | 'locked' | 'denied' | 'error';
 
 interface RunTrackerModalProps {
   open: boolean;
@@ -90,10 +102,13 @@ export function RunTrackerModal({
     }
   });
   const [points, setPoints] = useState<GeoPoint[]>([]);
+  const [currentLoc, setCurrentLoc] = useState<ResolvedCoords | null>(null);
+  const [gpsState, setGpsState] = useState<GpsState>('idle');
   const [distanceMeters, setDistanceMeters] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const [followUser, setFollowUser] = useState(true);
+  const [confirmFinish, setConfirmFinish] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hcAvailable, setHcAvailable] = useState<boolean | null>(null);
   const [hcSyncing, setHcSyncing] = useState(false);
@@ -103,7 +118,7 @@ export function RunTrackerModal({
   const [sharing, setSharing] = useState(false);
   const [sharedDone, setSharedDone] = useState(false);
 
-  const watchIdRef = useRef<number | null>(null);
+  const watchCleanupRef = useRef<(() => void) | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const lastAcceptedRef = useRef<GeoPoint | null>(null);
   const tickRef = useRef<number | null>(null);
@@ -116,8 +131,60 @@ export function RunTrackerModal({
   const corePolyRef = useRef<L.Polyline | null>(null);
   const startMarkerRef = useRef<L.Marker | null>(null);
   const runnerMarkerRef = useRef<L.Marker | null>(null);
+  const previewDotRef = useRef<L.Marker | null>(null);
   const gymCircleRef = useRef<L.Circle | null>(null);
   const tileCleanupRef = useRef<(() => void) | null>(null);
+
+  const stopSensors = useCallback(() => {
+    if (watchCleanupRef.current) {
+      watchCleanupRef.current();
+      watchCleanupRef.current = null;
+    }
+    if (tickRef.current !== null) {
+      window.clearInterval(tickRef.current);
+      tickRef.current = null;
+    }
+    if (wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+  }, []);
+
+  const syncMyLocation = useCallback(async (requestPermission: boolean) => {
+    setGpsState('locating');
+    if (requestPermission) {
+      setErrorMsg(null);
+    }
+    const res = await getCurrentCoords({
+      highAccuracy: true,
+      timeoutMs: 12_000,
+      requestIfNeeded: requestPermission,
+    });
+    if (res.ok) {
+      setCurrentLoc(res.coords);
+      setAccuracyM(res.coords.accuracy);
+      setGpsState('locked');
+      setErrorMsg(null);
+      setFollowUser(true);
+      try {
+        localStorage.setItem('ironcrew:lastCoords', JSON.stringify({ lat: res.coords.lat, lng: res.coords.lng }));
+      } catch {
+        // ignore storage quota
+      }
+      if (mapRef.current) {
+        mapRef.current.flyTo([res.coords.lat, res.coords.lng], 16, { duration: 0.65 });
+      }
+    } else {
+      if (res.kind === 'denied') {
+        setGpsState('denied');
+      } else {
+        setGpsState('error');
+      }
+      if (requestPermission) {
+        setErrorMsg(res.message);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -126,17 +193,33 @@ export function RunTrackerModal({
       .catch(() => setHcAvailable(false));
   }, [open]);
 
-  // Mount free Leaflet map
+  // Mount free Leaflet map with clean muted light/dark styling
   useEffect(() => {
     if (!open || !mapContainerRef.current) return;
 
-    const initialCenter: [number, number] = crewGym
-      ? [crewGym.lat, crewGym.lng]
-      : DEFAULT_CENTER;
+    let savedCoords: { lat: number; lng: number } | null = null;
+    try {
+      const raw = localStorage.getItem('ironcrew:lastCoords');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Number.isFinite(parsed?.lat) && Number.isFinite(parsed?.lng)) {
+          savedCoords = { lat: parsed.lat, lng: parsed.lng };
+        }
+      }
+    } catch {
+      savedCoords = null;
+    }
+
+    const initialCenter: [number, number] = savedCoords
+      ? [savedCoords.lat, savedCoords.lng]
+      : crewGym
+        ? [crewGym.lat, crewGym.lng]
+        : DEFAULT_FALLBACK_CENTER;
+    const initialZoom = savedCoords || crewGym ? 15 : 5;
 
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
-      zoom: 15,
+      zoom: initialZoom,
       zoomControl: true,
       attributionControl: true,
     });
@@ -147,15 +230,15 @@ export function RunTrackerModal({
     glowPolyRef.current = L.polyline([], {
       color: '#00E5A0',
       weight: 10,
-      opacity: 0.25,
+      opacity: 0.28,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map);
 
     corePolyRef.current = L.polyline([], {
-      color: '#00E5A0',
+      color: '#00CC8E',
       weight: 4.5,
-      opacity: 0.96,
+      opacity: 0.98,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map);
@@ -179,6 +262,15 @@ export function RunTrackerModal({
       attributeFilter: ['class'],
     });
 
+    // Silently auto-sync location if permission is already granted
+    checkLocationPermission().then((perm) => {
+      if (perm === 'granted') {
+        void syncMyLocation(false);
+      } else if (perm === 'denied') {
+        setGpsState('denied');
+      }
+    });
+
     return () => {
       window.clearTimeout(resizeTimer);
       observer.disconnect();
@@ -190,6 +282,7 @@ export function RunTrackerModal({
       corePolyRef.current = null;
       startMarkerRef.current = null;
       runnerMarkerRef.current = null;
+      previewDotRef.current = null;
       gymCircleRef.current = null;
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -220,6 +313,25 @@ export function RunTrackerModal({
       gymCircleRef.current.setRadius(crewGym.radiusM);
     }
   }, [crewGym, open]);
+
+  // Sync blue dot preview before a route starts
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (points.length === 0 && currentLoc) {
+      if (!previewDotRef.current) {
+        previewDotRef.current = L.marker([currentLoc.lat, currentLoc.lng], {
+          icon: createUserBlueDotIcon(),
+          interactive: false,
+        }).addTo(map);
+      } else {
+        previewDotRef.current.setLatLng([currentLoc.lat, currentLoc.lng]);
+      }
+    } else if (previewDotRef.current) {
+      map.removeLayer(previewDotRef.current);
+      previewDotRef.current = null;
+    }
+  }, [currentLoc, points.length]);
 
   // Sync live route polyline, start pin, and pulsing runner marker
   useEffect(() => {
@@ -272,27 +384,13 @@ export function RunTrackerModal({
     }
   }, [points, followUser, phase]);
 
-  const stopSensors = () => {
-    if (watchIdRef.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-    if (tickRef.current !== null) {
-      window.clearInterval(tickRef.current);
-      tickRef.current = null;
-    }
-    if (wakeLockRef.current) {
-      wakeLockRef.current.release().catch(() => {});
-      wakeLockRef.current = null;
-    }
-  };
-
   useEffect(() => {
     if (!open) {
       stopSensors();
+      setConfirmFinish(false);
     }
     return () => stopSensors();
-  }, [open]);
+  }, [open, stopSensors]);
 
   const requestWakeLock = async () => {
     try {
@@ -307,27 +405,29 @@ export function RunTrackerModal({
     }
   };
 
-  const beginWatching = () => {
-    if (!navigator.geolocation) {
-      setErrorMsg('GPS location is unavailable on this browser or device.');
-      return;
-    }
+  const beginWatching = async () => {
+    stopSensors();
     setErrorMsg(null);
+    setGpsState('locating');
     void requestWakeLock();
     if (tickRef.current === null) {
       tickRef.current = window.setInterval(() => {
         setElapsedSec((prev) => prev + 1);
       }, 1000);
     }
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
+
+    const cleanup = await startLocationWatch(
+      (coords) => {
+        setCurrentLoc(coords);
+        setAccuracyM(coords.accuracy);
+        setGpsState('locked');
+        setErrorMsg(null);
         const next: GeoPoint = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          timestamp: pos.timestamp || Date.now(),
-          accuracy: pos.coords.accuracy,
+          lat: coords.lat,
+          lng: coords.lng,
+          timestamp: coords.timestamp,
+          accuracy: coords.accuracy,
         };
-        setAccuracyM(Math.round(pos.coords.accuracy));
         const verdict = filterGpsPoint(lastAcceptedRef.current, next, modeRef.current);
         if (verdict.accepted) {
           lastAcceptedRef.current = next;
@@ -337,22 +437,44 @@ export function RunTrackerModal({
           }
         }
       },
-      (err) => {
-        setErrorMsg(
-          err.code === 1
-            ? 'Location permission denied. Enable location access to track distance and pace.'
-            : 'Searching for GPS signal — step outside for best accuracy.',
-        );
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 1000,
+      (failure) => {
+        setGpsState(failure.kind === 'denied' ? 'denied' : 'error');
+        setErrorMsg(failure.message);
       },
     );
+    watchCleanupRef.current = cleanup;
   };
 
-  const handleStart = () => {
+  const resetToReady = () => {
+    stopSensors();
+    setPoints([]);
+    setDistanceMeters(0);
+    setElapsedSec(0);
+    setCompletedSession(null);
+    setConfirmFinish(false);
+    setSharedDone(false);
+    setNote('');
+    setErrorMsg(null);
+    setFollowUser(true);
+    lastAcceptedRef.current = null;
+    setPhase('ready');
+    if (currentLoc && mapRef.current) {
+      mapRef.current.flyTo([currentLoc.lat, currentLoc.lng], 16, { duration: 0.5 });
+    }
+  };
+
+  const handleStart = async () => {
+    setErrorMsg(null);
+    const perm = await ensureLocationPermission();
+    if (!perm.granted) {
+      setGpsState('denied');
+      setErrorMsg(
+        perm.failure?.message ??
+          'Location access is required to track your walk or run. Allow permission and try again.',
+      );
+      return;
+    }
+
     if (!consentGiven) {
       try {
         localStorage.setItem('ironcrew:gpsConsent', '1');
@@ -361,35 +483,44 @@ export function RunTrackerModal({
       }
       setConsentGiven(true);
     }
+
     setPoints([]);
     setDistanceMeters(0);
     setElapsedSec(0);
     setCompletedSession(null);
+    setConfirmFinish(false);
     setSharedDone(false);
     setNote('');
     setFollowUser(true);
     setStartMs(Date.now());
     lastAcceptedRef.current = null;
     setPhase('tracking');
-    beginWatching();
+
+    // Immediately grab a quick initial position so the map centers on the user right away
+    void syncMyLocation(true);
+    void beginWatching();
   };
 
   const handlePause = () => {
     stopSensors();
+    setConfirmFinish(false);
     setPhase('paused');
   };
 
   const handleResume = () => {
+    setConfirmFinish(false);
     setPhase('tracking');
-    beginWatching();
+    void beginWatching();
   };
 
-  const handleFinish = () => {
+  const handleConfirmFinish = () => {
     stopSensors();
+    setConfirmFinish(false);
     const endMs = Date.now();
     const safeStart = startMs || endMs - elapsedSec * 1000;
     const dateKey = formatDateKey(new Date(endMs));
     const metrics = estimateCardioMetrics(distanceMeters, elapsedSec, mode, weightKg, heightCm);
+    const hasRealEffort = distanceMeters >= 30 || elapsedSec >= 60;
 
     const prevTotals = computeDeduplicatedDailyTotals(dateKey, todayBio, localSessions);
     const alreadyHitBefore = prevTotals.steps >= stepTarget;
@@ -412,12 +543,16 @@ export function RunTrackerModal({
       sharedToCrew: false,
     };
 
-    const nextTotals = computeDeduplicatedDailyTotals(dateKey, todayBio, [...localSessions, draft]);
-    const hitNow = nextTotals.steps >= stepTarget;
-    const xp = computeSessionRewardXp(draft, hitNow, alreadyHitBefore);
-    draft.xpAwarded = xp.totalXp;
+    if (hasRealEffort) {
+      const nextTotals = computeDeduplicatedDailyTotals(dateKey, todayBio, [...localSessions, draft]);
+      const hitNow = nextTotals.steps >= stepTarget;
+      const xp = computeSessionRewardXp(draft, hitNow, alreadyHitBefore);
+      draft.xpAwarded = xp.totalXp;
+      onSaveSession(draft);
+    } else {
+      draft.xpAwarded = 0;
+    }
 
-    onSaveSession(draft);
     setCompletedSession(draft);
     setPhase('summary');
   };
@@ -460,6 +595,7 @@ export function RunTrackerModal({
 
   const rewardBreakdown = useMemo(() => {
     if (!completedSession) return null;
+    const hasRealEffort = completedSession.distanceMeters >= 30 || completedSession.durationSec >= 60;
     const prevTotals = computeDeduplicatedDailyTotals(
       completedSession.dateKey,
       todayBio,
@@ -471,6 +607,7 @@ export function RunTrackerModal({
       localSessions,
     );
     return {
+      hasRealEffort,
       xp: computeSessionRewardXp(
         completedSession,
         nextTotals.steps >= stepTarget,
@@ -485,30 +622,39 @@ export function RunTrackerModal({
 
   const isRunning = phase === 'tracking' || phase === 'paused';
 
+  const statusText =
+    gpsState === 'locating'
+      ? 'Syncing GPS…'
+      : gpsState === 'locked' && accuracyM !== null
+        ? `GPS Locked · ±${accuracyM} m`
+        : gpsState === 'denied'
+          ? 'Location permission needed'
+          : gpsState === 'error'
+            ? 'Tap Locate to retry GPS'
+            : phase === 'paused'
+              ? 'Paused'
+              : 'Ready to sync GPS';
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-canvas pt-safe pb-safe">
       {/* Top Bar */}
       <div className="flex items-center justify-between border-b border-hairline bg-surface/90 px-4 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-accent/12 text-emerald-accent">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-accent/12 text-emerald-accent">
             <Footprints className="h-4.5 w-4.5" />
           </div>
-          <div>
-            <h2 className="text-sm font-bold tracking-tight text-ink">
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-bold tracking-tight text-ink">
               {phase === 'summary'
-                ? `${mode === 'run' ? 'Run' : 'Walk'} Complete`
+                ? rewardBreakdown?.hasRealEffort
+                  ? `${mode === 'run' ? 'Run' : 'Walk'} Complete`
+                  : `No Movement Recorded`
                 : mode === 'run'
                   ? 'Outdoor Run'
                   : 'Outdoor Walk'}
             </h2>
-            <p className="text-[11px] font-medium text-ink-muted">
-              {phase === 'tracking'
-                ? accuracyM !== null
-                  ? `GPS Locked · ±${accuracyM} m`
-                  : 'Locking GPS…'
-                : phase === 'paused'
-                  ? 'Paused'
-                  : 'Live GPS Route & Step Sync'}
+            <p className="truncate text-[11px] font-medium text-ink-muted">
+              {phase === 'summary' ? 'Live GPS Route & Step Sync' : statusText}
             </p>
           </div>
         </div>
@@ -519,7 +665,7 @@ export function RunTrackerModal({
             onClose();
           }}
           aria-label="Close run tracker"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-canvas text-ink-muted transition hover:text-ink cursor-pointer"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-canvas text-ink-muted transition hover:text-ink cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -531,21 +677,19 @@ export function RunTrackerModal({
           {/* Health Connect / Google Fit Guidance Banner (ready phase) */}
           {phase === 'ready' && (
             <div className="rounded-2xl border border-hairline bg-surface p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <Activity className="mt-0.5 h-4 w-4 shrink-0 text-emerald-accent" />
-                  <div>
-                    <p className="text-xs font-semibold text-ink">
-                      Sync Google Fit / Health Connect
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
-                      {isNativeAndroid()
-                        ? hcAvailable
-                          ? 'For all-day step accuracy, keep Google Fit linked to Health Connect. Manual GPS walks never double-count.'
-                          : 'Install or enable Health Connect to pull Google Fit steps automatically alongside GPS tracks.'
-                        : 'On Android APK, connect Google Fit via Health Connect for all-day step sync. Here you can track live walks & runs with GPS.'}
-                    </p>
-                  </div>
+              <div className="flex items-start gap-2.5">
+                <Activity className="mt-0.5 h-4 w-4 shrink-0 text-emerald-accent" />
+                <div>
+                  <p className="text-xs font-semibold text-ink">
+                    Sync Google Fit / Health Connect
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                    {isNativeAndroid()
+                      ? hcAvailable
+                        ? 'Keep Google Fit linked to Health Connect for all-day step accuracy. Manual GPS walks never double-count.'
+                        : 'Install or enable Health Connect to pull Google Fit steps automatically alongside GPS tracks.'
+                      : 'On Android APK, connect Google Fit via Health Connect for all-day step sync. Here you can track live walks & runs with GPS.'}
+                  </p>
                 </div>
               </div>
               {isNativeAndroid() && (
@@ -571,23 +715,75 @@ export function RunTrackerModal({
             </div>
           )}
 
-          {/* Free OpenStreetMap / ArcGIS Live Route Viewport */}
+          {/* Clean Styled OpenStreetMap / ArcGIS Live Route Viewport */}
           <div className="relative h-[270px] w-full overflow-hidden rounded-3xl border border-hairline bg-surface shadow-inner sm:h-[310px]">
             <div ref={mapContainerRef} className="h-full w-full" />
 
-            {isRunning && !followUser && (
+            {/* Top-right compact GPS lock chip */}
+            {phase !== 'summary' && (
+              <div
+                className={`pointer-events-none absolute right-3 top-3 z-[400] flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold shadow-sm backdrop-blur-md ${
+                  gpsState === 'locked'
+                    ? 'border-emerald-accent/45 bg-surface/92 text-emerald-accent'
+                    : gpsState === 'denied' || gpsState === 'error'
+                      ? 'border-amber-accent/45 bg-surface/92 text-amber-accent'
+                      : 'border-hairline bg-surface/92 text-ink-muted'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    gpsState === 'locked'
+                      ? 'bg-emerald-cta'
+                      : gpsState === 'locating'
+                        ? 'animate-pulse bg-emerald-cta'
+                        : gpsState === 'denied' || gpsState === 'error'
+                          ? 'bg-amber-accent'
+                          : 'bg-ink-ghost'
+                  }`}
+                />
+                <span>
+                  {gpsState === 'locked'
+                    ? accuracyM !== null
+                      ? `±${accuracyM} m`
+                      : 'Locked'
+                    : gpsState === 'locating'
+                      ? 'Syncing…'
+                      : gpsState === 'denied'
+                        ? 'No GPS access'
+                        : 'GPS ready'}
+                </span>
+              </div>
+            )}
+
+            {/* Always-available My Location / Re-center button */}
+            {phase !== 'summary' && (
               <button
                 type="button"
-                onClick={() => setFollowUser(true)}
-                className="absolute bottom-8 right-3 z-[400] flex items-center gap-1.5 rounded-xl border border-hairline bg-surface/95 px-3 py-2 text-xs font-semibold text-ink shadow-lg backdrop-blur-md cursor-pointer"
+                onClick={() => void syncMyLocation(true)}
+                disabled={gpsState === 'locating'}
+                className="absolute bottom-8 right-3 z-[400] flex items-center gap-1.5 rounded-xl border border-hairline bg-surface/95 px-3 py-2 text-xs font-semibold text-ink shadow-lg backdrop-blur-md transition active:scale-95 disabled:opacity-70 cursor-pointer"
               >
-                <LocateFixed className="h-3.5 w-3.5 text-emerald-accent" />
-                Re-center
+                {isRunning && !followUser ? (
+                  <LocateFixed className="h-3.5 w-3.5 text-emerald-accent" />
+                ) : (
+                  <Crosshair
+                    className={`h-3.5 w-3.5 text-emerald-accent ${
+                      gpsState === 'locating' ? 'animate-spin' : ''
+                    }`}
+                  />
+                )}
+                <span>
+                  {gpsState === 'locating'
+                    ? 'Locating…'
+                    : isRunning && !followUser
+                      ? 'Re-center'
+                      : 'My location'}
+                </span>
               </button>
             )}
           </div>
 
-          {/* Ready State: Mode Switcher + Consent */}
+          {/* Ready State: Mode Switcher + Consent + Start */}
           {phase === 'ready' && (
             <>
               <div className="grid grid-cols-2 gap-2 rounded-2xl border border-hairline bg-surface p-1.5">
@@ -608,18 +804,36 @@ export function RunTrackerModal({
                 ))}
               </div>
 
-              {!consentGiven && (
+              {gpsState === 'denied' && (
+                <div className="flex flex-col gap-2 rounded-2xl border border-amber-accent/35 bg-amber-accent/10 px-3.5 py-3 text-xs text-ink">
+                  <p className="font-semibold text-amber-accent">Location permission required</p>
+                  <p className="text-[11px] leading-relaxed text-ink-muted">
+                    {isNativeAndroid()
+                      ? 'Grant Location access to IronCrew (or enable "While using the app" in Android Settings → Apps → IronCrew → Permissions) so your map syncs to your live spot.'
+                      : 'Allow location access in your browser prompt to sync the map to your live position.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void syncMyLocation(true)}
+                    className="self-start rounded-xl bg-emerald-cta px-3 py-1.5 text-[11px] font-bold text-on-accent cursor-pointer"
+                  >
+                    Enable Location
+                  </button>
+                </div>
+              )}
+
+              {!consentGiven && gpsState !== 'denied' && (
                 <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-accent/25 bg-emerald-accent/10 px-3.5 py-3 text-[11px] leading-relaxed text-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-accent" />
                   <span>
-                    Tapping Start asks for foreground GPS access solely to measure your distance, pace, steps, and route on-device. Raw GPS paths are never uploaded to the cloud.
+                    Tapping Start requests foreground GPS access solely to measure your distance, pace, steps, and route on-device. Raw GPS paths are never uploaded to the cloud.
                   </span>
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={handleStart}
+                onClick={() => void handleStart()}
                 className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-cta text-base font-extrabold tracking-tight text-on-accent shadow-lg transition active:scale-[0.98] cursor-pointer"
               >
                 <Play className="h-5 w-5 fill-current" />
@@ -680,131 +894,196 @@ export function RunTrackerModal({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {phase === 'tracking' ? (
+              {confirmFinish ? (
+                <div className="rounded-2xl border border-rose-accent/40 bg-surface p-4 space-y-3">
+                  <div className="text-center">
+                    <p className="text-sm font-bold text-ink">
+                      {distanceMeters >= 30 || elapsedSec >= 60
+                        ? `Finish this ${mode === 'run' ? 'run' : 'walk'}?`
+                        : `No movement recorded yet`}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      {distanceMeters >= 30 || elapsedSec >= 60
+                        ? 'Your distance, steps, and calories will be saved.'
+                        : 'Keep going to wait for GPS movement, or discard & restart cleanly.'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmFinish(false)}
+                      className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-hairline bg-canvas text-xs font-bold text-ink cursor-pointer"
+                    >
+                      Keep going
+                    </button>
+                    {distanceMeters >= 30 || elapsedSec >= 60 ? (
+                      <button
+                        type="button"
+                        onClick={handleConfirmFinish}
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-cta text-xs font-bold text-on-accent cursor-pointer"
+                      >
+                        Finish &amp; Save
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={resetToReady}
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-rose-accent text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Discard &amp; Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3">
+                  {phase === 'tracking' ? (
+                    <button
+                      type="button"
+                      onClick={handlePause}
+                      className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl border border-hairline bg-surface text-sm font-bold text-ink transition active:scale-[0.98] cursor-pointer"
+                    >
+                      <Pause className="h-5 w-5" />
+                      Pause
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleResume}
+                      className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-cta text-sm font-bold text-on-accent transition active:scale-[0.98] cursor-pointer"
+                    >
+                      <Play className="h-5 w-5 fill-current" />
+                      Resume
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={handlePause}
-                    className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl border border-hairline bg-surface text-sm font-bold text-ink transition active:scale-[0.98] cursor-pointer"
+                    onClick={() => setConfirmFinish(true)}
+                    className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-accent text-sm font-bold text-white transition active:scale-[0.98] cursor-pointer"
                   >
-                    <Pause className="h-5 w-5" />
-                    Pause
+                    <Square className="h-4 w-4 fill-current" />
+                    Finish
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleResume}
-                    className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-cta text-sm font-bold text-on-accent transition active:scale-[0.98] cursor-pointer"
-                  >
-                    <Play className="h-5 w-5 fill-current" />
-                    Resume
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleFinish}
-                  className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-500 text-sm font-bold text-white transition active:scale-[0.98] cursor-pointer"
-                >
-                  <Square className="h-4 w-4 fill-current" />
-                  Finish
-                </button>
-              </div>
+                </div>
+              )}
             </>
           )}
 
           {/* Completion Reward & Crew Flaunt */}
           {phase === 'summary' && completedSession && rewardBreakdown && (
             <div className="space-y-4">
-              <div className="rounded-3xl border border-emerald-accent/30 bg-surface p-5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Award className="h-5 w-5 text-emerald-accent" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-accent">
-                      Reward Unlocked
-                    </span>
-                  </div>
-                  <span className="rounded-lg bg-emerald-accent/12 px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-accent tabular-nums">
-                    +{rewardBreakdown.xp.totalXp} XP
-                  </span>
-                </div>
+              {rewardBreakdown.hasRealEffort ? (
+                <>
+                  <div className="rounded-3xl border border-emerald-accent/30 bg-surface p-5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Award className="h-5 w-5 text-emerald-accent" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-accent">
+                          Reward Unlocked
+                        </span>
+                      </div>
+                      <span className="rounded-lg bg-emerald-accent/12 px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-accent tabular-nums">
+                        +{rewardBreakdown.xp.totalXp} XP
+                      </span>
+                    </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-canvas py-2.5">
-                    <p className="font-mono text-lg font-black text-ink tabular-nums">
-                      {formatDistanceKm(completedSession.distanceMeters)}
-                    </p>
-                    <p className="text-[10px] font-semibold uppercase text-ink-muted">km</p>
-                  </div>
-                  <div className="rounded-xl bg-canvas py-2.5">
-                    <p className="font-mono text-lg font-black text-emerald-accent tabular-nums">
-                      {completedSession.approxSteps.toLocaleString()}
-                    </p>
-                    <p className="text-[10px] font-semibold uppercase text-ink-muted">steps</p>
-                  </div>
-                  <div className="rounded-xl bg-canvas py-2.5">
-                    <p className="font-mono text-lg font-black text-amber-accent tabular-nums">
-                      {completedSession.caloriesBurned}
-                    </p>
-                    <p className="text-[10px] font-semibold uppercase text-ink-muted">kcal</p>
-                  </div>
-                </div>
+                    <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-xl bg-canvas py-2.5">
+                        <p className="font-mono text-lg font-black text-ink tabular-nums">
+                          {formatDistanceKm(completedSession.distanceMeters)}
+                        </p>
+                        <p className="text-[10px] font-semibold uppercase text-ink-muted">km</p>
+                      </div>
+                      <div className="rounded-xl bg-canvas py-2.5">
+                        <p className="font-mono text-lg font-black text-emerald-accent tabular-nums">
+                          {completedSession.approxSteps.toLocaleString()}
+                        </p>
+                        <p className="text-[10px] font-semibold uppercase text-ink-muted">steps</p>
+                      </div>
+                      <div className="rounded-xl bg-canvas py-2.5">
+                        <p className="font-mono text-lg font-black text-amber-accent tabular-nums">
+                          {completedSession.caloriesBurned}
+                        </p>
+                        <p className="text-[10px] font-semibold uppercase text-ink-muted">kcal</p>
+                      </div>
+                    </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
-                  <span>Base +{rewardBreakdown.xp.baseXp} XP</span>
-                  <span>Distance +{rewardBreakdown.xp.distanceXp} XP</span>
-                  {rewardBreakdown.xp.targetBonusXp > 0 && (
-                    <span className="flex items-center gap-1 font-semibold text-emerald-accent">
-                      <Flame className="h-3 w-3" />
-                      Daily Goal +{rewardBreakdown.xp.targetBonusXp} XP
-                    </span>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+                      <span>Base +{rewardBreakdown.xp.baseXp} XP</span>
+                      <span>Distance +{rewardBreakdown.xp.distanceXp} XP</span>
+                      {rewardBreakdown.xp.targetBonusXp > 0 && (
+                        <span className="flex items-center gap-1 font-semibold text-emerald-accent">
+                          <Flame className="h-3 w-3" />
+                          Daily Goal +{rewardBreakdown.xp.targetBonusXp} XP
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-2 text-[11px] text-ink-muted">
+                      Today&apos;s synced total:{' '}
+                      <strong className="font-semibold text-ink tabular-nums">
+                        {rewardBreakdown.daySteps.toLocaleString()} / {stepTarget.toLocaleString()} steps
+                      </strong>{' '}
+                      {rewardBreakdown.hitTarget ? '— Daily Stride complete!' : ''}
+                    </p>
+                  </div>
+
+                  {hasCrew && (
+                    <div className="space-y-2.5 rounded-2xl border border-hairline bg-surface p-4">
+                      <input
+                        type="text"
+                        maxLength={140}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Add a caption (e.g. Evening loop — beat yesterday's pace)"
+                        className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-xs font-medium text-ink placeholder:text-ink-muted/60 focus:border-emerald-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={sharing || sharedDone}
+                        onClick={handleShare}
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-cta text-sm font-bold text-on-accent transition active:scale-[0.98] disabled:opacity-70 cursor-pointer"
+                      >
+                        <Share2 className="h-4 w-4" />
+                        {sharedDone
+                          ? 'Posted to Crew Hub!'
+                          : sharing
+                            ? 'Posting…'
+                            : 'Flaunt to Crew Hub'}
+                      </button>
+                      <p className="text-center text-[10px] text-ink-muted">
+                        Shares summary stats only — your route map stays private on-device.
+                      </p>
+                    </div>
                   )}
-                </div>
-
-                <p className="mt-2 text-[11px] text-ink-muted">
-                  Today&apos;s synced total:{' '}
-                  <strong className="font-semibold text-ink tabular-nums">
-                    {rewardBreakdown.daySteps.toLocaleString()} / {stepTarget.toLocaleString()} steps
-                  </strong>{' '}
-                  {rewardBreakdown.hitTarget ? '— Daily Stride complete!' : ''}
-                </p>
-              </div>
-
-              {hasCrew && (
-                <div className="space-y-2.5 rounded-2xl border border-hairline bg-surface p-4">
-                  <input
-                    type="text"
-                    maxLength={140}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Add a caption (e.g. Evening loop — beat yesterday's pace)"
-                    className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-xs font-medium text-ink placeholder:text-ink-muted/60 focus:border-emerald-accent focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={sharing || sharedDone}
-                    onClick={handleShare}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-cta text-sm font-bold text-on-accent transition active:scale-[0.98] disabled:opacity-70 cursor-pointer"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    {sharedDone
-                      ? 'Posted to Crew Hub!'
-                      : sharing
-                        ? 'Posting…'
-                        : 'Flaunt to Crew Hub'}
-                  </button>
-                  <p className="text-center text-[10px] text-ink-muted">
-                    Shares summary stats only — your route map stays private on-device.
+                </>
+              ) : (
+                <div className="rounded-3xl border border-hairline bg-surface p-5 text-center space-y-2">
+                  <p className="text-sm font-bold text-ink">No GPS movement was saved</p>
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    Sessions under 30 m and 1 min aren&apos;t logged or awarded XP. Check that Location is enabled, step outdoors, and start again.
                   </p>
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex h-11 w-full items-center justify-center rounded-xl border border-hairline bg-surface text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
-              >
-                Done
-              </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={resetToReady}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-accent/40 bg-emerald-accent/12 text-xs font-bold text-emerald-accent transition hover:bg-emerald-accent/20 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Start New
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex h-11 items-center justify-center rounded-xl border border-hairline bg-surface text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           )}
 

@@ -345,27 +345,28 @@
 }
 
 .ic-osm-dark-tiles {
-  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(65%);
+  filter: invert(100%) hue-rotate(180deg) saturate(20%) brightness(85%) contrast(96%);
 }
 
 .ic-osm-light-tiles {
-  filter: saturate(85%) brightness(102%) contrast(97%);
+  filter: saturate(24%) brightness(104%) contrast(92%);
 }
 
 .leaflet-control-zoom {
   border: 1px solid var(--ic-border) !important;
   border-radius: 12px !important;
   overflow: hidden;
-  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.35) !important;
 }
 
 .leaflet-control-zoom a {
-  background: var(--ic-surface) !important;
+  background: color-mix(in srgb, var(--ic-surface) 92%, transparent) !important;
   color: var(--ic-ink) !important;
   border-bottom: 1px solid var(--ic-border) !important;
-  width: 32px !important;
-  height: 32px !important;
-  line-height: 32px !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  backdrop-filter: blur(8px);
 }
 
 .leaflet-control-zoom a:last-child {
@@ -378,12 +379,18 @@
 }
 
 .leaflet-control-attribution {
-  background: color-mix(in srgb, var(--ic-surface) 82%, transparent) !important;
+  background: color-mix(in srgb, var(--ic-surface) 88%, transparent) !important;
   color: var(--ic-ink-muted) !important;
   font-size: 9px !important;
-  padding: 1px 6px !important;
-  border-top-left-radius: 8px;
+  line-height: 1.25 !important;
+  padding: 2px 10px 3px 8px !important;
+  margin: 0 !important;
+  border-top-left-radius: 10px;
   backdrop-filter: blur(6px);
+  max-width: 75%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .leaflet-control-attribution a {

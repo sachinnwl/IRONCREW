@@ -27,13 +27,13 @@ const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
 const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
 
-export const APP_VERSION = '1.4.6';
-export const APP_VERSION_CODE = 10406;
+export const APP_VERSION = '1.4.7';
+export const APP_VERSION_CODE = 10407;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Maps fixed (zero API keys, zero watermarks): switched from CARTO to direct OpenStreetMap tiles with dark/light styling plus automatic Esri ArcGIS & OSM HOT fallbacks',
-  'Smarter BMI & macro calculator: choose Standard healthy vs Lean & muscular build, view global & South Asian healthy ranges, calibrated TDEE, and higher muscle-sparing protein on cuts',
-  'Rest / Sick Day toggle on the Train screen keeps your streak protected with zero fake volume while tracking water & meals',
-  'Fixed clipped Training frequency buttons in the BMI calculator and mobile spacing polish',
+  'Native Android GPS sync: added Capacitor Geolocation so IronCrew properly requests Android location permission, locks onto your real position automatically, and stops defaulting to Mumbai',
+  'Always-visible My Location / Re-center button plus live GPS accuracy badge right on the Walk/Run map',
+  'Accidental Finish guard & Restart: Finish now asks to confirm (or Discard & Reset if no movement), no fake XP for 0.00 km walks, and a Start New button on summary',
+  'Cleaner minimalist map styling: muted light/dark OpenStreetMap colors so your glowing emerald route stands out cleanly with crisp attribution spacing',
 ];
 
 export function isNativeAndroid(): boolean {
