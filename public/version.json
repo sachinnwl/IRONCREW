@@ -1,12 +1,13 @@
 {
-  "version": "1.4.4",
-  "versionCode": 10404,
+  "version": "1.4.5",
+  "versionCode": 10405,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "Smarter typo-tolerant food search with synonyms, 66+ Indian biscuits, cookies, rusks & khari, smart Quick-Log (favorites & recent), inline portion adjuster with exact g/ml & pack presets, 4s Undo toast, and Repeat Yesterday meal shortcut.",
+  "notes": "Free OpenStreetMap Walk/Run tracker & Crew Gym Geolocation (zero API keys or billing), Rest / Sick Day streak protection, zero-duplicate step aggregation, and smart missed-meal reminders.",
   "highlights": [
-    "720+ offline foods with 66 new Indian biscuits, cookies, crackers, rusks & khari across Packaged and Desserts (Oreo, Bourbon, Dark Fantasy, Jim Jam, Monaco, Krackjack, 50-50, NutriChoice, McVitie's, Unibic, Karachi Bakery, Milk Bikis, Tiger, Patanjali, Sugar-Free & Protein cookies)",
-    "Smart typo-tolerant ranked food search with Hinglish/regional synonyms, macro sort pills (Best, High Protein, Low Cal), recent search chips, fuzzy match hint, and 1-tap custom food shortcut",
-    "Inline Portion Adjuster with 0.5×–3× multipliers, grammar-aware pack & piece presets, and exact gram/ml input with live kcal/P/C/F math",
-    "Smart Quick-Log strip for Favorites & Recents, time-aware default meal slot (including Snacks 4–7 PM), sticky remaining kcal/protein budget strip, 4s Undo toast on meal delete, and quiet Repeat Yesterday button inside empty meal cards"
+    "Rest / Sick Day toggle on the Train screen: auto-completes your workout with zero fake volume so you can keep logging water and food and protect your streak when recovering",
+    "Crew Gym Geolocation: pin your shared gym on free OpenStreetMap maps (zero API keys or billing) with customizable radius, opt-in live At the Gym roster badge, 3-hour auto-expiry, and system notifications with sound on teammate arrival",
+    "Flagship Walk & Run Tracker: dark/light OpenStreetMap live emerald polyline with automatic tile fallback, Walk/Run mode, anti-jitter GPS pace/steps/calories, Health Connect sync guidance, IronRank XP rewards, and 1-tap Crew Hub flaunts",
+    "Zero-duplicate step counter comparing Health Connect sync timestamps against local GPS walks/runs so steps, distance, and active calories never double-count",
+    "Smart missed-meal logging reminders synced silently with meal slots — auto-clears the instant you log and opens directly to the missed meal"
   ]
 }

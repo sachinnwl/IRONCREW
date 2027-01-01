@@ -29,11 +29,13 @@ import {
 import type {
   BiometricDayRecord,
   DailyLogRecord,
+  LocalCardioSession,
   MealSlot,
   UserSettings,
   WorkoutRecord,
 } from '../types';
 import { computeBodyPlan, computeMuscleRecovery } from '../lib/analytics';
+import { computeDeduplicatedDailyTotals } from '../lib/geoActivity';
 import {
   checkHealthConnectAvailability,
   computeEstimatedRecovery,
@@ -69,6 +71,8 @@ interface Props {
   missingMainMeals?: MealSlot[];
   supplementsDoneCount?: number;
   onOpenNutrition?: (initialTab?: 'food' | 'supplements' | 'water') => void;
+  localCardioSessions?: LocalCardioSession[];
+  onOpenRunTracker?: () => void;
 }
 
 type RecoveryTab = 'overview' | 'body' | 'trends';
@@ -108,6 +112,8 @@ export const AuditView: React.FC<Props> = ({
   todayIntake,
   missingMainMeals = [],
   onOpenNutrition,
+  localCardioSessions = [],
+  onOpenRunTracker,
 }) => {
   const native = isNativePlatform();
   const [hcAvailable, setHcAvailable] = useState<boolean>(false);
@@ -163,9 +169,13 @@ export const AuditView: React.FC<Props> = ({
   const waterTargetMl = settings.waterTargetMl ?? 3500;
   const waterLeftMl = Math.max(0, waterTargetMl - todayIntake.waterMl);
 
-  const displaySteps = todayBio?.steps ?? 0;
-  const displayDistKm = todayBio?.distanceMeters ? todayBio.distanceMeters / 1000 : 0;
-  const displayActiveKcal = todayBio?.activeCalories ?? 0;
+  const dedupToday = useMemo(
+    () => computeDeduplicatedDailyTotals(todayLog.dateKey, todayBio, localCardioSessions),
+    [todayLog.dateKey, todayBio, localCardioSessions],
+  );
+  const displaySteps = dedupToday.steps;
+  const displayDistKm = dedupToday.distanceMeters > 0 ? dedupToday.distanceMeters / 1000 : 0;
+  const displayActiveKcal = dedupToday.activeCalories;
   const displayRhr = todayBio?.restingHr ?? (todayLog.restingHr > 0 ? todayLog.restingHr : null);
   const displayHrv = todayBio?.hrvMs ?? null;
   const displaySpo2 = todayBio?.spo2Pct ?? null;
@@ -627,7 +637,14 @@ export const AuditView: React.FC<Props> = ({
           <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">
               <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
-                <span>Steps</span>
+                <span className="flex items-center gap-1.5">
+                  Steps
+                  {dedupToday.sourceBadge !== 'None' && (
+                    <span className="rounded bg-canvas px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-accent">
+                      {dedupToday.sourceBadge}
+                    </span>
+                  )}
+                </span>
                 <Footprints className="h-3.5 w-3.5 text-emerald-accent" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
@@ -639,9 +656,20 @@ export const AuditView: React.FC<Props> = ({
                   style={{ width: `${stepPct}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-[11px] tabular-nums text-ink-muted">
-                {displayDistKm > 0 ? `${displayDistKm.toFixed(1)} km · ` : ''}Goal {stepTarget.toLocaleString()}
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums text-ink-muted">
+                <span>
+                  {displayDistKm > 0 ? `${displayDistKm.toFixed(1)} km · ` : ''}Goal {stepTarget.toLocaleString()}
+                </span>
+                {onOpenRunTracker && (
+                  <button
+                    type="button"
+                    onClick={onOpenRunTracker}
+                    className="shrink-0 font-semibold text-emerald-accent hover:underline cursor-pointer"
+                  >
+                    Track
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="rounded-2xl border border-hairline bg-surface obsidian-card p-4">

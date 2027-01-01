@@ -4,6 +4,12 @@ import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import type { MealSlot } from '../types';
+import {
+  MEAL_REMINDER_SCHEDULES,
+  getMealSchedule,
+  getNextMealTriggerDate,
+} from './mealWindows';
 
 const REST_NOTIFICATION_ID = 1001;
 const AUDIT_NOTIFICATION_ID = 1002;
@@ -19,14 +25,15 @@ const LEGACY_CHANNEL_IDS = [
 const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
 const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
 const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
+const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
 
-export const APP_VERSION = '1.4.4';
-export const APP_VERSION_CODE = 10404;
+export const APP_VERSION = '1.4.5';
+export const APP_VERSION_CODE = 10405;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  '720+ offline foods with 66 new Indian biscuits, cookies, crackers, rusks & khari across Packaged and Desserts',
-  'Smart typo-tolerant food search with Hinglish/regional synonyms, macro sort pills, recent searches & fuzzy hints',
-  'Inline Portion Adjuster with 0.5×–3× multipliers, pack & piece presets, and exact gram/ml input with live macros',
-  'Quick-Log Favorites & Recents strip, time-aware meal slot (Snacks 4–7 PM), sticky budget strip, 4s Undo toast & Repeat Yesterday shortcut',
+  'Crew Gym Geolocation: pin your shared gym on free OpenStreetMap maps (no API key or billing), opt-in live At the Gym radar, and instant crew arrival alerts with sound',
+  'Flagship Walk & Run Tracker: free dark/light OpenStreetMap live route polyline, anti-jitter GPS pace/steps/calories, Health Connect sync guidance, IronRank XP rewards & Crew Hub flaunts',
+  'Zero-duplicate step aggregation comparing Health Connect sync timestamps against local GPS walks/runs',
+  'Smart missed-meal reminders paired silently with meal slots — clears instantly the moment you log',
 ];
 
 export function isNativeAndroid(): boolean {
@@ -107,12 +114,23 @@ export async function initNativeShell(): Promise<void> {
       await LocalNotifications.createChannel({
         id: CREW_CHANNEL_ID,
         name: 'Crew PRs & Nudges (Loud)',
-        description: 'High-priority live alerts when teammates hit PRs, unlock posters, or send streak nudges',
+        description: 'High-priority live alerts when teammates hit PRs, arrive at the gym, post walks/runs, or send streak nudges',
         importance: 5,
         visibility: 1,
         vibration: true,
         lights: true,
         lightColor: '#00E5A0',
+        sound: 'default',
+      });
+      await LocalNotifications.createChannel({
+        id: MEAL_CHANNEL_ID,
+        name: 'Meal Logging Reminders',
+        description: 'Gentle heads-up alert when a meal slot was missed today',
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+        lights: true,
+        lightColor: '#F59E0B',
         sound: 'default',
       });
     } catch {
@@ -403,6 +421,63 @@ export async function sendCrewAlertNotification(
         },
       ],
     });
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Schedules hidden meal-window missed-food alerts (IDs 1101–1104).
+ * Meals already logged today are pushed to tomorrow so the user is never nagged.
+ */
+export async function scheduleMealWindowReminders(
+  loggedSlots: MealSlot[],
+  enabled: boolean,
+  includeSnacks = false,
+): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: MEAL_REMINDER_SCHEDULES.map((m) => ({ id: m.notificationId })),
+    });
+    if (!enabled) return;
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+
+    const logged = new Set<MealSlot>(loggedSlots);
+    const now = new Date();
+    const notifications = MEAL_REMINDER_SCHEDULES.filter((m) => !(m.optional && !includeSnacks)).map(
+      (schedule) => {
+        const at = getNextMealTriggerDate(schedule, now);
+        // If already logged today and trigger is still later today, push to tomorrow
+        if (logged.has(schedule.slot) && at.toDateString() === now.toDateString()) {
+          at.setDate(at.getDate() + 1);
+        }
+        return {
+          id: schedule.notificationId,
+          title: schedule.title,
+          body: schedule.body,
+          channelId: MEAL_CHANNEL_ID,
+          sound: 'default',
+          extra: { mealSlot: schedule.slot },
+          schedule: { at, allowWhileIdle: true },
+        };
+      },
+    );
+
+    if (notifications.length > 0) {
+      await LocalNotifications.schedule({ notifications });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function cancelMealWindowReminder(slot: MealSlot): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    const schedule = getMealSchedule(slot);
+    await LocalNotifications.cancel({ notifications: [{ id: schedule.notificationId }] });
   } catch {
     // ignore
   }

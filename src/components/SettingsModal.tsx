@@ -598,6 +598,78 @@ export const SettingsModal: React.FC<Props> = ({
                 </span>
               </button>
 
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    mealWindowAlertsEnabled: draft.mealWindowAlertsEnabled === false ? true : false,
+                  })
+                }
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-left hover:bg-surface-raised cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="block text-sm text-ink">Meal window reminders</span>
+                  <span className="block text-[11px] text-ink-muted">
+                    Alerts once if you forget to log a meal · auto-clears when logged
+                  </span>
+                </div>
+                <span
+                  className={`font-mono text-xs font-medium shrink-0 ${
+                    draft.mealWindowAlertsEnabled === false ? 'text-ink-muted' : 'text-emerald-accent'
+                  }`}
+                >
+                  {draft.mealWindowAlertsEnabled === false ? 'Off' : 'On'}
+                </span>
+              </button>
+
+              {draft.mealWindowAlertsEnabled !== false && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      snackAlertEnabled: !draft.snackAlertEnabled,
+                    })
+                  }
+                  className="flex min-h-[40px] w-full items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas/70 px-3.5 text-left hover:bg-surface-raised cursor-pointer"
+                >
+                  <span className="text-xs text-ink-muted">Include gentle snacks reminder</span>
+                  <span
+                    className={`font-mono text-xs font-medium ${
+                      draft.snackAlertEnabled ? 'text-emerald-accent' : 'text-ink-muted'
+                    }`}
+                  >
+                    {draft.snackAlertEnabled ? 'On' : 'Off'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    gymRadarEnabled: !draft.gymRadarEnabled,
+                  })
+                }
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-left hover:bg-surface-raised cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="block text-sm text-ink">Gym Check-In Radar</span>
+                  <span className="block text-[11px] text-ink-muted">
+                    Opt-in status when you open the app near your crew&apos;s gym pin
+                  </span>
+                </div>
+                <span
+                  className={`font-mono text-xs font-medium shrink-0 ${
+                    draft.gymRadarEnabled ? 'text-emerald-accent' : 'text-ink-muted'
+                  }`}
+                >
+                  {draft.gymRadarEnabled ? 'On' : 'Off'}
+                </span>
+              </button>
+
               <div className="rounded-xl border border-hairline bg-canvas p-3.5 space-y-3">
                 <button
                   type="button"

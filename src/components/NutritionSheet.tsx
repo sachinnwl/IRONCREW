@@ -36,6 +36,7 @@ import {
   type FoodSortMode,
 } from '../lib/foodSearch';
 import { triggerHaptic } from '../lib/feedback';
+import { getDefaultMealSlot } from '../lib/mealWindows';
 
 export type NutritionSheetTab = 'food' | 'supplements' | 'water';
 
@@ -81,14 +82,6 @@ const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
 
 const MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
 const RECENT_SEARCH_KEY = 'ironcrew_recent_food_searches_v1';
-
-const getDefaultMealSlot = (): MealSlot => {
-  const hr = new Date().getHours();
-  if (hr >= 5 && hr < 11) return 'breakfast';
-  if (hr >= 11 && hr < 16) return 'lunch';
-  if (hr >= 16 && hr < 19) return 'snacks';
-  return 'dinner';
-};
 
 function loadRecentSearches(): string[] {
   try {

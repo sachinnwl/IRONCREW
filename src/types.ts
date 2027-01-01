@@ -68,12 +68,21 @@ export interface RoutineTemplate {
   updatedAtMs: number;
 }
 
+export interface CrewGymConfig {
+  name: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  updatedAtMs?: number;
+}
+
 export interface CrewInfo {
   id: string;
   name: string;
   inviteCode: string;
   ownerId: string;
   memberIds: string[];
+  gym?: CrewGymConfig | null;
 }
 
 export interface CrewMemberProfile {
@@ -82,6 +91,40 @@ export interface CrewMemberProfile {
   avatarInitial: string;
   joinedAtMs: number;
   updatedAtMs: number;
+  atGym?: boolean;
+  gymCheckInAtMs?: number;
+}
+
+export type CardioActivityType = 'walk' | 'run';
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  timestamp: number;
+  accuracy?: number;
+}
+
+export interface CardioActivityRecord {
+  id: string;
+  authorId: string;
+  authorName: string;
+  type: CardioActivityType;
+  dateKey: string;
+  distanceMeters: number;
+  durationSec: number;
+  paceSecPerKm: number;
+  approxSteps: number;
+  caloriesBurned: number;
+  note?: string;
+  startMs: number;
+  endMs: number;
+  createdAtMs: number;
+}
+
+export interface LocalCardioSession extends CardioActivityRecord {
+  route: GeoPoint[];
+  sharedToCrew?: boolean;
+  xpAwarded?: number;
 }
 
 export interface DailyLogRecord {
@@ -155,6 +198,9 @@ export interface UserSettings {
   goalWeightKg?: number;
   bodyProfileSkipped?: boolean;
   theme?: 'dark' | 'light';
+  gymRadarEnabled?: boolean;
+  mealWindowAlertsEnabled?: boolean;
+  snackAlertEnabled?: boolean;
 }
 
 export type PhotoMilestone = 'Weekly' | 'Monthly' | 'Semi-Annual' | 'Annual';
@@ -317,12 +363,13 @@ export interface IronRankSummary {
     perfectDays: number;
     syncs: number;
     crewSupport: number;
+    cardio?: number;
   };
 }
 
 export interface CrewAlertItem {
   id: string;
-  kind: 'pr' | 'poster' | 'hype' | 'nudge' | 'milestone';
+  kind: 'pr' | 'poster' | 'hype' | 'nudge' | 'milestone' | 'gym' | 'cardio';
   title: string;
   subtitle: string;
   authorName: string;

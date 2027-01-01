@@ -188,6 +188,7 @@ export function getUniqueExercisesFromHistory(
 export function computeStreaks(
   workouts: WorkoutRecord[],
   dailyLogs: DailyLogRecord[],
+  restDayKeys?: string[],
 ): {
   currentStreak: number;
   bestStreak: number;
@@ -199,9 +200,15 @@ export function computeStreaks(
   for (const w of workouts) {
     activeDates.add(w.dateKey);
   }
+  for (const key of restDayKeys ?? []) {
+    if (key) activeDates.add(key);
+  }
   for (const l of dailyLogs) {
-    // Only trust a log when a real workout happened or persisted volume exists
-    if (l.totalVolume > 0 && l.workoutDone) {
+    // Trust real lifted days AND completed rest/recovery days (water + food done with workout auto-completed)
+    if (
+      (l.totalVolume > 0 && l.workoutDone) ||
+      (l.workoutDone && ((l.waterDone && l.foodDone) || l.posterReady))
+    ) {
       activeDates.add(l.dateKey);
     }
   }
@@ -814,6 +821,7 @@ export function computeIronRank(
   myBiometricsMap: Record<string, BiometricDayRecord>,
   myReactionsGiven: ReactionRecord[],
   currentStreak: number,
+  cardioXp = 0,
 ): IronRankSummary {
   const workoutXp = myWorkouts.length * 60;
   const totalPrs = myWorkouts.reduce((acc, w) => acc + Math.max(0, w.prCount || 0), 0);
@@ -827,8 +835,9 @@ export function computeIronRank(
   ).length;
   const syncXp = Math.min(syncCount, 365) * 15;
   const crewSupportXp = Math.min(myReactionsGiven.length, 200) * 10;
+  const safeCardioXp = Math.max(0, Math.round(cardioXp));
 
-  const xp = workoutXp + prXp + perfectDayXp + syncXp + crewSupportXp;
+  const xp = workoutXp + prXp + perfectDayXp + syncXp + crewSupportXp + safeCardioXp;
 
   let currentIdx = 0;
   for (let i = IRON_RANK_TIERS.length - 1; i >= 0; i -= 1) {
@@ -862,6 +871,7 @@ export function computeIronRank(
       perfectDays: perfectDayXp,
       syncs: syncXp,
       crewSupport: crewSupportXp,
+      cardio: safeCardioXp,
     },
   };
 }

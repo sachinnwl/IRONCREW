@@ -14,13 +14,16 @@ import type {
   AppTab,
   BiometricDayRecord,
   BugReportRecord,
+  CardioActivityRecord,
   CrewAlertItem,
+  CrewGymConfig,
   CrewInfo,
   CrewMemberProfile,
   DailyLogRecord,
   ExerciseCatalogItem,
   FoodItem,
   FoodLogEntry,
+  LocalCardioSession,
   MealSlot,
   NutritionDayState,
   ReactionKind,
@@ -58,7 +61,9 @@ import {
   roundToGymWeight,
 } from './lib/analytics';
 import {
+  clearCrewGymInCloud,
   createCrewInCloud,
+  deleteCardioActivityFromCloud,
   deleteRoutineFromCloud,
   deleteWorkoutFromCloud,
   fetchMyCrew,
@@ -67,15 +72,25 @@ import {
   joinCrewByCode,
   leaveCrewInCloud,
   makeReactionId,
+  saveCardioActivityToCloud,
   saveDailyLogToCloud,
   saveRoutineToCloud,
   saveWorkoutToCloud,
   subscribeCrewData,
   toggleReactionInCloud,
+  updateCrewGymInCloud,
+  updateGymPresenceInCloud,
   updateRoutineInCloud,
   upsertCrewMemberProfile,
   upsertUserProfile,
 } from './lib/crewService';
+import {
+  computeTotalCardioXp,
+  formatDistanceKm,
+  haversineMeters,
+  isMemberAtGymNow,
+} from './lib/geoActivity';
+import { getMealSchedule, getMissedMealSlotsForNow } from './lib/mealWindows';
 import { fetchBugReportsForAdmin, isAdminUser } from './lib/bugReportService';
 import { auth, testFirestoreConnection } from './lib/firebase';
 import { signInWithGoogleSmart, signOutSmart, type SignInErrorKind } from './lib/nativeAuth';
@@ -98,12 +113,14 @@ import {
   APP_VERSION_CODE,
   applyDarkSystemBars,
   CURRENT_RELEASE_NOTES,
+  cancelMealWindowReminder,
   cancelRestNotification,
   checkForApkUpdate,
   initNativeShell,
   registerAppResumeListener,
   registerHardwareBackButton,
   scheduleEveningAuditReminder,
+  scheduleMealWindowReminders,
   scheduleRestNotification,
   sendCrewAlertNotification,
   type RemoteVersionInfo,
@@ -115,9 +132,11 @@ import { BugReportModal } from './components/BugReportModal';
 import { CrewView } from './components/CrewView';
 import type { DailyIntake } from './components/DailyTargetsCard';
 import { FuelView } from './components/FuelView';
+import { GymLocationModal } from './components/GymLocationModal';
 import { InviteJoinModal } from './components/InviteJoinModal';
 import { NutritionSheet, type NutritionSheetTab } from './components/NutritionSheet';
 import { OnboardingExperience } from './components/OnboardingExperience';
+import { RunTrackerModal } from './components/RunTrackerModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PosterPreviewModal } from './components/PosterPreviewModal';
 import { ProgressView } from './components/ProgressView';
@@ -262,6 +281,29 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [crew, setCrew] = useState<CrewInfo | null>(null);
   const [crewMembers, setCrewMembers] = useState<CrewMemberProfile[]>([]);
+  const [cardioActivities, setCardioActivities] = useState<CardioActivityRecord[]>([]);
+  const [localCardioSessions, setLocalCardioSessions] = useState<LocalCardioSession[]>(() => {
+    try {
+      const raw = localStorage.getItem('ironcrew:cardioSessions');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [gymPinOpen, setGymPinOpen] = useState(false);
+  const [runTrackerOpen, setRunTrackerOpen] = useState(false);
+  const [restDayKeys, setRestDayKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('ironcrew:restDays');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const prevAtGymMapRef = useRef<Map<string, boolean> | null>(null);
+  const seenCardioIdsRef = useRef<Set<string> | null>(null);
 
   const currentUid = fbUser?.uid ?? 'local-user';
 
@@ -874,11 +916,106 @@ export default function App() {
         setReactions(cloudReactions);
       },
       onMembers: (members) => {
+        if (prevAtGymMapRef.current === null) {
+          prevAtGymMapRef.current = new Map(
+            members.map((m) => [m.uid, isMemberAtGymNow(m)]),
+          );
+        } else {
+          for (const m of members) {
+            const nowAtGym = isMemberAtGymNow(m);
+            const wasAtGym = prevAtGymMapRef.current.get(m.uid) ?? false;
+            prevAtGymMapRef.current.set(m.uid, nowAtGym);
+            if (!wasAtGym && nowAtGym && m.uid !== fbUser.uid) {
+              const gymLabel = crew.gym?.name ? ` at ${crew.gym.name}` : ' at the gym';
+              sendCrewAlertNotification(
+                `gym-${m.uid}-${m.gymCheckInAtMs || Date.now()}`,
+                `${m.displayName} is at the gym!`,
+                `Checked in${gymLabel}. Time to lock in.`,
+              ).catch(() => {});
+              notify(`${m.displayName} arrived${gymLabel}`, 'info');
+            }
+          }
+        }
         setCrewMembers(members);
+      },
+      onActivities: (cloudActivities) => {
+        if (seenCardioIdsRef.current === null) {
+          seenCardioIdsRef.current = new Set(cloudActivities.map((a) => a.id));
+        } else {
+          for (const act of cloudActivities) {
+            if (!seenCardioIdsRef.current.has(act.id)) {
+              seenCardioIdsRef.current.add(act.id);
+              if (act.authorId !== fbUser.uid) {
+                sendCrewAlertNotification(
+                  `cardio-${act.id}`,
+                  `${act.authorName} logged a ${act.type}!`,
+                  `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps`,
+                ).catch(() => {});
+                notify(
+                  `${act.authorName} posted a ${formatDistanceKm(act.distanceMeters)} km ${act.type}`,
+                  'info',
+                );
+              }
+            }
+          }
+        }
+        setCardioActivities(cloudActivities);
+      },
+      onCrewMeta: (meta) => {
+        setCrew((prev) => (prev && prev.id === meta.id ? { ...prev, ...meta } : prev));
       },
     });
     return unsub;
-  }, [fbUser, crew, settings.weightUnit, todayKey]);
+  }, [fbUser, crew?.id, crew?.ownerId, settings.weightUnit, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist local GPS walk/run sessions on-device
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'ironcrew:cardioSessions',
+        JSON.stringify(localCardioSessions.slice(-40)),
+      );
+    } catch {
+      // ignore quota
+    }
+  }, [localCardioSessions]);
+
+  // Persist local Rest / Sick Day keys on-device
+  useEffect(() => {
+    try {
+      localStorage.setItem('ironcrew:restDays', JSON.stringify(restDayKeys.slice(-60)));
+    } catch {
+      // ignore quota
+    }
+  }, [restDayKeys]);
+
+  // Foreground opt-in Gym Geofence check (never runs without explicit consent toggle)
+  useEffect(() => {
+    if (!fbUser || !crew || !crew.gym || !settings.gymRadarEnabled) return;
+    if (!navigator.geolocation) return;
+    const gym = crew.gym;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const dist = haversineMeters(
+          { lat: pos.coords.latitude, lng: pos.coords.longitude },
+          { lat: gym.lat, lng: gym.lng },
+        );
+        const inside = dist <= gym.radiusM;
+        const me = crewMembers.find((m) => m.uid === fbUser.uid);
+        const currentlyAtGym = me ? isMemberAtGymNow(me) : false;
+        if (inside && !currentlyAtGym) {
+          const cleanName = settings.displayName || fbUser.displayName || 'Member';
+          const initial = (settings.avatarInitial || cleanName[0] || 'M').toUpperCase();
+          updateGymPresenceInCloud(crew.id, fbUser.uid, cleanName, initial, true).catch(() => {});
+          notify(`Checked in at ${gym.name}`, 'success');
+        }
+      },
+      () => {
+        // Silent no-op if GPS unavailable or denied
+      },
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 8000 },
+    );
+  }, [fbUser, crew?.id, crew?.gym?.lat, crew?.gym?.lng, settings.gymRadarEnabled, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Session stopwatch ticker (local state only)
   useEffect(() => {
@@ -911,6 +1048,14 @@ export default function App() {
     return registerHardwareBackButton(() => {
       if (authModalOpen) {
         setAuthModalOpen(false);
+        return true;
+      }
+      if (runTrackerOpen) {
+        setRunTrackerOpen(false);
+        return true;
+      }
+      if (gymPinOpen) {
+        setGymPinOpen(false);
         return true;
       }
       if (updateModalOpen) {
@@ -1022,10 +1167,12 @@ export default function App() {
         .reduce((acc, w) => acc + w.totalVolume, 0),
     [workouts, todayKey, currentUid],
   );
-  const todayWorkoutDone = useMemo(
+  const hasRealWorkoutToday = useMemo(
     () => workouts.some((w) => w.dateKey === todayKey && w.authorId === currentUid),
     [workouts, todayKey, currentUid],
   );
+  const isRestDayToday = restDayKeys.includes(todayKey) && !hasRealWorkoutToday;
+  const todayWorkoutDone = hasRealWorkoutToday || isRestDayToday;
   const todayPosterReady = todayWaterDone && todayFoodDone && todayWorkoutDone;
 
   const isPastDayLocked = (targetDateKey: string) => targetDateKey < formatDateKey();
@@ -1056,12 +1203,13 @@ export default function App() {
       waterDone: todayWaterDone,
       foodDone: todayFoodDone,
       workoutDone: todayWorkoutDone,
-      totalVolume: todayWorkoutDone ? Math.max(base.totalVolume, todayWorkoutVolume) : 0,
+      totalVolume: hasRealWorkoutToday ? Math.max(base.totalVolume, todayWorkoutVolume) : 0,
       posterReady: todayPosterReady,
     };
     merged.streakDay = computeStreaks(
       workouts.filter((w) => w.authorId === currentUid),
       [merged, ...dailyLogs.filter((d) => d.id !== merged.id && d.authorId === currentUid)],
+      restDayKeys,
     ).currentStreak;
     return merged;
   }, [
@@ -1073,8 +1221,10 @@ export default function App() {
     todayWaterDone,
     todayFoodDone,
     todayWorkoutDone,
+    hasRealWorkoutToday,
     todayWorkoutVolume,
     todayPosterReady,
+    restDayKeys,
   ]);
 
   const missingAlertLabels = useMemo(() => {
@@ -1096,8 +1246,14 @@ export default function App() {
       computeStreaks(
         workouts.filter((w) => w.authorId === currentUid),
         dailyLogs.filter((d) => d.authorId === currentUid),
+        restDayKeys,
       ),
-    [workouts, dailyLogs, currentUid],
+    [workouts, dailyLogs, currentUid, restDayKeys],
+  );
+
+  const cardioXpTotal = useMemo(
+    () => computeTotalCardioXp(localCardioSessions, settings.stepTarget ?? 8000),
+    [localCardioSessions, settings.stepTarget],
   );
 
   const ironRank = useMemo(
@@ -1108,8 +1264,9 @@ export default function App() {
         biometricsMap,
         reactions.filter((r) => r.authorId === currentUid),
         myStreaks.currentStreak,
+        cardioXpTotal,
       ),
-    [workouts, dailyLogs, biometricsMap, reactions, currentUid, myStreaks.currentStreak],
+    [workouts, dailyLogs, biometricsMap, reactions, currentUid, myStreaks.currentStreak, cardioXpTotal],
   );
 
   const momentumCopy = useMemo(
@@ -1184,8 +1341,32 @@ export default function App() {
         });
       }
     }
-    return items.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 20);
-  }, [workouts, dailyLogs, reactions, settings.weightUnit, todayKey, currentUid]);
+    for (const m of crewMembers) {
+      if (isMemberAtGymNow(m) && m.gymCheckInAtMs) {
+        items.push({
+          id: `gym-${m.uid}-${m.gymCheckInAtMs}`,
+          kind: 'gym',
+          title: `${m.displayName} is at the gym`,
+          subtitle: crew?.gym?.name ? `Live at ${crew.gym.name}` : 'Checked in live',
+          authorName: m.displayName,
+          createdAtMs: m.gymCheckInAtMs,
+          targetId: m.uid,
+        });
+      }
+    }
+    for (const act of cardioActivities) {
+      items.push({
+        id: `cardio-${act.id}`,
+        kind: 'cardio',
+        title: `${act.authorName} logged a ${act.type}`,
+        subtitle: `${formatDistanceKm(act.distanceMeters)} km · ${act.approxSteps.toLocaleString()} steps · ${act.caloriesBurned} kcal`,
+        authorName: act.authorName,
+        createdAtMs: act.createdAtMs,
+        targetId: act.authorId,
+      });
+    }
+    return items.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 25);
+  }, [workouts, dailyLogs, reactions, crewMembers, crew?.gym?.name, cardioActivities, settings.weightUnit, todayKey, currentUid]);
 
   const unreadAlertCount = useMemo(
     () =>
@@ -1204,6 +1385,65 @@ export default function App() {
       // ignore
     }
   }, []);
+
+  // Sync hidden meal-window reminders (never displayed as clock ranges in UI)
+  useEffect(() => {
+    const loggedSlots = Array.from(new Set(todayNutrition.entries.map((e) => e.meal)));
+    scheduleMealWindowReminders(
+      loggedSlots,
+      settings.mealWindowAlertsEnabled !== false,
+      Boolean(settings.snackAlertEnabled),
+    ).catch(() => {});
+
+    // Cancel any slot already logged immediately
+    for (const slot of loggedSlots) {
+      cancelMealWindowReminder(slot).catch(() => {});
+    }
+
+    // Gentle once-per-day foreground clickable toast when a slot passes unlogged
+    if (settings.mealWindowAlertsEnabled !== false) {
+      const missed = getMissedMealSlotsForNow(
+        todayNutrition.entries,
+        Boolean(settings.snackAlertEnabled),
+      );
+      if (missed.length > 0) {
+        const firstMissed = missed[0];
+        const storageKey = `ironcrew:mealToast:${todayKey}:${firstMissed}`;
+        let shown = false;
+        try {
+          shown = localStorage.getItem(storageKey) === '1';
+        } catch {
+          shown = false;
+        }
+        if (!shown) {
+          try {
+            localStorage.setItem(storageKey, '1');
+          } catch {
+            // ignore
+          }
+          const sched = getMealSchedule(firstMissed);
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+          setToast({
+            id: Date.now(),
+            text: sched.title,
+            tone: 'info',
+            actionLabel: 'Log now',
+            onAction: () => {
+              setNutritionSheetTab('food');
+              setNutritionSheetMealSlot(firstMissed);
+              setNutritionSheetOpen(true);
+            },
+          });
+          toastTimerRef.current = window.setTimeout(() => setToast(null), 6500);
+        }
+      }
+    }
+  }, [
+    todayNutrition.entries,
+    settings.mealWindowAlertsEnabled,
+    settings.snackAlertEnabled,
+    todayKey,
+  ]);
 
   // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays, auto-offs when all 3 done, +1 hr retry)
   useEffect(() => {
@@ -1255,6 +1495,7 @@ export default function App() {
       const streaks = computeStreaks(
         workouts.filter((w) => w.authorId === currentUid),
         [updated, ...dailyLogs.filter((d) => d.id !== updated.id && d.authorId === currentUid)],
+        restDayKeys,
       );
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
@@ -1298,6 +1539,7 @@ export default function App() {
       const streaks = computeStreaks(
         workouts.filter((w) => w.authorId === currentUid),
         [updated, ...dailyLogs.filter((d) => d.id !== updated.id && d.authorId === currentUid)],
+        restDayKeys,
       );
       updated.streakDay = streaks.currentStreak;
       await persistDailyLog(updated);
@@ -1655,6 +1897,11 @@ export default function App() {
       })),
     );
 
+    const nextRestDayKeys = restDayKeys.filter((k) => k !== todayKey);
+    if (nextRestDayKeys.length !== restDayKeys.length) {
+      setRestDayKeys(nextRestDayKeys);
+    }
+
     // Update today's daily log strictly from verified completion state
     const nextLog: DailyLogRecord = {
       ...todayLog,
@@ -1669,6 +1916,7 @@ export default function App() {
     const streak = computeStreaks(
       nextWorkouts.filter((w) => w.authorId === currentUid),
       [nextLog, ...dailyLogs.filter((l) => l.id !== nextLog.id && l.authorId === currentUid)],
+      nextRestDayKeys,
     );
     nextLog.streakDay = streak.currentStreak;
     await persistDailyLog(nextLog);
@@ -1927,7 +2175,7 @@ export default function App() {
       setCrew(created);
       const nextSettings = { ...settings, crewId: created.id, displayName: rosterName, avatarInitial: rosterInitial };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs, restDayKeys);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Created ${created.name} · Code ${created.inviteCode}`, 'success');
     } catch (err) {
@@ -1948,7 +2196,7 @@ export default function App() {
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id, displayName: rosterName, avatarInitial: rosterInitial };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs, restDayKeys);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Joined ${joined.name}`, 'success');
     } catch (err) {
@@ -1974,7 +2222,7 @@ export default function App() {
     setRestTotalSec(next.restSeconds);
     if (fbUser) {
       try {
-        const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs);
+        const s = computeStreaks(workouts.filter((w) => w.authorId === currentUid), dailyLogs, restDayKeys);
         await upsertUserProfile(fbUser.uid, next, s.currentStreak, s.bestStreak, s.monthlySessions);
         if (crew) {
           const rosterName =
@@ -2017,7 +2265,7 @@ export default function App() {
       setCrew(joined);
       const nextSettings = { ...settings, crewId: joined.id };
       setSettings(nextSettings);
-      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs);
+      const s = computeStreaks(workouts.filter((w) => w.authorId === fbUser.uid), dailyLogs, restDayKeys);
       await upsertUserProfile(fbUser.uid, nextSettings, s.currentStreak, s.bestStreak, s.monthlySessions);
       notify(`Joined ${joined.name}`, 'success');
       setPendingInviteCode(null);
@@ -2167,20 +2415,23 @@ export default function App() {
         (w) => w.authorId === currentUid && w.dateKey === todayKey,
       );
       const stillWorkedOut = remainingToday.length > 0;
+      const keepRestDay = !stillWorkedOut && restDayKeys.includes(todayKey);
+      const nextWorkoutDone = stillWorkedOut || keepRestDay;
       const nextVolume = remainingToday.reduce((acc, w) => acc + w.totalVolume, 0);
       const updatedLog: DailyLogRecord = {
         ...todayLog,
         waterDone: todayWaterDone,
         foodDone: todayFoodDone,
-        workoutDone: stillWorkedOut,
+        workoutDone: nextWorkoutDone,
         totalVolume: nextVolume,
-        posterReady: todayWaterDone && todayFoodDone && stillWorkedOut,
+        posterReady: todayWaterDone && todayFoodDone && nextWorkoutDone,
         expiresAtMs: Date.now() + EIGHT_DAYS_MS,
         updatedAtMs: Date.now(),
       };
       updatedLog.streakDay = computeStreaks(
         nextWorkouts.filter((w) => w.authorId === currentUid),
         [updatedLog, ...dailyLogs.filter((l) => l.id !== updatedLog.id && l.authorId === currentUid)],
+        restDayKeys,
       ).currentStreak;
       await persistDailyLog(updatedLog);
     }
@@ -2196,6 +2447,79 @@ export default function App() {
       }
     }
     notify('Session removed from local history', 'info');
+  };
+
+  const myIsAtGymNow = useMemo(() => {
+    const me = crewMembers.find((m) => m.uid === currentUid);
+    return me ? isMemberAtGymNow(me) : false;
+  }, [crewMembers, currentUid]);
+
+  const handleSaveGymPin = async (gym: CrewGymConfig) => {
+    if (!crew || !fbUser) {
+      throw new Error('Sign in and join a crew first to pin a shared gym.');
+    }
+    const saved = await updateCrewGymInCloud(crew.id, gym);
+    setCrew((prev) => (prev ? { ...prev, gym: saved } : prev));
+    notify(`Pinned ${saved.name}`, 'success');
+  };
+
+  const handleClearGymPin = async () => {
+    if (!crew || !fbUser) return;
+    await clearCrewGymInCloud(crew.id);
+    setCrew((prev) => (prev ? { ...prev, gym: null } : prev));
+    notify('Crew gym pin removed', 'info');
+  };
+
+  const handleSetGymPresence = async (atGym: boolean) => {
+    if (!crew || !fbUser) {
+      throw new Error('Sign in and join a crew to check in.');
+    }
+    const cleanName = settings.displayName || fbUser.displayName || 'Member';
+    const initial = (settings.avatarInitial || cleanName[0] || 'M').toUpperCase();
+    await updateGymPresenceInCloud(crew.id, fbUser.uid, cleanName, initial, atGym);
+    notify(atGym ? 'Live at the gym!' : 'Checked out from gym', atGym ? 'success' : 'info');
+  };
+
+  const handleSaveLocalCardio = (session: LocalCardioSession) => {
+    setLocalCardioSessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)]);
+  };
+
+  const handleShareCardioToCrew = async (session: LocalCardioSession) => {
+    if (!crew || !fbUser) {
+      throw new Error('Join a crew first to flaunt your walk or run.');
+    }
+    const cloudRecord: CardioActivityRecord = {
+      id: session.id,
+      authorId: fbUser.uid,
+      authorName: settings.displayName || fbUser.displayName || 'Member',
+      type: session.type,
+      dateKey: session.dateKey,
+      distanceMeters: session.distanceMeters,
+      durationSec: session.durationSec,
+      paceSecPerKm: session.paceSecPerKm,
+      approxSteps: session.approxSteps,
+      caloriesBurned: session.caloriesBurned,
+      note: session.note,
+      startMs: session.startMs,
+      endMs: session.endMs,
+      createdAtMs: session.createdAtMs,
+    };
+    await saveCardioActivityToCloud(crew.id, cloudRecord);
+    setLocalCardioSessions((prev) =>
+      prev.map((s) => (s.id === session.id ? { ...s, sharedToCrew: true } : s)),
+    );
+    notify(`Shared ${formatDistanceKm(session.distanceMeters)} km ${session.type} to Crew Hub!`, 'success');
+  };
+
+  const handleDeleteCardioActivity = async (activityId: string) => {
+    if (!crew || !fbUser) return;
+    try {
+      await deleteCardioActivityFromCloud(crew.id, activityId);
+      setCardioActivities((prev) => prev.filter((a) => a.id !== activityId));
+      notify('Removed activity post', 'info');
+    } catch {
+      notify('Could not delete post right now', 'warn');
+    }
   };
 
   return (
@@ -2334,6 +2658,7 @@ export default function App() {
         {activeTab === 'train' && (
           <TrainView
             settings={settings}
+            onOpenRunTracker={() => setRunTrackerOpen(true)}
             routines={routines}
             activeTitle={activeTitle}
             onChangeTitle={setActiveTitle}
@@ -2422,6 +2747,51 @@ export default function App() {
             }}
             customExercises={customExercises}
             onAddCustomExercise={handleAddCustomExercise}
+            isRestDayToday={isRestDayToday}
+            hasRealWorkoutToday={hasRealWorkoutToday}
+            onToggleRestDay={async () => {
+              if (hasRealWorkoutToday) {
+                notify('You already logged a workout today', 'info');
+                return;
+              }
+              const nextEnabled = !isRestDayToday;
+              const nextRestDayKeys = nextEnabled
+                ? Array.from(new Set([...restDayKeys, todayKey]))
+                : restDayKeys.filter((k) => k !== todayKey);
+              setRestDayKeys(nextRestDayKeys);
+              if (nextEnabled) {
+                setSessionRunning(false);
+                setRestRemainingSec(null);
+                cancelRestNotification().catch(() => {});
+              }
+              const updatedLog: DailyLogRecord = {
+                ...todayLog,
+                waterDone: todayWaterDone,
+                foodDone: todayFoodDone,
+                workoutDone: nextEnabled,
+                totalVolume: 0,
+                posterReady: todayWaterDone && todayFoodDone && nextEnabled,
+                expiresAtMs: Date.now() + EIGHT_DAYS_MS,
+                updatedAtMs: Date.now(),
+              };
+              const s = computeStreaks(
+                workouts.filter((w) => w.authorId === currentUid),
+                [updatedLog, ...dailyLogs.filter((l) => l.id !== updatedLog.id && l.authorId === currentUid)],
+                nextRestDayKeys,
+              );
+              updatedLog.streakDay = s.currentStreak;
+              await persistDailyLog(updatedLog);
+              if (fbUser) {
+                upsertUserProfile(fbUser.uid, settings, s.currentStreak, s.bestStreak, s.monthlySessions).catch(() => {});
+              }
+              triggerHaptic(nextEnabled ? [25, 20, 35] : 15);
+              notify(
+                nextEnabled
+                  ? 'Rest day logged · Streak protected — keep tracking water & food'
+                  : 'Back to training mode',
+                nextEnabled ? 'success' : 'info',
+              );
+            }}
           />
         )}
 
@@ -2479,6 +2849,11 @@ export default function App() {
             crewAlerts={crewAlerts}
             unreadAlertCount={unreadAlertCount}
             onMarkAlertsRead={handleMarkAlertsRead}
+            cardioActivities={cardioActivities}
+            onOpenGymPin={() => setGymPinOpen(true)}
+            onOpenRunTracker={() => setRunTrackerOpen(true)}
+            onDeleteCardioActivity={handleDeleteCardioActivity}
+            isAtGymNow={myIsAtGymNow}
           />
         )}
 
@@ -2504,6 +2879,8 @@ export default function App() {
             missingMainMeals={missingMainMeals}
             supplementsDoneCount={todayNutrition.supplementsDone.length}
             onOpenNutrition={openNutrition}
+            localCardioSessions={localCardioSessions}
+            onOpenRunTracker={() => setRunTrackerOpen(true)}
           />
         )}
 
@@ -2747,6 +3124,48 @@ export default function App() {
         onClose={() => setPromoReelOpen(false)}
         inviteCode={crew?.inviteCode}
         onNotify={notify}
+      />
+
+      <GymLocationModal
+        open={gymPinOpen}
+        onClose={() => setGymPinOpen(false)}
+        crewName={crew?.name || 'IronCrew'}
+        currentGym={crew?.gym}
+        isAtGymNow={myIsAtGymNow}
+        gymRadarEnabled={Boolean(settings.gymRadarEnabled)}
+        onToggleRadar={(enabled) => {
+          const next = { ...settings, gymRadarEnabled: enabled };
+          setSettings(next);
+          try {
+            localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          notify(
+            enabled ? 'Gym Check-In Radar enabled' : 'Gym Check-In Radar paused',
+            'info',
+          );
+        }}
+        onSaveGym={handleSaveGymPin}
+        onClearGym={handleClearGymPin}
+        onSetPresence={handleSetGymPresence}
+      />
+
+      <RunTrackerModal
+        open={runTrackerOpen}
+        onClose={() => setRunTrackerOpen(false)}
+        userUid={currentUid}
+        userName={settings.displayName || fbUser?.displayName || 'Member'}
+        weightKg={settings.weightKg}
+        heightCm={settings.heightCm}
+        stepTarget={settings.stepTarget ?? 8000}
+        todayBio={biometricsMap[todayKey] ?? null}
+        localSessions={localCardioSessions}
+        crewGym={crew?.gym}
+        hasCrew={Boolean(fbUser && crew)}
+        onSyncHealthConnect={handleSyncHealthConnect}
+        onSaveSession={handleSaveLocalCardio}
+        onShareToCrew={handleShareCardioToCrew}
       />
 
       <Toast

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  BedDouble,
   Calculator,
   Check,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   Clock,
   Copy,
   Download,
+  Footprints,
   Info,
   Layers,
   LayoutList,
@@ -96,6 +98,10 @@ interface Props {
   onToggleWakeLock: () => void;
   customExercises: ExerciseCatalogItem[];
   onAddCustomExercise: (item: Omit<ExerciseCatalogItem, 'id' | 'isCustom' | 'swaps'>) => ExerciseCatalogItem;
+  onOpenRunTracker?: () => void;
+  isRestDayToday?: boolean;
+  hasRealWorkoutToday?: boolean;
+  onToggleRestDay?: () => void;
 }
 
 const MUSCLE_FILTERS: ('All' | MuscleGroup)[] = ['All', 'Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core'];
@@ -139,6 +145,10 @@ export const TrainView: React.FC<Props> = ({
   onToggleWakeLock,
   customExercises,
   onAddCustomExercise,
+  onOpenRunTracker,
+  isRestDayToday = false,
+  hasRealWorkoutToday = false,
+  onToggleRestDay,
 }) => {
   const [subTab, setSubTab] = useState<'session' | 'routines'>('session');
   const [expandedPrep, setExpandedPrep] = useState<Record<string, boolean>>({});
@@ -850,14 +860,14 @@ export const TrainView: React.FC<Props> = ({
               </div>
 
               {/* Compact secondary utility controls */}
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                 {wakeLockSupported && (
                   <button
                     type="button"
                     onClick={onToggleWakeLock}
                     title={wakeLockActive ? 'Screen kept awake while training' : 'Keep screen awake during session'}
                     aria-label="Toggle keep screen awake"
-                    className={`inline-flex min-h-[38px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex min-h-[38px] sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       wakeLockEnabled
                         ? 'border-emerald-accent/45 bg-emerald-accent/10 text-emerald-accent'
                         : 'border-hairline bg-canvas/75 text-ink-muted hover:bg-surface-raised hover:text-ink'
@@ -871,7 +881,7 @@ export const TrainView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onToggleBackfill}
-                  className={`inline-flex min-h-[38px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex min-h-[38px] sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                     backfillMode
                       ? 'border-amber-accent/60 bg-amber-accent/15 text-amber-accent'
                       : 'border-hairline bg-canvas/75 text-ink-soft hover:bg-surface-raised'
@@ -880,11 +890,68 @@ export const TrainView: React.FC<Props> = ({
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   <span>{backfillMode ? 'Backfilling' : 'Backfill'}</span>
                 </button>
+
+                {onOpenRunTracker && (
+                  <button
+                    type="button"
+                    onClick={onOpenRunTracker}
+                    className="inline-flex min-h-[38px] sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-emerald-accent/40 bg-emerald-accent/12 px-3 text-xs font-semibold text-emerald-accent transition-colors hover:bg-emerald-accent/20 whitespace-nowrap cursor-pointer"
+                  >
+                    <Footprints className="h-3.5 w-3.5 shrink-0" />
+                    <span>Walk / Run</span>
+                  </button>
+                )}
+
+                {onToggleRestDay && !hasRealWorkoutToday && (
+                  <button
+                    type="button"
+                    onClick={onToggleRestDay}
+                    aria-pressed={isRestDayToday}
+                    title={
+                      isRestDayToday
+                        ? 'Rest day active — tap to resume training'
+                        : 'Sick or resting? Auto-complete workout & keep your streak alive'
+                    }
+                    className={`inline-flex min-h-[38px] sm:flex-none items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      isRestDayToday
+                        ? 'border-amber-accent/55 bg-amber-accent/15 text-amber-accent hover:bg-amber-accent/20'
+                        : 'border-hairline bg-canvas/75 text-ink-soft hover:bg-surface-raised hover:text-ink'
+                    }`}
+                  >
+                    <BedDouble className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isRestDayToday ? 'Rest Active' : 'Rest Day'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
       </section>
+
+      {isRestDayToday && onToggleRestDay && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-accent/35 bg-amber-accent/10 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-accent/15 text-amber-accent">
+              <BedDouble className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">
+                Recovery / Rest Day active
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+                Workout is auto-completed with zero fake volume so your streak stays protected. Keep logging your water and meals today.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleRestDay}
+            className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-xl border border-hairline-strong bg-surface px-3.5 text-xs font-semibold text-ink transition hover:bg-surface-raised whitespace-nowrap cursor-pointer"
+          >
+            Switch back to Training
+          </button>
+        </div>
+      )}
 
       {/* Segmented control: Active Session / Routines + Deck/List Toggle */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">

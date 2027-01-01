@@ -95,6 +95,23 @@
           "type": "array",
           "description": "Strictly capped at 5 UIDs for the 5-member crew."
         },
+        "gymName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "gymLat": {
+          "type": "number"
+        },
+        "gymLng": {
+          "type": "number"
+        },
+        "gymRadiusM": {
+          "type": "number"
+        },
+        "gymUpdatedAtMs": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -126,6 +143,12 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2
+        },
+        "atGym": {
+          "type": "boolean"
+        },
+        "gymCheckInAtMs": {
+          "type": "number"
         },
         "joinedAt": {
           "type": "string",
@@ -436,6 +459,49 @@
         }
       },
       "required": ["authorId", "authorName", "category", "severity", "title", "description", "appVersion", "platform", "theme", "screenTab", "status", "createdAt", "updatedAt"]
+    },
+    "CardioActivity": {
+      "title": "CardioActivity",
+      "description": "Shared walk or run summary posted to the Crew Hub leaderboard (zero raw GPS coordinates uploaded).",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "type": {
+          "type": "string",
+          "enum": ["walk", "run"]
+        },
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "distanceMeters": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "paceSecPerKm": { "type": "number" },
+        "approxSteps": { "type": "number" },
+        "caloriesBurned": { "type": "number" },
+        "note": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "startMs": { "type": "number" },
+        "endMs": { "type": "number" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorId", "authorName", "type", "dateKey", "distanceMeters", "durationSec", "paceSecPerKm", "approxSteps", "caloriesBurned", "startMs", "endMs", "createdAt"]
     }
   },
   "firestore": {
@@ -469,7 +535,11 @@
     },
     "/crews/{crewId}/members/{userId}": {
       "schema": { "$ref": "#/entities/CrewMember" },
-      "description": "Bounded 5-member crew roster badges (displayName and avatarInitial only, zero PII)."
+      "description": "Bounded 5-member crew roster badges (displayName, avatarInitial, and optional opt-in atGym status only, zero live coordinates)."
+    },
+    "/crews/{crewId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/CardioActivity" },
+      "description": "Shared walk and run summary flaunts for Crew Hub leaderboard and notifications (zero raw GPS coordinates)."
     },
     "/bugReports/{reportId}": {
       "schema": { "$ref": "#/entities/BugReport" },

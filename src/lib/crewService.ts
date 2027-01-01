@@ -3,6 +3,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -19,6 +20,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type {
+  CardioActivityRecord,
+  CrewGymConfig,
   CrewInfo,
   CrewMemberProfile,
   DailyLogRecord,
@@ -48,6 +51,38 @@ function toMs(val: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
   if (typeof val === 'number') return val;
   return Date.now();
+}
+
+function parseCrewGym(d: Record<string, unknown>): CrewGymConfig | null {
+  if (
+    typeof d.gymLat === 'number' &&
+    typeof d.gymLng === 'number' &&
+    typeof d.gymName === 'string' &&
+    d.gymName.trim().length >= 2
+  ) {
+    return {
+      name: d.gymName.trim().slice(0, 48),
+      lat: d.gymLat,
+      lng: d.gymLng,
+      radiusM:
+        typeof d.gymRadiusM === 'number'
+          ? Math.min(500, Math.max(50, Math.round(d.gymRadiusM)))
+          : 120,
+      updatedAtMs: typeof d.gymUpdatedAtMs === 'number' ? d.gymUpdatedAtMs : undefined,
+    };
+  }
+  return null;
+}
+
+function mapCrewInfo(id: string, d: Record<string, unknown>): CrewInfo {
+  return {
+    id,
+    name: String(d.name || 'Crew'),
+    inviteCode: String(d.inviteCode || ''),
+    ownerId: String(d.ownerId || ''),
+    memberIds: Array.isArray(d.memberIds) ? (d.memberIds as string[]) : [],
+    gym: parseCrewGym(d),
+  };
 }
 
 export async function upsertUserProfile(
@@ -217,13 +252,7 @@ export async function joinCrewByCode(
     await upsertCrewMemberProfile(crewId, uid, displayName, avatarInitial);
     const crewSnap = await getDoc(crewRef);
     const d = crewSnap.data()!;
-    return {
-      id: crewSnap.id,
-      name: d.name,
-      inviteCode: d.inviteCode,
-      ownerId: d.ownerId,
-      memberIds: d.memberIds,
-    };
+    return mapCrewInfo(crewSnap.id, d);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `crews/${crewId}`);
   }
@@ -234,14 +263,7 @@ export async function fetchMyCrew(uid: string, crewId?: string): Promise<CrewInf
     try {
       const snap = await getDoc(doc(db, 'crews', crewId));
       if (snap.exists()) {
-        const d = snap.data();
-        return {
-          id: snap.id,
-          name: d.name,
-          inviteCode: d.inviteCode,
-          ownerId: d.ownerId,
-          memberIds: d.memberIds,
-        };
+        return mapCrewInfo(snap.id, snap.data());
       }
     } catch {
       // Fall through to membership query
@@ -252,16 +274,131 @@ export async function fetchMyCrew(uid: string, crewId?: string): Promise<CrewInf
     const snaps = await getDocs(q);
     if (snaps.empty) return null;
     const s = snaps.docs[0];
-    const d = s.data();
-    return {
-      id: s.id,
-      name: d.name,
-      inviteCode: d.inviteCode,
-      ownerId: d.ownerId,
-      memberIds: d.memberIds,
-    };
+    return mapCrewInfo(s.id, s.data());
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'crews');
+  }
+}
+
+export async function updateCrewGymInCloud(
+  crewId: string,
+  gym: CrewGymConfig,
+): Promise<CrewGymConfig> {
+  const path = `crews/${crewId}`;
+  const clean: CrewGymConfig = {
+    name: gym.name.trim().slice(0, 48) || 'Crew Gym',
+    lat: Math.max(-90, Math.min(90, Number(gym.lat.toFixed(6)))),
+    lng: Math.max(-180, Math.min(180, Number(gym.lng.toFixed(6)))),
+    radiusM: Math.min(500, Math.max(50, Math.round(gym.radiusM))),
+    updatedAtMs: Date.now(),
+  };
+  try {
+    await updateDoc(doc(db, 'crews', crewId), {
+      gymName: clean.name,
+      gymLat: clean.lat,
+      gymLng: clean.lng,
+      gymRadiusM: clean.radiusM,
+      gymUpdatedAtMs: clean.updatedAtMs,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function clearCrewGymInCloud(crewId: string): Promise<void> {
+  const path = `crews/${crewId}`;
+  try {
+    await updateDoc(doc(db, 'crews', crewId), {
+      gymName: deleteField(),
+      gymLat: deleteField(),
+      gymLng: deleteField(),
+      gymRadiusM: deleteField(),
+      gymUpdatedAtMs: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateGymPresenceInCloud(
+  crewId: string,
+  uid: string,
+  displayName: string,
+  avatarInitial: string,
+  atGym: boolean,
+): Promise<void> {
+  const path = `crews/${crewId}/members/${uid}`;
+  const cleanName = (displayName.trim() || 'Member').slice(0, 48);
+  const cleanInitial = (avatarInitial || cleanName.slice(0, 1) || 'M').trim().toUpperCase().slice(0, 2) || 'M';
+  const ref = doc(db, 'crews', crewId, 'members', uid);
+  const checkInAtMs = atGym ? Date.now() : 0;
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        displayName: cleanName,
+        avatarInitial: cleanInitial,
+        atGym,
+        gymCheckInAtMs: checkInAtMs,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid,
+        displayName: cleanName,
+        avatarInitial: cleanInitial,
+        atGym,
+        gymCheckInAtMs: checkInAtMs,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveCardioActivityToCloud(
+  crewId: string,
+  activity: CardioActivityRecord,
+): Promise<void> {
+  const path = `crews/${crewId}/activities/${activity.id}`;
+  const payload: Record<string, unknown> = {
+    authorId: activity.authorId,
+    authorName: activity.authorName.slice(0, 48),
+    type: activity.type,
+    dateKey: activity.dateKey,
+    distanceMeters: Math.min(200000, Math.max(0, Math.round(activity.distanceMeters))),
+    durationSec: Math.min(86400, Math.max(0, Math.round(activity.durationSec))),
+    paceSecPerKm: Math.min(3600, Math.max(0, Math.round(activity.paceSecPerKm))),
+    approxSteps: Math.min(200000, Math.max(0, Math.round(activity.approxSteps))),
+    caloriesBurned: Math.min(20000, Math.max(0, Math.round(activity.caloriesBurned))),
+    startMs: Math.max(1, Math.round(activity.startMs)),
+    endMs: Math.max(Math.round(activity.startMs), Math.round(activity.endMs)),
+    createdAt: serverTimestamp(),
+  };
+  if (activity.note && activity.note.trim()) {
+    payload.note = activity.note.trim().slice(0, 140);
+  }
+  try {
+    await setDoc(doc(db, 'crews', crewId, 'activities', activity.id), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCardioActivityFromCloud(
+  crewId: string,
+  activityId: string,
+): Promise<void> {
+  const path = `crews/${crewId}/activities/${activityId}`;
+  try {
+    await deleteDoc(doc(db, 'crews', crewId, 'activities', activityId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
@@ -586,6 +723,8 @@ export function subscribeCrewData(
     onDailyLogs: (rows: DailyLogRecord[]) => void;
     onReactions: (rows: ReactionRecord[]) => void;
     onMembers?: (rows: CrewMemberProfile[]) => void;
+    onActivities?: (rows: CardioActivityRecord[]) => void;
+    onCrewMeta?: (crew: CrewInfo) => void;
   },
 ): () => void {
   const unsubWorkouts = onSnapshot(
@@ -708,9 +847,53 @@ export function subscribeCrewData(
                 avatarInitial: String(d.avatarInitial || 'T').slice(0, 2).toUpperCase(),
                 joinedAtMs: toMs(d.joinedAt),
                 updatedAtMs: toMs(d.updatedAt),
+                atGym: typeof d.atGym === 'boolean' ? d.atGym : false,
+                gymCheckInAtMs: typeof d.gymCheckInAtMs === 'number' ? d.gymCheckInAtMs : 0,
               };
             }),
           );
+        },
+        () => {},
+      )
+    : () => {};
+
+  const unsubActivities = callbacks.onActivities
+    ? onSnapshot(
+        query(collection(db, `crews/${crewId}/activities`), orderBy('createdAt', 'desc'), limit(80)),
+        (snaps) => {
+          callbacks.onActivities?.(
+            snaps.docs.map((s) => {
+              const d = s.data();
+              return {
+                id: s.id,
+                authorId: String(d.authorId || ''),
+                authorName: String(d.authorName || 'Teammate'),
+                type: d.type === 'run' ? 'run' : 'walk',
+                dateKey: String(d.dateKey || ''),
+                distanceMeters: Number(d.distanceMeters || 0),
+                durationSec: Number(d.durationSec || 0),
+                paceSecPerKm: Number(d.paceSecPerKm || 0),
+                approxSteps: Number(d.approxSteps || 0),
+                caloriesBurned: Number(d.caloriesBurned || 0),
+                note: typeof d.note === 'string' ? d.note : undefined,
+                startMs: Number(d.startMs || toMs(d.createdAt)),
+                endMs: Number(d.endMs || toMs(d.createdAt)),
+                createdAtMs: toMs(d.createdAt),
+              };
+            }),
+          );
+        },
+        () => {},
+      )
+    : () => {};
+
+  const unsubCrewMeta = callbacks.onCrewMeta
+    ? onSnapshot(
+        doc(db, 'crews', crewId),
+        (snap) => {
+          if (snap.exists()) {
+            callbacks.onCrewMeta?.(mapCrewInfo(snap.id, snap.data()));
+          }
         },
         () => {},
       )
@@ -722,6 +905,8 @@ export function subscribeCrewData(
     unsubLogs();
     unsubReactions();
     unsubMembers();
+    unsubActivities();
+    unsubCrewMeta();
   };
 }
 

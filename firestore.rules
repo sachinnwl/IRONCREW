@@ -80,12 +80,21 @@ service cloud.firestore {
 
     function isValidCrew(data) {
       return data.keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'name', 'inviteCode', 'ownerId', 'memberIds',
+          'gymName', 'gymLat', 'gymLng', 'gymRadiusM', 'gymUpdatedAtMs',
+          'createdAt', 'updatedAt'
+        ]) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 48 &&
         isValidInviteCode(data.inviteCode) &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 5 &&
         data.memberIds[0] is string &&
+        (!('gymName' in data) || (data.gymName is string && data.gymName.size() >= 2 && data.gymName.size() <= 48)) &&
+        (!('gymLat' in data) || (data.gymLat is number && data.gymLat >= -90 && data.gymLat <= 90)) &&
+        (!('gymLng' in data) || (data.gymLng is number && data.gymLng >= -180 && data.gymLng <= 180)) &&
+        (!('gymRadiusM' in data) || (data.gymRadiusM is number && data.gymRadiusM >= 50 && data.gymRadiusM <= 500)) &&
+        (!('gymUpdatedAtMs' in data) || (data.gymUpdatedAtMs is number && data.gymUpdatedAtMs > 0)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -182,13 +191,45 @@ service cloud.firestore {
 
     function isValidCrewMember(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'avatarInitial', 'joinedAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'avatarInitial', 'joinedAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'avatarInitial',
+          'atGym', 'gymCheckInAtMs', 'joinedAt', 'updatedAt'
+        ]) &&
         data.uid == userId &&
         data.uid == request.auth.uid &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48 &&
         data.avatarInitial is string && data.avatarInitial.size() >= 1 && data.avatarInitial.size() <= 2 &&
+        (!('atGym' in data) || data.atGym is bool) &&
+        (!('gymCheckInAtMs' in data) || (data.gymCheckInAtMs is number && data.gymCheckInAtMs >= 0)) &&
         data.joinedAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidCardioActivity(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'type', 'dateKey',
+          'distanceMeters', 'durationSec', 'paceSecPerKm',
+          'approxSteps', 'caloriesBurned', 'startMs', 'endMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'type', 'dateKey',
+          'distanceMeters', 'durationSec', 'paceSecPerKm',
+          'approxSteps', 'caloriesBurned', 'note',
+          'startMs', 'endMs', 'createdAt'
+        ]) &&
+        data.authorId == request.auth.uid &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 48 &&
+        data.type in ['walk', 'run'] &&
+        data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 200000 &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400 &&
+        data.paceSecPerKm is number && data.paceSecPerKm >= 0 && data.paceSecPerKm <= 3600 &&
+        data.approxSteps is number && data.approxSteps >= 0 && data.approxSteps <= 200000 &&
+        data.caloriesBurned is number && data.caloriesBurned >= 0 && data.caloriesBurned <= 20000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 140)) &&
+        data.startMs is number && data.startMs > 0 &&
+        data.endMs is number && data.endMs >= data.startMs &&
+        data.createdAt is timestamp;
     }
 
     function isValidBugReport(data) {
@@ -287,7 +328,12 @@ service cloud.firestore {
             incoming().memberIds.size() == existing().memberIds.size() - 1 &&
             existing().memberIds.hasAll(incoming().memberIds) &&
             !(request.auth.uid in incoming().memberIds) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])) ||
+          // Action 4: Any crew member sets, updates, or clears the shared Crew Gym pin
+          (request.auth.uid in existing().memberIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'gymName', 'gymLat', 'gymLng', 'gymRadiusM', 'gymUpdatedAtMs', 'updatedAt'
+            ]))
         );
       allow delete: if isVerifiedUser() && isValidId(crewId) &&
         existing().ownerId == request.auth.uid;
@@ -393,12 +439,26 @@ service cloud.firestore {
           incoming().joinedAt == existing().joinedAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'avatarInitial', 'updatedAt'
+            'displayName', 'avatarInitial', 'atGym', 'gymCheckInAtMs', 'updatedAt'
           ]) &&
           isCrewMember(crewId);
         allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(userId) &&
           isCrewMember(crewId) &&
           (request.auth.uid == userId || isCrewOwner(crewId));
+      }
+
+      // ---- Cardio Activities Subcollection (Walk/Run summary flaunts, zero raw GPS trails) ----
+      match /activities/{activityId} {
+        allow get: if isValidId(crewId) && isValidId(activityId) && isCrewMember(crewId);
+        allow list: if isCrewMember(crewId);
+        allow create: if isVerifiedUser() && isValidId(crewId) && isValidId(activityId) &&
+          isValidCardioActivity(incoming()) &&
+          incoming().createdAt == request.time &&
+          isCrewMember(crewId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(crewId) && isValidId(activityId) &&
+          isCrewMember(crewId) &&
+          (existing().authorId == request.auth.uid || isCrewOwner(crewId));
       }
     }
 

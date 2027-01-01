@@ -5,13 +5,16 @@ import {
   Copy,
   Crown,
   Flame,
+  Footprints,
   Hand,
   Lock,
   LogIn,
+  MapPin,
   Megaphone,
   Share2,
   Shield,
   Sparkles,
+  Trash2,
   Trophy,
   UserPlus,
   Users,
@@ -19,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type {
+  CardioActivityRecord,
   CrewAlertItem,
   CrewInfo,
   CrewMemberProfile,
@@ -40,6 +44,12 @@ import {
   getTtlDaysRemaining,
   isPlaceholderDisplayName,
 } from '../lib/analytics';
+import {
+  formatDistanceKm,
+  formatDurationClock,
+  formatPace,
+  isMemberAtGymNow,
+} from '../lib/geoActivity';
 import { triggerHaptic } from '../lib/feedback';
 import posterTextureImg from '../assets/images/ironcrew_poster_texture_1798554706057.jpg';
 
@@ -78,6 +88,11 @@ interface Props {
   crewAlerts: CrewAlertItem[];
   unreadAlertCount: number;
   onMarkAlertsRead: () => void;
+  cardioActivities?: CardioActivityRecord[];
+  onOpenGymPin?: () => void;
+  onOpenRunTracker?: () => void;
+  onDeleteCardioActivity?: (id: string) => void;
+  isAtGymNow?: boolean;
 }
 
 const TIER_ACCENT: Record<IronRankSummary['tier'], string> = {
@@ -128,8 +143,13 @@ export const CrewView: React.FC<Props> = ({
   crewAlerts,
   unreadAlertCount,
   onMarkAlertsRead,
+  cardioActivities = [],
+  onOpenGymPin,
+  onOpenRunTracker,
+  onDeleteCardioActivity,
+  isAtGymNow = false,
 }) => {
-  const [feedTab, setFeedTab] = useState<'leaderboard' | 'milestones'>('leaderboard');
+  const [feedTab, setFeedTab] = useState<'leaderboard' | 'milestones' | 'cardio'>('leaderboard');
   const [sortBy, setSortBy] = useState<'pr' | 'volume' | 'consistency'>('volume');
   const [crewNameInput, setCrewNameInput] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -308,6 +328,10 @@ export const CrewView: React.FC<Props> = ({
           ? logToday.streakDay
           : Math.min(workoutDatesByUid.get(uid)?.size ?? 0, 6);
 
+      const atGym = isMe
+        ? isAtGymNow || isMemberAtGymNow(docMeta ?? {})
+        : isMemberAtGymNow(docMeta ?? {});
+
       return {
         uid,
         displayName,
@@ -320,16 +344,47 @@ export const CrewView: React.FC<Props> = ({
         workoutDone,
         allDoneToday,
         streak,
+        atGym,
       };
     });
 
-    // Sort: Captain first, then You, then highest streak
+    // Sort: Captain first, then You, then At Gym, then highest streak
     return items.sort((a, b) => {
       if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+      if (a.atGym !== b.atGym) return a.atGym ? -1 : 1;
       return b.streak - a.streak;
     });
-  }, [crew, crewMembers, workouts, dailyLogs, todayKey, currentUid, todayLog, settings.displayName, settings.avatarInitial, streakData.currentStreak]);
+  }, [crew, crewMembers, workouts, dailyLogs, todayKey, currentUid, todayLog, settings.displayName, settings.avatarInitial, streakData.currentStreak, isAtGymNow]);
+
+  const atGymCount = useMemo(
+    () => crewRoster.filter((m) => m.atGym).length,
+    [crewRoster],
+  );
+
+  const cardioLeaderboard = useMemo(() => {
+    const map = new Map<
+      string,
+      { uid: string; name: string; distanceMeters: number; approxSteps: number; calories: number; count: number }
+    >();
+    for (const a of cardioActivities) {
+      const prev = map.get(a.authorId) ?? {
+        uid: a.authorId,
+        name: a.authorName,
+        distanceMeters: 0,
+        approxSteps: 0,
+        calories: 0,
+        count: 0,
+      };
+      prev.name = a.authorName;
+      prev.distanceMeters += a.distanceMeters;
+      prev.approxSteps += a.approxSteps;
+      prev.calories += a.caloriesBurned;
+      prev.count += 1;
+      map.set(a.authorId, prev);
+    }
+    return Array.from(map.values()).sort((a, b) => b.distanceMeters - a.distanceMeters);
+  }, [cardioActivities]);
 
   const selectedMember = useMemo(
     () => (selectedMemberUid ? crewRoster.find((m) => m.uid === selectedMemberUid) ?? null : null),
@@ -532,6 +587,45 @@ export const CrewView: React.FC<Props> = ({
           </div>
         ) : (
           <div className="mt-4 border-t border-hairline pt-4 space-y-3">
+            {/* Shared Crew Gym Pin + Quick Launch */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2.5">
+              <button
+                type="button"
+                onClick={onOpenGymPin}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                    atGymCount > 0 ? 'bg-emerald-accent/12 text-emerald-accent' : 'bg-surface text-ink-muted'
+                  }`}
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-ink">
+                    {crew?.gym?.name || 'Pin Crew Gym'}
+                  </span>
+                  <span className="block text-[10px] text-ink-muted">
+                    {atGymCount > 0
+                      ? `${atGymCount} live at the gym`
+                      : crew?.gym
+                        ? `${crew.gym.radiusM}m zone · tap to check in`
+                        : 'Set shared geofence for arrival alerts'}
+                  </span>
+                </span>
+              </button>
+              {onOpenRunTracker && (
+                <button
+                  type="button"
+                  onClick={onOpenRunTracker}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-accent/12 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-accent transition hover:bg-emerald-accent/20 cursor-pointer"
+                >
+                  <Footprints className="h-3.5 w-3.5" />
+                  <span>Walk / Run</span>
+                </button>
+              )}
+            </div>
+
             <div className="flex items-center justify-between text-[11px] text-ink-muted">
               <span className="font-medium text-ink-soft">Squad roster</span>
               <span className="font-mono tabular-nums">{crewRoster.length}/5 filled</span>
@@ -548,17 +642,19 @@ export const CrewView: React.FC<Props> = ({
                       triggerHaptic(8);
                       setSelectedMemberUid((prev) => (prev === member.uid ? null : member.uid));
                     }}
-                    title={`${member.displayName} · ${member.streak}d streak${member.allDoneToday ? ' · All 3 closed' : ''}`}
-                    className={`flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 transition-colors cursor-pointer ${
+                    title={`${member.displayName} · ${member.streak}d streak${member.atGym ? ' · At the Gym' : ''}${member.allDoneToday ? ' · All 3 closed' : ''}`}
+                    className={`flex min-h-[82px] flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 transition-colors cursor-pointer ${
                       selected
                         ? 'border-emerald-accent/60 bg-emerald-accent/10'
-                        : 'border-hairline bg-canvas/80 hover:border-hairline-active'
+                        : member.atGym
+                          ? 'border-emerald-accent/45 bg-emerald-accent/10'
+                          : 'border-hairline bg-canvas/80 hover:border-hairline-active'
                     }`}
                   >
                     <div className="relative">
                       <span
                         className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold ${
-                          member.allDoneToday
+                          member.atGym || member.allDoneToday
                             ? 'border-emerald-accent/65 bg-emerald-accent/15 text-emerald-accent'
                             : 'border-hairline bg-surface-raised text-ink'
                         }`}
@@ -571,19 +667,32 @@ export const CrewView: React.FC<Props> = ({
                           className="absolute -left-1.5 -top-2 h-3.5 w-3.5 -rotate-12 text-amber-accent fill-amber-accent drop-shadow-sm"
                         />
                       )}
-                      <span
-                        aria-hidden="true"
-                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-canvas ${
-                          member.allDoneToday ? 'bg-emerald-cta' : 'bg-ink-ghost'
-                        }`}
-                      />
+                      {member.atGym ? (
+                        <span className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3 items-center justify-center">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-cta opacity-75" />
+                          <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-cta ring-2 ring-canvas" />
+                        </span>
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-canvas ${
+                            member.allDoneToday ? 'bg-emerald-cta' : 'bg-ink-ghost'
+                          }`}
+                        />
+                      )}
                     </div>
                     <span className="max-w-full truncate text-[11px] font-medium leading-tight text-ink">
                       {member.firstName}
                     </span>
-                    <span className="font-mono text-[10px] leading-none tabular-nums text-ink-muted">
-                      {member.streak}d
-                    </span>
+                    {member.atGym ? (
+                      <span className="rounded bg-emerald-cta px-1 py-px text-[8px] font-extrabold uppercase tracking-wider text-on-accent leading-none">
+                        AT GYM
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[10px] leading-none tabular-nums text-ink-muted">
+                        {member.streak}d
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -800,18 +909,19 @@ export const CrewView: React.FC<Props> = ({
 
           {/* Clean Leaderboard / Milestones Switcher */}
           <div className="space-y-4">
-            <div className="grid grid-cols-2 rounded-xl border border-hairline bg-surface p-1 sm:inline-flex">
+            <div className="grid grid-cols-3 rounded-xl border border-hairline bg-surface p-1 sm:inline-flex">
               {(
                 [
-                  { id: 'leaderboard', label: 'Rivalry Board' },
-                  { id: 'milestones', label: 'PRs & Hype Feed' },
+                  { id: 'leaderboard', label: 'Rivalry' },
+                  { id: 'milestones', label: 'PRs & Hype' },
+                  { id: 'cardio', label: 'Walk & Run' },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setFeedTab(tab.id)}
-                  className={`min-h-[38px] rounded-lg px-4 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[38px] rounded-lg px-2 sm:px-3 text-[11px] sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
                     feedTab === tab.id
                       ? 'bg-surface-raised text-ink'
                       : 'text-ink-muted hover:text-ink'
@@ -944,6 +1054,121 @@ export const CrewView: React.FC<Props> = ({
                     );
                   })}
                 </div>
+              </section>
+            ) : feedTab === 'cardio' ? (
+              <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Footprints className="h-4 w-4 text-emerald-accent" />
+                    <h3 className="text-base font-semibold text-ink">Walk &amp; Run Hub</h3>
+                  </div>
+                  {onOpenRunTracker && (
+                    <button
+                      type="button"
+                      onClick={onOpenRunTracker}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-cta px-3.5 text-xs font-bold text-on-accent cursor-pointer"
+                    >
+                      <Footprints className="h-3.5 w-3.5" />
+                      <span>Start Walk / Run</span>
+                    </button>
+                  )}
+                </div>
+
+                {cardioLeaderboard.length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-hairline bg-canvas p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      Distance &amp; Steps Leaderboard
+                    </p>
+                    <div className="divide-y divide-hairline">
+                      {cardioLeaderboard.slice(0, 5).map((row, idx) => (
+                        <div key={row.uid} className="flex items-center justify-between py-2 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-4 font-mono text-ink-muted tabular-nums">#{idx + 1}</span>
+                            <span className="truncate font-semibold text-ink">{row.name}</span>
+                            <span className="text-[10px] text-ink-muted tabular-nums">
+                              {row.approxSteps.toLocaleString()} steps
+                            </span>
+                          </div>
+                          <span className="font-mono font-bold text-emerald-accent tabular-nums">
+                            {formatDistanceKm(row.distanceMeters)} km
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {cardioActivities.length === 0 ? (
+                  <p className="text-sm text-ink-muted">
+                    No crew walks or runs posted yet. Start a live outdoor session and flaunt your distance here!
+                  </p>
+                ) : (
+                  <div className="divide-y divide-hairline">
+                    {cardioActivities.slice(0, 15).map((act) => {
+                      const fbCount = countReactions(act.id, 'fistbump');
+                      const fireCount = countReactions(act.id, 'fire');
+                      const didFb = hasReacted(act.id, 'fistbump');
+                      const didFire = hasReacted(act.id, 'fire');
+                      const canDelete = act.authorId === currentUid || crew?.ownerId === currentUid;
+                      return (
+                        <div key={act.id} className="space-y-2 py-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-ink">
+                                {act.authorName} · {act.type === 'run' ? 'Run' : 'Walk'}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] tabular-nums text-emerald-accent">
+                                {formatDistanceKm(act.distanceMeters)} km · {formatPace(act.paceSecPerKm)}/km · {formatDurationClock(act.durationSec)}
+                              </p>
+                              <p className="text-[11px] tabular-nums text-ink-muted">
+                                {act.approxSteps.toLocaleString()} steps · {act.caloriesBurned} kcal · {act.dateKey}
+                              </p>
+                              {act.note && (
+                                <p className="mt-1 text-xs italic text-ink-soft">&ldquo;{act.note}&rdquo;</p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onReact(act.id, 'fistbump')}
+                                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2 text-xs font-medium tabular-nums cursor-pointer ${
+                                  didFb
+                                    ? 'border-emerald-accent bg-emerald-accent/15 text-emerald-accent'
+                                    : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+                                }`}
+                              >
+                                <Hand className="h-3.5 w-3.5" />
+                                <span>{fbCount}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onReact(act.id, 'fire')}
+                                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2 text-xs font-medium tabular-nums cursor-pointer ${
+                                  didFire
+                                    ? 'border-amber-accent bg-amber-accent/15 text-amber-accent'
+                                    : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+                                }`}
+                              >
+                                <Flame className="h-3.5 w-3.5" />
+                                <span>{fireCount}</span>
+                              </button>
+                              {canDelete && onDeleteCardioActivity && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteCardioActivity(act.id)}
+                                  aria-label="Delete activity post"
+                                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-xl border border-hairline bg-canvas text-ink-muted hover:text-rose-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
             ) : (
               <section className="rounded-2xl border border-hairline bg-surface obsidian-card p-5 sm:p-6">
