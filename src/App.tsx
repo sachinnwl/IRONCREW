@@ -2910,8 +2910,14 @@ export default function App() {
             onRepeatYesterdaySlot={handleCopyYesterdayMealSlot}
             onOpenNutrition={openNutrition}
             onOpenBodyProfile={() => setBodyProfileOpen(true)}
-            onOpenScanner={() => setBarcodeOpen(true)}
-            onOpenRecipes={() => setRecipeModalOpen(true)}
+            onOpenScanner={(mealSlot) => {
+              if (mealSlot) setNutritionSheetMealSlot(mealSlot);
+              setBarcodeOpen(true);
+            }}
+            onOpenRecipes={(mealSlot) => {
+              if (mealSlot) setNutritionSheetMealSlot(mealSlot);
+              setRecipeModalOpen(true);
+            }}
           />
         )}
 
