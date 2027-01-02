@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Apple,
   Beef,
+  Bell,
   Check,
   ChefHat,
   ChevronLeft,
@@ -21,6 +22,7 @@ import {
   Sun,
   Trash2,
   Utensils,
+  X,
 } from 'lucide-react';
 import type {
   FoodLogEntry,
@@ -31,7 +33,11 @@ import type {
 import { FOOD_DATABASE } from '../data/foods';
 import { computeBodyPlan } from '../lib/analytics';
 import { triggerHaptic } from '../lib/feedback';
-import { getDefaultMealSlot } from '../lib/mealWindows';
+import {
+  getDefaultMealSlot,
+  getMealSchedule,
+  getMissedMealSlotsForNow,
+} from '../lib/mealWindows';
 import type { DailyIntake } from './DailyTargetsCard';
 import type { NutritionSheetTab } from './NutritionSheet';
 
@@ -155,6 +161,19 @@ export const FuelView: React.FC<Props> = ({
     },
   ];
 
+  const [dismissedMissedSlots, setDismissedMissedSlots] = useState<MealSlot[]>([]);
+  const missedMeals = useMemo(() => {
+    if (settings.mealWindowAlertsEnabled === false) return [];
+    return getMissedMealSlotsForNow(
+      todayNutrition.entries,
+      Boolean(settings.snackAlertEnabled),
+    ).filter((slot) => !dismissedMissedSlots.includes(slot));
+  }, [
+    todayNutrition.entries,
+    settings.mealWindowAlertsEnabled,
+    settings.snackAlertEnabled,
+    dismissedMissedSlots,
+  ]);
   const [mealViewMode, setMealViewMode] = useState<'deck' | 'list'>(() => {
     try {
       return localStorage.getItem(FUEL_VIEW_MODE_KEY) === 'list' ? 'list' : 'deck';
@@ -658,6 +677,62 @@ export const FuelView: React.FC<Props> = ({
           </div>
         </div>
       </section>
+
+      {/* Subtle Time-Aware Missed Meal Nudge (no clock times shown) */}
+      {missedMeals.length > 0 && (() => {
+        const slot = missedMeals[0];
+        const sched = getMealSchedule(slot);
+        const yCount = yesterdayEntries.filter((e) => e.meal === slot).length;
+        return (
+          <section className="rounded-2xl border border-amber-accent/35 bg-amber-accent/[0.08] px-4 py-3 flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-accent/35 bg-amber-accent/15 text-amber-accent">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink">{sched.title}</p>
+                  <p className="text-[11px] text-ink-muted">{sched.body}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={`Dismiss ${sched.label} reminder`}
+                onClick={() => setDismissedMissedSlots((prev) => [...prev, slot])}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface hover:text-ink cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pl-10">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenNutrition('food', slot);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-cta px-3 text-xs font-semibold text-on-accent hover:bg-emerald-cta-hover cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Log {sched.label}</span>
+              </button>
+              {yCount > 0 && onRepeatYesterdaySlot && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic([10, 14, 16]);
+                    onRepeatYesterdaySlot(slot);
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-ink hover:border-emerald-accent/50 hover:text-emerald-accent cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3 w-3 text-emerald-accent" />
+                  <span>Repeat yesterday</span>
+                </button>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Today's Meals — Swipeable Focus Deck or Stacked List */}
       <section className="space-y-3">

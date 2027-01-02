@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.4.9)'
+        description: 'Release version (e.g. 1.5.1)'
         required: false
-        default: '1.4.9'
+        default: '1.5.1'
       notes:
         description: 'Short release notes shown in the in-app Update Banner'
         required: false
-        default: 'SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts.'
+        default: 'Fixed silent Android notifications with loud bundled bell sounds, instant volume persistence, smarter time-aware missed meal reminders, and notification tap deep-linking.'
 
 permissions:
   contents: write
@@ -82,17 +82,17 @@ jobs:
           else
             RAW_VER="${INPUT_VERSION}"
           fi
-          RAW_VER="${RAW_VER:-1.4.9}"
+          RAW_VER="${RAW_VER:-1.5.1}"
           RAW_VER="$(echo "$RAW_VER" | tr -cd '0-9.')"
-          RAW_VER="${RAW_VER:-1.4.9}"
+          RAW_VER="${RAW_VER:-1.5.1}"
           MAJOR=$(echo "$RAW_VER" | cut -d. -f1 | tr -cd '0-9')
           MINOR=$(echo "$RAW_VER" | cut -d. -f2 | tr -cd '0-9')
           PATCH=$(echo "$RAW_VER" | cut -d. -f3 | tr -cd '0-9')
-          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-4}; PATCH=${PATCH:-9}
+          MAJOR=${MAJOR:-1}; MINOR=${MINOR:-5}; PATCH=${PATCH:-1}
           VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
-            NOTES="SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts."
+            NOTES="Fixed silent Android notifications with loud bundled bell sounds, instant volume persistence, smarter time-aware missed meal reminders, and notification tap deep-linking."
           fi
           {
             echo "version=$RAW_VER"
@@ -404,6 +404,14 @@ jobs:
           elif [ -f "public/pwa-512x512.png" ]; then
             cp -f public/pwa-512x512.png android/app/src/main/res/drawable/ic_stat_ironcrew.png || true
           fi
+          # Verify bundled loud notification audio files are present for Android channels
+          for snd in ironcrew_rest.wav ironcrew_audit.wav ironcrew_meal.wav ironcrew_crew.wav; do
+            if [ ! -f "android/app/src/main/res/raw/$snd" ]; then
+              echo "::error::Missing notification sound file android/app/src/main/res/raw/$snd"
+              exit 1
+            fi
+          done
+          echo "Verified all 4 custom notification sound files in android/app/src/main/res/raw/"
           # Ensure minSdkVersion >= 26 for Health Connect and enable Google Sign-In dependencies
           node -e '
             const fs = require("fs");

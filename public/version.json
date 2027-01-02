@@ -1,12 +1,12 @@
 {
-  "version": "1.4.9",
-  "versionCode": 10409,
+  "version": "1.5.1",
+  "versionCode": 10501,
   "releaseUrl": "https://github.com/sachinnwl/IRONCREW/releases/latest",
-  "notes": "SparkyFitness-inspired local-first upgrades: free OpenFoodFacts barcode scanner with offline cache, multi-ingredient recipe builder with per-serving macros, and body tape measurements with US Navy body fat % trend charts.",
+  "notes": "Fixed silent Android notifications with loud bundled bell sounds, instant volume persistence, smarter time-aware missed meal reminders, and notification tap deep-linking.",
   "highlights": [
-    "Free OpenFoodFacts barcode scanner: scan packaged Indian/global foods with live camera or manual entry, toggle per-serving vs per-100g, and cache offline forever",
-    "Multi-ingredient recipe builder: combine Indian dishes, custom foods, and scanned items with servings yield, prep notes, live per-serving macros, and 1-tap logging",
-    "Body tape measurements & US Navy body fat %: log neck, waist, hips, chest, abdomen, biceps, and thighs in Progress → Body with automatic lean/fat mass and Recharts trends",
-    "100% private & local-first: zero API keys, zero new accounts, and included automatically in your JSON backup & restore"
+    "Loud Android notification sounds fixed: replaced broken default sound references with 4 custom bundled audio chimes across fresh notification channels",
+    "Instant volume & mute memory: slider and mute changes now save immediately on drag and are never overwritten on close or cloud sync",
+    "Reliable missed meal reminders: live 60-second & resume checks trigger Breakfast/Lunch/Dinner prompts right on time, with inline Fuel cards and tap-to-log deep-linking",
+    "Includes redesigned Fuel Hero ring, swipeable Today's Meals card deck, barcode scanner, recipes & body tape measurements"
   ]
 }

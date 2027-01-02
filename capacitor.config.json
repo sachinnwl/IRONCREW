@@ -29,7 +29,8 @@
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_ironcrew",
-      "iconColor": "#00E5A0"
+      "iconColor": "#00E5A0",
+      "sound": "ironcrew_audit.wav"
     },
     "FirebaseAuthentication": {
       "skipNativeAuth": true,

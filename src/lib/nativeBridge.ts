@@ -15,25 +15,35 @@ const REST_NOTIFICATION_ID = 1001;
 const AUDIT_NOTIFICATION_ID = 1002;
 const AUDIT_RETRY_NOTIFICATION_ID = 1003;
 
-// Android permanently locks channel importance & sound once created — bump to -v2 so existing
-// installs immediately get heads-up banners and full mobile-volume notification sounds.
+// Android permanently locks channel importance & sound once created — bump to -v3/-v2 so
+// existing installs immediately switch off the old silent `sound: 'default'` channels and
+// get real bundled res/raw/ironcrew_*.wav loud notification audio without reinstalling.
 const LEGACY_CHANNEL_IDS = [
   'ironcrew-rest-alerts',
   'ironcrew-daily-audit',
   'ironcrew-crew-alerts',
+  'ironcrew-rest-alerts-v2',
+  'ironcrew-daily-audit-v2',
+  'ironcrew-crew-alerts-v2',
+  'ironcrew-meals-v1',
 ];
-const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v2';
-const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v2';
-const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v2';
-const MEAL_CHANNEL_ID = 'ironcrew-meals-v1';
+const REST_CHANNEL_ID = 'ironcrew-rest-alerts-v3';
+const AUDIT_CHANNEL_ID = 'ironcrew-daily-audit-v3';
+const CREW_CHANNEL_ID = 'ironcrew-crew-alerts-v3';
+const MEAL_CHANNEL_ID = 'ironcrew-meals-v2';
 
-export const APP_VERSION = '1.4.9';
-export const APP_VERSION_CODE = 10409;
+const SOUND_REST = 'ironcrew_rest.wav';
+const SOUND_AUDIT = 'ironcrew_audit.wav';
+const SOUND_CREW = 'ironcrew_crew.wav';
+const SOUND_MEAL = 'ironcrew_meal.wav';
+
+export const APP_VERSION = '1.5.1';
+export const APP_VERSION_CODE = 10501;
 export const CURRENT_RELEASE_NOTES: string[] = [
-  'Free OpenFoodFacts barcode scanner with live camera, manual lookup, and offline caching',
-  'Multi-ingredient recipe & meal builder with servings yield and auto per-serving macros',
-  'Body tape measurements & US Navy body fat % calculator with trend charts in Progress → Body',
-  '100% local-first privacy — automatically included in your JSON backup & restore',
+  'Fixed silent Android notifications with real loud bundled sounds for Rest Timer, Evening Audit, Meals & Crew Alerts',
+  'Notification volume & mute preferences now persist instantly when dragged — never lost on close or cloud sync',
+  'Smarter time-aware missed meal reminders with live background checks, notification tap deep-linking & inline Fuel prompt',
+  'Includes redesigned Fuel Hero ring, swipeable Today’s Meals deck, barcode scanner, recipes & body tape measurements',
 ];
 
 export function isNativeAndroid(): boolean {
@@ -87,6 +97,65 @@ export async function applyDarkSystemBars(): Promise<void> {
   await applySystemBarsForTheme(saved);
 }
 
+let channelsReady = false;
+
+export async function ensureNotificationChannels(force = false): Promise<void> {
+  if (!isNativeAndroid()) return;
+  if (channelsReady && !force) return;
+  try {
+    for (const oldId of LEGACY_CHANNEL_IDS) {
+      await LocalNotifications.deleteChannel({ id: oldId }).catch(() => {});
+    }
+    await LocalNotifications.createChannel({
+      id: REST_CHANNEL_ID,
+      name: 'Rest Timer Alerts (Loud)',
+      description: 'High-priority alert with loud bell chime & vibration when your rest countdown finishes',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: '#00E5A0',
+      sound: SOUND_REST,
+    });
+    await LocalNotifications.createChannel({
+      id: AUDIT_CHANNEL_ID,
+      name: 'Evening Streak Audit (Loud)',
+      description: 'Loud double-bell reminder to close your daily Water, Food, and Workout cycle',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: '#F59E0B',
+      sound: SOUND_AUDIT,
+    });
+    await LocalNotifications.createChannel({
+      id: CREW_CHANNEL_ID,
+      name: 'Crew PRs & Nudges (Loud)',
+      description: 'Live alerts with chime when teammates hit PRs, arrive at the gym, post walks/runs, or send streak nudges',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: '#00E5A0',
+      sound: SOUND_CREW,
+    });
+    await LocalNotifications.createChannel({
+      id: MEAL_CHANNEL_ID,
+      name: 'Meal Logging Reminders',
+      description: 'Clear chime alert when a meal slot was missed today',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+      lightColor: '#F59E0B',
+      sound: SOUND_MEAL,
+    });
+    channelsReady = true;
+  } catch {
+    // ignore channel errors on older OS versions
+  }
+}
+
 /**
  * Configures theme-matched edge-to-edge status/nav bars, hides splash cleanly, and prepares
  * Android notification channels. Safe no-op on web browsers.
@@ -99,59 +168,7 @@ export async function initNativeShell(): Promise<void> {
   } catch {
     // ignore
   }
-  if (isNativeAndroid()) {
-    try {
-      for (const oldId of LEGACY_CHANNEL_IDS) {
-        await LocalNotifications.deleteChannel({ id: oldId }).catch(() => {});
-      }
-      await LocalNotifications.createChannel({
-        id: REST_CHANNEL_ID,
-        name: 'Rest Timer Alerts (Loud)',
-        description: 'High-priority alert with sound & vibration when your rest countdown finishes',
-        importance: 5,
-        visibility: 1,
-        vibration: true,
-        lights: true,
-        lightColor: '#00E5A0',
-        sound: 'default',
-      });
-      await LocalNotifications.createChannel({
-        id: AUDIT_CHANNEL_ID,
-        name: 'Evening Streak Audit (Loud)',
-        description: 'High-priority heads-up reminder to close your daily Water, Food, and Workout cycle',
-        importance: 5,
-        visibility: 1,
-        vibration: true,
-        lights: true,
-        lightColor: '#F59E0B',
-        sound: 'default',
-      });
-      await LocalNotifications.createChannel({
-        id: CREW_CHANNEL_ID,
-        name: 'Crew PRs & Nudges (Loud)',
-        description: 'High-priority live alerts when teammates hit PRs, arrive at the gym, post walks/runs, or send streak nudges',
-        importance: 5,
-        visibility: 1,
-        vibration: true,
-        lights: true,
-        lightColor: '#00E5A0',
-        sound: 'default',
-      });
-      await LocalNotifications.createChannel({
-        id: MEAL_CHANNEL_ID,
-        name: 'Meal Logging Reminders',
-        description: 'Gentle heads-up alert when a meal slot was missed today',
-        importance: 4,
-        visibility: 1,
-        vibration: true,
-        lights: true,
-        lightColor: '#F59E0B',
-        sound: 'default',
-      });
-    } catch {
-      // ignore channel errors on older OS versions
-    }
-  }
+  await ensureNotificationChannels(true);
 }
 
 /**
@@ -218,6 +235,7 @@ export async function scheduleRestNotification(
 ): Promise<void> {
   if (!isNativePlatform() || !enabled || durationSec < 5) return;
   try {
+    await ensureNotificationChannels();
     await cancelRestNotification();
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') return;
@@ -228,7 +246,8 @@ export async function scheduleRestNotification(
           title: 'Rest complete',
           body: 'Next working set ready — lock in.',
           channelId: REST_CHANNEL_ID,
-          sound: muted ? undefined : 'default',
+          sound: muted ? undefined : SOUND_REST,
+          extra: { targetTab: 'train' },
           schedule: { at: new Date(Date.now() + durationSec * 1000), allowWhileIdle: true },
         },
       ],
@@ -286,6 +305,7 @@ export async function scheduleEveningAuditReminder(
 ): Promise<void> {
   if (!isNativePlatform()) return;
   try {
+    await ensureNotificationChannels();
     await LocalNotifications.cancel({
       notifications: [{ id: AUDIT_NOTIFICATION_ID }, { id: AUDIT_RETRY_NOTIFICATION_ID }],
     });
@@ -308,7 +328,8 @@ export async function scheduleEveningAuditReminder(
             title: 'Evening streak check',
             body: 'Finish Water, Food, and Workout to keep your 6-day cycle alive.',
             channelId: AUDIT_CHANNEL_ID,
-            sound: 'default',
+            sound: SOUND_AUDIT,
+            extra: { targetTab: 'audit' },
             schedule: { at: tomorrowTarget, allowWhileIdle: true },
           },
         ],
@@ -328,6 +349,7 @@ export async function scheduleEveningAuditReminder(
       body: string;
       channelId: string;
       sound: string;
+      extra?: Record<string, string>;
       schedule: { at: Date; allowWhileIdle: boolean };
     }> = [];
 
@@ -337,7 +359,8 @@ export async function scheduleEveningAuditReminder(
         title: 'Evening streak check',
         body: bodyText,
         channelId: AUDIT_CHANNEL_ID,
-        sound: 'default',
+        sound: SOUND_AUDIT,
+        extra: { targetTab: 'audit' },
         schedule: { at: primaryToday, allowWhileIdle: true },
       });
     }
@@ -348,7 +371,8 @@ export async function scheduleEveningAuditReminder(
         title: 'Last call — protect your streak',
         body: bodyText,
         channelId: AUDIT_CHANNEL_ID,
-        sound: 'default',
+        sound: SOUND_AUDIT,
+        extra: { targetTab: 'audit' },
         schedule: { at: retryToday, allowWhileIdle: true },
       });
     }
@@ -360,7 +384,8 @@ export async function scheduleEveningAuditReminder(
         title: 'Evening streak check',
         body: 'Finish Water, Food, and Workout to keep your 6-day cycle alive.',
         channelId: AUDIT_CHANNEL_ID,
-        sound: 'default',
+        sound: SOUND_AUDIT,
+        extra: { targetTab: 'audit' },
         schedule: { at: nextTrainingDayAt(clampedHour, true), allowWhileIdle: true },
       });
     }
@@ -372,13 +397,14 @@ export async function scheduleEveningAuditReminder(
 }
 
 /**
- * Fires a live test streak-audit notification in ~2 seconds so users can verify Android OS delivery.
+ * Fires a live test streak-audit notification in ~2 seconds so users can verify Android OS delivery & loud sound.
  */
 export async function sendTestStreakAlert(
   missingLabels?: string[],
 ): Promise<'scheduled' | 'denied' | 'web'> {
   if (!isNativePlatform()) return 'web';
   try {
+    await ensureNotificationChannels(true);
     let perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') {
       perm = await LocalNotifications.requestPermissions();
@@ -391,7 +417,8 @@ export async function sendTestStreakAlert(
           title: 'IronCrew · Streak Alert Test',
           body: formatMissingAuditBody(missingLabels),
           channelId: AUDIT_CHANNEL_ID,
-          sound: 'default',
+          sound: SOUND_AUDIT,
+          extra: { targetTab: 'audit' },
           schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
         },
       ],
@@ -422,6 +449,7 @@ export async function sendCrewAlertNotification(
 ): Promise<void> {
   if (!isNativePlatform()) return;
   try {
+    await ensureNotificationChannels();
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') return;
     await LocalNotifications.schedule({
@@ -431,7 +459,8 @@ export async function sendCrewAlertNotification(
           title,
           body,
           channelId: CREW_CHANNEL_ID,
-          sound: 'default',
+          sound: SOUND_CREW,
+          extra: { targetTab: 'crew' },
           schedule: { at: new Date(Date.now() + 400), allowWhileIdle: true },
         },
       ],
@@ -452,6 +481,7 @@ export async function scheduleMealWindowReminders(
 ): Promise<void> {
   if (!isNativePlatform()) return;
   try {
+    await ensureNotificationChannels();
     await LocalNotifications.cancel({
       notifications: MEAL_REMINDER_SCHEDULES.map((m) => ({ id: m.notificationId })),
     });
@@ -473,8 +503,8 @@ export async function scheduleMealWindowReminders(
           title: schedule.title,
           body: schedule.body,
           channelId: MEAL_CHANNEL_ID,
-          sound: 'default',
-          extra: { mealSlot: schedule.slot },
+          sound: SOUND_MEAL,
+          extra: { mealSlot: schedule.slot, targetTab: 'fuel' },
           schedule: { at, allowWhileIdle: true },
         };
       },
@@ -486,6 +516,33 @@ export async function scheduleMealWindowReminders(
   } catch {
     // ignore
   }
+}
+
+/**
+ * Listens for Android notification taps and routes directly to the relevant tab or meal slot.
+ */
+export function registerNotificationTapListener(
+  onTap: (payload: { targetTab?: string; mealSlot?: MealSlot }) => void,
+): () => void {
+  if (!isNativePlatform()) return () => {};
+  let removed = false;
+  let handleRef: { remove: () => Promise<void> } | null = null;
+  LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+    const extra = (event?.notification?.extra ?? {}) as {
+      targetTab?: string;
+      mealSlot?: MealSlot;
+    };
+    onTap(extra);
+  })
+    .then((h) => {
+      if (removed) h.remove().catch(() => {});
+      else handleRef = h;
+    })
+    .catch(() => {});
+  return () => {
+    removed = true;
+    handleRef?.remove().catch(() => {});
+  };
 }
 
 export async function cancelMealWindowReminder(slot: MealSlot): Promise<void> {

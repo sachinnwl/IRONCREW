@@ -23,7 +23,13 @@ import {
 import type { BugReportRecord, UserSettings } from '../types';
 import { AdminBugInbox } from './AdminBugInbox';
 import { computeBodyPlan } from '../lib/analytics';
-import { playRestCompleteChime, triggerHaptic } from '../lib/feedback';
+import {
+  playAuditReminderChime,
+  playMealReminderChime,
+  playRestCompleteChime,
+  saveSoundPrefs,
+  triggerHaptic,
+} from '../lib/feedback';
 import {
   APP_VERSION,
   CURRENT_RELEASE_NOTES,
@@ -41,6 +47,7 @@ interface Props {
   onClose: () => void;
   settings: UserSettings;
   onSave: (next: UserSettings) => void;
+  onUpdateSoundPrefs?: (patch: { restSoundVolume?: number; restSoundMuted?: boolean }) => void;
   userSignedIn: boolean;
   userEmail?: string | null;
   onSignIn: () => void;
@@ -67,6 +74,7 @@ export const SettingsModal: React.FC<Props> = ({
   onClose,
   settings,
   onSave,
+  onUpdateSoundPrefs,
   userSignedIn,
   userEmail,
   onSignIn,
@@ -98,14 +106,16 @@ export const SettingsModal: React.FC<Props> = ({
   const [showChangelog, setShowChangelog] = useState(false);
   const [showCreatorNote, setShowCreatorNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
   const native = isNativePlatform();
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setDraft(settings);
       setShowCreatorNote(false);
       getNotificationPermissionStatus().then(setNotifPerm).catch(() => {});
     }
+    wasOpenRef.current = open;
   }, [open, settings]);
 
   if (!open) return null;
@@ -513,7 +523,13 @@ export const SettingsModal: React.FC<Props> = ({
             <div className="rounded-xl border border-hairline bg-canvas p-3.5 space-y-3">
               <button
                 type="button"
-                onClick={() => setDraft({ ...draft, restSoundMuted: !draft.restSoundMuted })}
+                onClick={() => {
+                  const nextMuted = !draft.restSoundMuted;
+                  const vol = draft.restSoundVolume ?? 0.85;
+                  setDraft({ ...draft, restSoundMuted: nextMuted });
+                  saveSoundPrefs(vol, nextMuted);
+                  onUpdateSoundPrefs?.({ restSoundMuted: nextMuted, restSoundVolume: vol });
+                }}
                 className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 text-sm text-ink">
@@ -522,7 +538,7 @@ export const SettingsModal: React.FC<Props> = ({
                   ) : (
                     <Volume2 className="h-4 w-4 text-emerald-accent" />
                   )}
-                  <span>Rest timer completion chime</span>
+                  <span>In-app alert chime &amp; volume</span>
                 </span>
                 <span className={`font-mono text-xs font-medium ${draft.restSoundMuted ? 'text-ink-muted' : 'text-emerald-accent'}`}>
                   {draft.restSoundMuted ? 'Muted' : `${Math.round((draft.restSoundVolume ?? 0.85) * 100)}%`}
@@ -530,28 +546,65 @@ export const SettingsModal: React.FC<Props> = ({
               </button>
 
               {!draft.restSoundMuted && (
-                <div className="flex items-center gap-3 border-t border-hairline pt-2.5">
-                  <input
-                    type="range"
-                    aria-label="Rest chime volume"
-                    min={0.25}
-                    max={1}
-                    step={0.05}
-                    value={draft.restSoundVolume ?? 0.85}
-                    onChange={(e) => setDraft({ ...draft, restSoundVolume: Number(e.target.value) })}
-                    className="h-2 flex-1 accent-[#00E5A0] cursor-pointer"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playRestCompleteChime(false, draft.restSoundVolume ?? 0.85);
-                      triggerHaptic([120, 50, 120]);
-                    }}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    <span>Test chime</span>
-                  </button>
+                <div className="space-y-2 border-t border-hairline pt-2.5">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      aria-label="Notification chime volume"
+                      min={0.25}
+                      max={1}
+                      step={0.05}
+                      value={draft.restSoundVolume ?? 0.85}
+                      onChange={(e) => {
+                        const nextVol = Number(e.target.value);
+                        setDraft({ ...draft, restSoundVolume: nextVol });
+                        saveSoundPrefs(nextVol, Boolean(draft.restSoundMuted));
+                        onUpdateSoundPrefs?.({ restSoundVolume: nextVol });
+                      }}
+                      className="h-2 flex-1 accent-[#00E5A0] cursor-pointer"
+                    />
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-ink-muted w-9 text-right">
+                      {Math.round((draft.restSoundVolume ?? 0.85) * 100)}%
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playRestCompleteChime(false, draft.restSoundVolume ?? 0.85);
+                        triggerHaptic([120, 50, 120]);
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-emerald-accent hover:border-emerald-accent/50 whitespace-nowrap cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Test rest</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playMealReminderChime(false, draft.restSoundVolume ?? 0.85);
+                        triggerHaptic([80, 40, 80]);
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-ink-soft hover:border-emerald-accent/50 hover:text-emerald-accent whitespace-nowrap cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Test meal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playAuditReminderChime(false, draft.restSoundVolume ?? 0.85);
+                        triggerHaptic([160, 60, 160, 60, 220]);
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-amber-accent hover:border-amber-accent/50 whitespace-nowrap cursor-pointer"
+                    >
+                      <Bell className="h-3.5 w-3.5" />
+                      <span>Test audit</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    Saved automatically on change. Android background alerts use your phone&apos;s Notification volume with built-in loud chimes.
+                  </p>
                 </div>
               )}
             </div>
@@ -721,15 +774,17 @@ export const SettingsModal: React.FC<Props> = ({
                     onClick={async () => {
                       setTestingAlert(true);
                       try {
+                        playAuditReminderChime(Boolean(draft.restSoundMuted), draft.restSoundVolume ?? 0.85);
+                        triggerHaptic([150, 60, 150, 60, 220]);
                         const result = await sendTestStreakAlert(missingAlertLabels);
                         if (result === 'scheduled') {
                           setNotifPerm('granted');
-                          onNotify?.('Test alert fires in 2 seconds', 'success');
+                          onNotify?.('Loud test alert fires in 2 seconds', 'success');
                         } else if (result === 'denied') {
                           setNotifPerm('denied');
                           onNotify?.('Enable Android notifications permission first', 'warn');
                         } else {
-                          onNotify?.('Test alerts run inside the installed Android APK', 'info');
+                          onNotify?.('Played sound preview — native OS alert runs in the Android APK', 'info');
                         }
                       } finally {
                         setTestingAlert(false);

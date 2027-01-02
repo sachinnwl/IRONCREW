@@ -100,7 +100,14 @@ import { getMealSchedule, getMissedMealSlotsForNow } from './lib/mealWindows';
 import { fetchBugReportsForAdmin, isAdminUser } from './lib/bugReportService';
 import { auth, testFirestoreConnection } from './lib/firebase';
 import { signInWithGoogleSmart, signOutSmart, type SignInErrorKind } from './lib/nativeAuth';
-import { playRestCompleteChime, triggerHaptic, useWakeLock } from './lib/feedback';
+import {
+  loadSavedSoundPrefs,
+  playMealReminderChime,
+  playRestCompleteChime,
+  saveSoundPrefs,
+  triggerHaptic,
+  useWakeLock,
+} from './lib/feedback';
 import {
   deleteLocalPhoto,
   getAllLocalPhotos,
@@ -125,6 +132,7 @@ import {
   initNativeShell,
   registerAppResumeListener,
   registerHardwareBackButton,
+  registerNotificationTapListener,
   scheduleEveningAuditReminder,
   scheduleMealWindowReminders,
   scheduleRestNotification,
@@ -326,10 +334,16 @@ export default function App() {
   const [whatsNew, setWhatsNew] = useState<{ version: string; highlights: string[] } | null>(null);
   const [syncingHealth, setSyncingHealth] = useState(false);
 
-  const [settings, setSettings] = useState<UserSettings>(() => ({
-    ...DEFAULT_SETTINGS,
-    ...loadJson<UserSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
-  }));
+  const [settings, setSettings] = useState<UserSettings>(() => {
+    const saved = loadJson<UserSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS);
+    const soundPrefs = loadSavedSoundPrefs();
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      restSoundVolume: soundPrefs.volume ?? saved.restSoundVolume ?? DEFAULT_SETTINGS.restSoundVolume,
+      restSoundMuted: soundPrefs.muted ?? saved.restSoundMuted ?? DEFAULT_SETTINGS.restSoundMuted,
+    };
+  });
 
   // Clean Jan 1 start: zero fake/seeded demo workouts or daily logs on fresh installs
   const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
@@ -775,7 +789,14 @@ export default function App() {
         const profile = await fetchUserProfile(fbUser.uid);
         let mergedSettings = settings;
         if (profile && !cancelled) {
-          mergedSettings = { ...settings, ...profile };
+          const soundPrefs = loadSavedSoundPrefs();
+          mergedSettings = {
+            ...settings,
+            ...profile,
+            // Never let a stale cloud profile overwrite the user's explicit on-device volume/mute
+            restSoundVolume: soundPrefs.volume ?? settings.restSoundVolume ?? profile.restSoundVolume,
+            restSoundMuted: soundPrefs.muted ?? settings.restSoundMuted ?? profile.restSoundMuted,
+          };
           setSettings(mergedSettings);
         } else if (!cancelled && fbUser.displayName) {
           mergedSettings = {
@@ -1427,7 +1448,54 @@ export default function App() {
     }
   }, []);
 
-  // Sync hidden meal-window reminders (never displayed as clock ranges in UI)
+  // Sync hidden meal-window reminders & live missed-meal foreground checks (never shows clock times in UI)
+  const checkMissedMealToast = useCallback(() => {
+    if (settings.mealWindowAlertsEnabled === false) return;
+    const missed = getMissedMealSlotsForNow(
+      todayNutrition.entries,
+      Boolean(settings.snackAlertEnabled),
+    );
+    if (missed.length === 0) return;
+    const firstMissed = missed[0];
+    const storageKey = `ironcrew:mealToast:${todayKey}:${firstMissed}`;
+    let shown = false;
+    try {
+      shown = localStorage.getItem(storageKey) === '1';
+    } catch {
+      shown = false;
+    }
+    if (!shown) {
+      try {
+        localStorage.setItem(storageKey, '1');
+      } catch {
+        // ignore
+      }
+      const sched = getMealSchedule(firstMissed);
+      playMealReminderChime(Boolean(settings.restSoundMuted), settings.restSoundVolume ?? 0.85);
+      triggerHaptic([90, 45, 90]);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      setToast({
+        id: Date.now(),
+        text: sched.title,
+        tone: 'info',
+        actionLabel: 'Log now',
+        onAction: () => {
+          setNutritionSheetTab('food');
+          setNutritionSheetMealSlot(firstMissed);
+          setNutritionSheetOpen(true);
+        },
+      });
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 7000);
+    }
+  }, [
+    todayNutrition.entries,
+    settings.mealWindowAlertsEnabled,
+    settings.snackAlertEnabled,
+    settings.restSoundMuted,
+    settings.restSoundVolume,
+    todayKey,
+  ]);
+
   useEffect(() => {
     const loggedSlots = Array.from(new Set(todayNutrition.entries.map((e) => e.meal)));
     scheduleMealWindowReminders(
@@ -1441,50 +1509,38 @@ export default function App() {
       cancelMealWindowReminder(slot).catch(() => {});
     }
 
-    // Gentle once-per-day foreground clickable toast when a slot passes unlogged
-    if (settings.mealWindowAlertsEnabled !== false) {
-      const missed = getMissedMealSlotsForNow(
-        todayNutrition.entries,
-        Boolean(settings.snackAlertEnabled),
-      );
-      if (missed.length > 0) {
-        const firstMissed = missed[0];
-        const storageKey = `ironcrew:mealToast:${todayKey}:${firstMissed}`;
-        let shown = false;
-        try {
-          shown = localStorage.getItem(storageKey) === '1';
-        } catch {
-          shown = false;
-        }
-        if (!shown) {
-          try {
-            localStorage.setItem(storageKey, '1');
-          } catch {
-            // ignore
-          }
-          const sched = getMealSchedule(firstMissed);
-          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-          setToast({
-            id: Date.now(),
-            text: sched.title,
-            tone: 'info',
-            actionLabel: 'Log now',
-            onAction: () => {
-              setNutritionSheetTab('food');
-              setNutritionSheetMealSlot(firstMissed);
-              setNutritionSheetOpen(true);
-            },
-          });
-          toastTimerRef.current = window.setTimeout(() => setToast(null), 6500);
-        }
-      }
-    }
+    checkMissedMealToast();
+    const intervalId = window.setInterval(checkMissedMealToast, 60_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkMissedMealToast();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [
     todayNutrition.entries,
     settings.mealWindowAlertsEnabled,
     settings.snackAlertEnabled,
-    todayKey,
+    checkMissedMealToast,
   ]);
+
+  // Route taps on Android local notifications straight to the right screen or meal slot
+  useEffect(() => {
+    return registerNotificationTapListener(({ targetTab, mealSlot }) => {
+      if (mealSlot) {
+        setActiveTab('fuel');
+        setNutritionSheetTab('food');
+        setNutritionSheetMealSlot(mealSlot);
+        setNutritionSheetOpen(true);
+        return;
+      }
+      if (targetTab === 'train' || targetTab === 'fuel' || targetTab === 'audit' || targetTab === 'crew') {
+        setActiveTab(targetTab);
+      }
+    });
+  }, []);
 
   // Keep native evening pre-sleep audit reminder synced (auto-skips Sundays, auto-offs when all 3 done, +1 hr retry)
   useEffect(() => {
@@ -2307,7 +2363,20 @@ export default function App() {
     }
   };
 
+  const handleUpdateSoundPrefs = useCallback(
+    (patch: { restSoundVolume?: number; restSoundMuted?: boolean }) => {
+      setSettings((prev) => {
+        const nextVol = patch.restSoundVolume ?? prev.restSoundVolume ?? 0.85;
+        const nextMuted = patch.restSoundMuted ?? Boolean(prev.restSoundMuted);
+        saveSoundPrefs(nextVol, nextMuted);
+        return { ...prev, restSoundVolume: nextVol, restSoundMuted: nextMuted };
+      });
+    },
+    [],
+  );
+
   const handleSaveSettings = async (next: UserSettings) => {
+    saveSoundPrefs(next.restSoundVolume ?? 0.85, Boolean(next.restSoundMuted));
     setSettings(next);
     setRestTotalSec(next.restSeconds);
     if (fbUser) {
@@ -3087,6 +3156,7 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onSave={handleSaveSettings}
+        onUpdateSoundPrefs={handleUpdateSoundPrefs}
         userSignedIn={Boolean(fbUser)}
         userEmail={fbUser?.email}
         onSignIn={handleOpenAuthSheet}
